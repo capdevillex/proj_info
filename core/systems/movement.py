@@ -112,7 +112,7 @@ class Movement:
 
         Author : Xavier
         """
-        # heap = [(coût_total, tile_id)]
+        #heap = [(coût_total, tile_id)]
         heap = [(0, start_tile_id)]
         distances = {start_tile_id: 0}
         visited = set()
