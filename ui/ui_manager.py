@@ -25,7 +25,7 @@ from world.biome import Biome
 from world.construction import Farm, Mine, Road, Scierie
 from world.resources import Resource
 from world.tile import Tile
-from world.unit import Unit, UnitType, UNIT_CLASS_MAP, Soldier,Archer,Colon
+from world.unit import Unit, UnitType, UNIT_CLASS_MAP, Soldier,Archer,Colon, Cavalry, Plane
 
 #  Palette UI
 C_PANEL_BG = (12, 16, 24)  # fond principal
@@ -74,7 +74,9 @@ _CAT_TERRITORY_COLOR = (200, 160, 70)  # or     : territoire
 _UNIT_BUY_OPTIONS = [
     (UnitType.SOLDIER, "Soldat", {"gold": Soldier.BASE_COST}),
     (UnitType.ARCHER, "Archer", {"gold": Archer.BASE_COST}),
+    (UnitType.CAVALRY, "Cavalerie", {"gold": Cavalry.BASE_COST}),
     (UnitType.COLON, "Colon", {"gold": Colon.BASE_COST}),
+    (UnitType.PLANE, "Avion", {"gold": UNIT_CLASS_MAP[UnitType.PLANE].BASE_COST}),
 ]
 _TILE_BUY_COST = {"gold": 10}
 
