@@ -1,38 +1,12 @@
 -----------A FAIRE-------------
 
-Phase 0 :
-    Ajouter un Point de Vue (Admin/Player) pour pouvoir bouger/spawner des ennemies
+Refonte graphique (textures des terrains, meilleurs sprites, performances)
 
-=======
-    Combat basique (sans edge-case terrain)
-    Reprendre système de mouvement (encore) pour faire BFS (X : on it)
-    Ajouter un Point de Vue (Admin/Player) pour pouvoir bouger/spawner des ennemies
-
-Phase 1 :
-    système de sauvegarde de partie
-    Faire dessins de même taille
-
-Phase 2 :
-    Tech tree
-        - système de recherche
-        - arbre simple
-    Combat avancé (modificateur de terrain, spécialisation des units)
-    Attrition logistique (distance à route ou ville)
-    Système de population des villes
-    Types d’unités avancés
-    IA basique, citées états
-
-Phase 3:
-    IA plus complète
-    UI avancée (tooltips, infos)
-    Équilibrage
-    Conditions de victoire
-    Events
-
-
-Cool si on a le temps et la motivation :
-    Events aléatoires
-    Multijoueur local
+Équilibrage, suite :
+    La victoire par richesse domine entre IA bien gérées
+    Donner un emploi au bois et à la pierre en fin de partie
+    Artillerie trop faible à prix égal
+    Renforcer le profil d'IA scientifique
 
 ----------FAIT-----------------
 
@@ -75,3 +49,20 @@ V : Peaufiner rendu TI
 X : Combat avec edge-case
 V : Ajout des effets de dégâts à l'écran
 V : préparation du projet à l'ajout d'un système d'IA
+
+Point de vue Admin/Joueur (F1) pour déplacer et placer les ennemis
+Système de sauvegarde de partie
+Dessins de même taille
+Recherche et arbre technologique (T)
+Combat avancé : modificateurs de terrain, spécialisation des unités
+Attrition logistique (distance à une route ou une ville)
+Population des villes
+Types d'unités avancés (artillerie)
+IA basique et cités-états
+IA plus complète, puis IA par utilité avec un style par royaume
+Banc d'essai et réglage automatique des IA (tools/)
+UI avancée : infobulles, notifications, panneau de recherche
+Équilibrage des unités, des villes et de l'économie
+Conditions de victoire : domination, technologie, richesse
+Événements aléatoires
+Multijoueur local
