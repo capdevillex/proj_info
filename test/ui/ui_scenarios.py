@@ -24,6 +24,7 @@ from ui.camera import Camera
 from ui.renderer import RenderPipeline
 from ui.sprites import SPRITE_SIZE
 from ui.ui_manager import UIManager
+from ui.view_mode import ViewMode
 from world.biome import Biome
 from world.construction import Construction
 from world.unit import UnitType
@@ -105,12 +106,64 @@ def unit_without_image_gets_a_placeholder():
 def building_without_image_gets_a_placeholder():
     """Un bâtiment inconnu du rendu s'affiche avec un repli, sans exception."""
     game = Game()
+    game.ui.set_view_mode(ViewMode.ADMIN)
     names = ["Ferme", "Université", "Fort", "Tour de guet"]
     for tile, name in zip(game.free_land_tiles(), names):
         tile.constructions.append(Construction(name, {}, tile))
     game.renderer.clear_cache()
     game.draw()
     assert sorted(n for _, n in game.renderer._building_tiles) == sorted(names)
+
+
+def player_mode_by_default():
+    """Mode Joueur par défaut : FoW et TI actifs, boutons Admin sans effet."""
+    game = Game()
+    assert game.ui.view_mode is ViewMode.PLAYER
+    assert game.state.use_fow and game.state.use_ti
+    for button in game.ui._admin_buttons:
+        assert game.click(button.rect.center) is None
+        assert game.ui.is_mouse_over_ui(button.rect.center)
+    assert game.ui.get_placement_owner() is None
+    assert game.state.use_fow and game.state.use_ti
+    assert not game.ui.can_control(1)
+
+
+def admin_mode_round_trip():
+    """Le mode Admin voit tout, et le quitter rétablit l'état du mode Joueur."""
+    game = Game()
+    assert game.click(game.ui.view_mode_button.rect.center) == "toggle_view_mode"
+    game.ui.set_view_mode(ViewMode.ADMIN)
+    assert not game.state.use_fow and not game.state.use_ti
+    assert game.ui.can_control(1)
+    game.click(game.ui.toogle_fow_button.rect.center)
+    assert game.state.use_fow and not game.state.use_ti
+    game.click(game.ui.placement_button.rect.center)
+    assert game.ui.get_placement_owner() == 0
+    game.ui.set_view_mode(ViewMode.PLAYER)
+    assert game.state.use_fow and game.state.use_ti
+    assert game.ui.get_placement_owner() is None
+
+
+def placing_enemy_creates_a_kingdom_once():
+    """Placer un ennemi sans royaume adverse en crée un, réutilisé ensuite."""
+    game = Game()
+    game.ui.set_view_mode(ViewMode.ADMIN)
+    assert len(game.state.kingdoms) == 1
+    game.click(game.ui.placement_button_enn.rect.center)
+    owner = game.ui.get_placement_owner()
+    assert game.state.get_kingdom(owner) is not None and owner != 0
+    assert game.ui.get_placement_owner() == owner
+    assert len(game.state.kingdoms) == 2
+    assert game.engine.spawn_unit(UnitType.SOLDIER, game.free_land_tiles()[0].id, owner)
+    game.engine.end_turn()
+
+
+def new_game_keeps_the_mode():
+    """Changer de partie (R, F9) applique le mode courant au nouvel état."""
+    game = Game()
+    state = GameState(80, 60, seed=4, tile_area=35, log=False)
+    game.ui.game_engine = GameEngine(state)
+    assert state.use_fow and state.use_ti
 
 
 SCENARIOS = {
@@ -121,6 +174,10 @@ SCENARIOS = {
         units_share_the_same_footprint,
         unit_without_image_gets_a_placeholder,
         building_without_image_gets_a_placeholder,
+        player_mode_by_default,
+        admin_mode_round_trip,
+        placing_enemy_creates_a_kingdom_once,
+        new_game_keeps_the_mode,
     )
 }
 

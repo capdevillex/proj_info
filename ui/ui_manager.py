@@ -21,6 +21,13 @@ from core.game_state import TurnPhase
 from ui.camera import Camera, world_to_screen
 from ui.renderer import RenderPipeline
 from ui.ui_utils import compute_tile_size
+from ui.view_mode import (
+    ViewMode,
+    can_control,
+    ensure_enemy_kingdom,
+    is_tile_known,
+    next_enemy_id,
+)
 from world.biome import Biome
 from world.construction import Farm, Mine, Road, Scierie
 from world.resources import Resource
@@ -80,6 +87,13 @@ _UNIT_BUY_OPTIONS = [
 ]
 _TILE_BUY_COST = {"gold": 10}
 
+# --- Boutons de la sidebar ---
+_SIDE_BTN_X = 12
+_SIDE_BTN_W = gc.SIDEBAR_WIDTH - 2 * _SIDE_BTN_X
+_SIDE_BTN_H = 26
+_SIDE_BTN_PITCH = 30  # écart vertical : 5 rangées tiennent dans la fenêtre par défaut
+_SIDE_BTN_GAP = 6  # espace entre deux boutons d'une même rangée
+
 
 def _lerp_color(a, b, t):
     """
@@ -117,7 +131,7 @@ class UIManager:
         """
         Crée tous les boutons UI
         Author : Victor and Xavier"""
-        self.game_engine = game_engine
+        self._game_engine = game_engine
         self.renderer = renderer
         self.font = font
         self.screen_width = gc.SCREEN_WIDTH
@@ -138,44 +152,33 @@ class UIManager:
         self._sidebar_cur_w = float(gc.SIDEBAR_WIDTH)
 
         #  Boutons de la sidebar
-        btn_w, btn_h = 170, 30
+        def sidebar_button(text, width=_SIDE_BTN_W, is_toggleable=True):
+            return Button(
+                x=0,
+                y=0,
+                width=width,
+                height=_SIDE_BTN_H,
+                text=text,
+                font=self._fnt_small,
+                is_toggleable=is_toggleable,
+            )
 
-        self.placement_button = Button(
-            x=0,
-            y=0,
-            width=btn_w,
-            height=btn_h,
-            text="Placer unité (allié)",
-            font=self._fnt_small,
-            is_toggleable=True,
-        )
-        self.placement_button_enn = Button(
-            x=0,
-            y=0,
-            width=btn_w,
-            height=btn_h,
-            text="Placer unité (ennemi)",
-            font=self._fnt_small,
-            is_toggleable=True,
-        )
-        self.toogle_fow_button = Button(
-            x=0,
-            y=0,
-            width=btn_w,
-            height=btn_h,
-            text="Use FoW",
-            font=self._fnt_small,
-            is_toggleable=True,
-        )
-        self.toogle_TI_button = Button(
-            x=0,
-            y=0,
-            width=btn_w,
-            height=btn_h,
-            text="Use TI",
-            font=self._fnt_small,
-            is_toggleable=True,
-        )
+        half_w = (_SIDE_BTN_W - _SIDE_BTN_GAP) // 2
+        self.view_mode_button = sidebar_button("", is_toggleable=False)
+        self.placement_button = sidebar_button("Placer un allié")
+        self.placement_button_enn = sidebar_button("Placer un ennemi")
+        self.enemy_kingdom_button = sidebar_button("", is_toggleable=False)
+        self.toogle_fow_button = sidebar_button("FoW", width=half_w)
+        self.toogle_TI_button = sidebar_button("TI", width=half_w)
+
+        # Boutons masqués et non cliquables hors du mode Admin
+        self._admin_buttons = [
+            self.placement_button,
+            self.placement_button_enn,
+            self.enemy_kingdom_button,
+            self.toogle_fow_button,
+            self.toogle_TI_button,
+        ]
 
         #  Bouton Fin du tour
         self.next_turn_button = Button(
@@ -228,6 +231,79 @@ class UIManager:
         # Liste plate pour update/hit-test : (btn, action_type, payload, cost)
         self._context_all_btns: list = []
 
+        # Point de vue, et royaume propriétaire des ennemis placés (None : à créer)
+        self.view_mode = ViewMode.PLAYER
+        self._enemy_owner: int | None = None
+        self.set_view_mode(ViewMode.PLAYER)
+
+    # --- Partie en cours et point de vue ---
+
+    @property
+    def game_engine(self) -> GameEngine:
+        """Moteur de la partie affichée."""
+        return self._game_engine
+
+    @game_engine.setter
+    def game_engine(self, engine: GameEngine) -> None:
+        """Change de partie (nouvelle carte, chargement) en conservant le mode courant."""
+        self._game_engine = engine
+        self.close_construction_menu()
+        self._enemy_owner = None
+        self._apply_visibility()
+
+    def set_view_mode(self, mode: ViewMode) -> None:
+        """Passe en mode Joueur (FoW et TI actifs) ou Admin (vision complète)."""
+        self.view_mode = mode
+        in_player_mode = mode is ViewMode.PLAYER
+        self.placement_button.set_active(False)
+        self.placement_button_enn.set_active(False)
+        self.toogle_fow_button.set_active(in_player_mode)
+        self.toogle_TI_button.set_active(in_player_mode)
+        self.view_mode_button.set_text(f"Mode : {mode.value} (F1)")
+        self.close_construction_menu()
+        self._apply_visibility()
+
+    def _apply_visibility(self) -> None:
+        """Reporte l'état des bascules FoW/TI sur la partie et force un nouveau rendu."""
+        state = self.game_engine.state
+        state.use_fow = self.toogle_fow_button.is_active
+        state.use_ti = self.toogle_TI_button.is_active
+        state.update_fow()
+        self._refresh_enemy_button()
+        self.renderer.clear_cache()
+
+    def can_control(self, owner: int) -> bool:
+        """Indique si le mode courant permet de jouer les unités de ce royaume."""
+        return can_control(self.view_mode, owner, self.game_engine.state.current_player)
+
+    def _refresh_enemy_button(self) -> None:
+        """Affiche le royaume qui recevra les ennemis placés."""
+        state = self.game_engine.state
+        if state.get_kingdom(self._enemy_owner) is None:
+            self._enemy_owner = next_enemy_id(state, None)
+        kingdom = state.get_kingdom(self._enemy_owner)
+        self.enemy_kingdom_button.set_text(f"→ {kingdom.name}" if kingdom else "→ nouveau royaume")
+
+    def get_placement_owner(self) -> int | None:
+        """Royaume qui reçoit l'unité à placer, ou None si aucun placement n'est actif.
+
+        Crée un royaume ennemi si l'on place un ennemi alors qu'il n'en existe aucun.
+        """
+        state = self.game_engine.state
+        if self.placement_button.is_active:
+            return state.current_player
+        if self.placement_button_enn.is_active:
+            self._enemy_owner = ensure_enemy_kingdom(state, self._enemy_owner)
+            self._refresh_enemy_button()
+            return self._enemy_owner
+        return None
+
+    def _sidebar_buttons(self) -> list:
+        """Boutons de la sidebar disponibles dans le mode courant."""
+        if self.view_mode is ViewMode.ADMIN:
+            return [self.view_mode_button, *self._admin_buttons]
+        return [self.view_mode_button]
+
     def load_resource_images(self):
         """
         Charge les images depuis le dossier img/ basé sur les noms des ressources.
@@ -260,11 +336,15 @@ class UIManager:
         sw, sh = screen_width, screen_height
 
         # Boutons dans la sidebar
-        btn_x = 20
-        self.placement_button.set_position(btn_x, self._sidebar_action_y(0))
-        self.placement_button_enn.set_position(btn_x, self._sidebar_action_y(1))
-        self.toogle_fow_button.set_position(btn_x, self._sidebar_action_y(2))
-        self.toogle_TI_button.set_position(btn_x, self._sidebar_action_y(3))
+        btn_x = _SIDE_BTN_X
+        self.view_mode_button.set_position(btn_x, self._sidebar_action_y(0))
+        self.placement_button.set_position(btn_x, self._sidebar_action_y(1))
+        self.placement_button_enn.set_position(btn_x, self._sidebar_action_y(2))
+        self.enemy_kingdom_button.set_position(btn_x, self._sidebar_action_y(3))
+        self.toogle_fow_button.set_position(btn_x, self._sidebar_action_y(4))
+        self.toogle_TI_button.set_position(
+            self.toogle_fow_button.rect.right + _SIDE_BTN_GAP, self._sidebar_action_y(4)
+        )
 
         # Fin du tour, bas droite
         self.next_turn_button.set_position(
@@ -288,7 +368,7 @@ class UIManager:
         Author : Victor
         """
         base_y = self._resource_section_end() + 16
-        return base_y + index * 38
+        return base_y + index * _SIDE_BTN_PITCH
 
     def _resource_section_end(self):
         """
@@ -313,10 +393,8 @@ class UIManager:
         self.update_positions(self.screen_width, self.screen_height)
 
         # Mettre à jour les boutons
-        self.placement_button.update(mouse_pos, dt)
-        self.placement_button_enn.update(mouse_pos, dt)
-        self.toogle_fow_button.update(mouse_pos, dt)
-        self.toogle_TI_button.update(mouse_pos, dt)
+        for button in self._sidebar_buttons():
+            button.update(mouse_pos, dt)
         self.next_turn_button.update(mouse_pos, dt)
         self.quit_button.update(mouse_pos, dt)
 
@@ -359,10 +437,8 @@ class UIManager:
         self._draw_context_menu(screen)
 
         # Boutons : hover + active state changent à chaque frame
-        self.placement_button.draw(screen)
-        self.placement_button_enn.draw(screen)
-        self.toogle_fow_button.draw(screen)
-        self.toogle_TI_button.draw(screen)
+        for button in self._sidebar_buttons():
+            button.draw(screen)
         self.next_turn_button.draw(screen)
         self.quit_button.draw(screen)
 
@@ -790,33 +866,11 @@ class UIManager:
         cw = int(self._sidebar_cur_w)
         sh = self.screen_height
 
-        # Bouton placer unité allié
-        if self.placement_button.is_clicked(mouse_pos):
-            self.placement_button.toggle()
-            if self.placement_button.is_active:
-                self.placement_button_enn.set_active(False)
-            return None
+        # Bouton de point de vue Joueur / Admin
+        if self.view_mode_button.is_clicked(mouse_pos):
+            return "toggle_view_mode"
 
-        # Bouton placer unité ennemi
-        if self.placement_button_enn.is_clicked(mouse_pos):
-            self.placement_button_enn.toggle()
-            if self.placement_button_enn.is_active:
-                self.placement_button.set_active(False)
-            return None
-
-        # Bouton toggle FoW
-        if self.toogle_fow_button.is_clicked(mouse_pos):
-            self.toogle_fow_button.toggle()
-            self.game_engine.state.use_fow = self.toogle_fow_button.is_active
-            self.renderer.clear_cache()
-            self.game_engine.state.update_fow()
-            return None
-
-        # Bouton toggle TI
-        if self.toogle_TI_button.is_clicked(mouse_pos):
-            self.toogle_TI_button.toggle()
-            self.game_engine.state.use_ti = self.toogle_TI_button.is_active
-            self.renderer.clear_cache()
+        if self.view_mode is ViewMode.ADMIN and self._handle_admin_click(mouse_pos):
             return None
 
         # Fin du tour
@@ -846,6 +900,32 @@ class UIManager:
                 self._context_menu_visible = False
 
         return None
+
+    def _handle_admin_click(self, mouse_pos) -> bool:
+        """Traite un clic sur les boutons du mode Admin, True si l'un d'eux est touché."""
+        # Les deux boutons de placement s'excluent mutuellement
+        for button, other in (
+            (self.placement_button, self.placement_button_enn),
+            (self.placement_button_enn, self.placement_button),
+        ):
+            if button.is_clicked(mouse_pos):
+                button.toggle()
+                if button.is_active:
+                    other.set_active(False)
+                return True
+
+        if self.enemy_kingdom_button.is_clicked(mouse_pos):
+            self._enemy_owner = next_enemy_id(self.game_engine.state, self._enemy_owner)
+            self._refresh_enemy_button()
+            return True
+
+        for button in (self.toogle_fow_button, self.toogle_TI_button):
+            if button.is_clicked(mouse_pos):
+                button.toggle()
+                self._apply_visibility()
+                return True
+
+        return False
 
     def is_mouse_over_ui(self, mouse_pos):
         """
@@ -891,6 +971,9 @@ class UIManager:
         Ouvre le menu contextuel ancré sur le centre de la tuile.
         Author : Victor
         """
+        if not is_tile_known(self.game_engine.state, hovered_tile.id):
+            return  # ne rien révéler ni construire en terra incognita
+
         ts = compute_tile_size(self.screen_width, self.screen_height)
         self._context_menu_anchor_world = (
             hovered_tile.center[0] * ts,

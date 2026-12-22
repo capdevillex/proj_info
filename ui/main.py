@@ -11,6 +11,7 @@ from ui.camera import Camera
 from ui.renderer import RenderPipeline
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
+from ui.view_mode import visible_tile_ids, visible_units
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.selector import UnitSelector
 
@@ -59,6 +60,31 @@ def _setup_game(seed: int) -> tuple[GameState, GameEngine]:
 
     engine.setup_start_units()
     return gs, engine
+
+
+def _toggle_view_mode(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
+    """Bascule entre les modes Joueur et Admin."""
+    # L'unité sélectionnée peut ne plus être contrôlable dans l'autre mode
+    unit_selector.deselect_unit()
+    ui_manager.set_view_mode(ui_manager.view_mode.toggled())
+
+
+def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
+    """Termine le tour ; le brouillard et la carte ont pu changer pendant les tours IA."""
+    ui_manager.game_engine.end_turn()
+    unit_selector.deselect_unit()
+    ui_manager.mark_dirty()
+    ui_manager.renderer.clear_cache()
+
+
+def _select_unit(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector) -> None:
+    """Sélectionne une unité si le mode courant permet de la jouer."""
+    state = ui_manager.game_engine.state
+    if not ui_manager.can_control(unit.owner) or not unit.can_move():
+        return
+    unit_selector.select_unit(unit, state)
+    # Ne pas trahir la position des ennemis cachés par le brouillard
+    unit_selector.attackable_tiles = visible_tile_ids(state, unit_selector.attackable_tiles)
 
 
 def main():
@@ -168,14 +194,16 @@ def main():
                     selected_unit_type = UnitType.PLANE
                 if event.key in (pygame.K_6, pygame.K_KP6):
                     selected_unit_type = UnitType.BOAT
+                if event.key in (pygame.K_7, pygame.K_KP7):
+                    selected_unit_type = getattr(UnitType, "ARTILLERY", selected_unit_type)
                 if event.key == pygame.K_ESCAPE:
                     unit_selector.deselect_unit()
                     ui_manager.close_construction_menu()
+                if event.key == pygame.K_F1:
+                    _toggle_view_mode(ui_manager, unit_selector)
 
                 if event.key == pygame.K_SPACE:
-                    game_engine.end_turn()
-                    unit_selector.deselect_unit()
-                    ui_manager.mark_dirty()
+                    _end_turn(ui_manager, unit_selector)
 
             # --- GESTION DES CLICS ---
             if event.type == pygame.MOUSEBUTTONUP:
@@ -189,9 +217,9 @@ def main():
 
                     if clic_sur_ui:
                         if action == "next_turn":
-                            game_engine.end_turn()
-                            unit_selector.deselect_unit()
-                            ui_manager.mark_dirty()
+                            _end_turn(ui_manager, unit_selector)
+                        elif action == "toggle_view_mode":
+                            _toggle_view_mode(ui_manager, unit_selector)
                         elif action == "quit":
                             running = False
                         elif isinstance(action, tuple) and action[0] == "build":
@@ -226,25 +254,18 @@ def main():
 
                     if hovered_tile:
 
-                        if ui_manager.placement_button.is_active:
+                        placement_owner = ui_manager.get_placement_owner()
+                        if placement_owner is not None:
                             game_engine.spawn_unit(
                                 unit_type=selected_unit_type,
                                 tile_id=hovered_tile.id,
-                                owner=gs.current_player,
-                            )
-                        elif ui_manager.placement_button_enn.is_active:
-                            game_engine.spawn_unit(
-                                unit_type=selected_unit_type,
-                                tile_id=hovered_tile.id,
-                                owner=1,
+                                owner=placement_owner,
                             )
 
                         # Priorité B : Sélection d'unité
                         elif not unit_selector.is_unit_selected():
                             if hovered_tile.has_units():
-                                unit = hovered_tile.units[0]
-                                if unit.can_move():
-                                    unit_selector.select_unit(unit, game_engine.state)
+                                _select_unit(hovered_tile.units[0], ui_manager, unit_selector)
 
                         # Priorité C : Mouvement ou attaque d'unité déjà sélectionnée
                         else:
@@ -280,12 +301,13 @@ def main():
                     hovered_tile = get_hovered_tile(game_map, camera, tile_size)
 
                     # clic droit sur une tuile ayant une unité
-                    if hovered_tile and hovered_tile.has_units():
+                    units = visible_units(gs, hovered_tile) if hovered_tile else []
+                    if units:
                         # Récupérer l'unité sur la tuile
-                        unit = hovered_tile.units[0]
+                        unit = units[0]
 
                         # Si c'est un colon, fonder une ville
-                        if unit.unit_type == UnitType.COLON and unit.owner == gs.current_player:
+                        if unit.unit_type == UnitType.COLON and ui_manager.can_control(unit.owner):
                             if game_engine.found_city(unit):
                                 # Désélectionner l'unité si elle était sélectionnée
                                 if (
@@ -294,7 +316,7 @@ def main():
                                 ):
                                     unit_selector.deselect_unit()
                                 # Marquer le rendu comme sale pour rafraîchir l'affichage
-                                renderer.city_dirty = True
+                                renderer.clear_cache()
                     # si n'a pas d'unité sur la case, ouverture du menu de construction
                     elif hovered_tile:
                         ui_manager.open_construction_menu(hovered_tile)
