@@ -358,6 +358,8 @@ def main():
                     ui_manager.toggle_inventory_panel()
                 if event.key == pygame.K_p:
                     ui_manager.toggle_diplomacy_panel()
+                if event.key == pygame.K_h:
+                    ui_manager.toggle_help_panel()
                 if event.key == pygame.K_F1:
                     _toggle_view_mode(ui_manager, unit_selector)
 

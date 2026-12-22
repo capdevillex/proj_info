@@ -1,0 +1,191 @@
+"""
+Pages de l'aide : une par thème, faites de paragraphes et de tableaux.
+
+Les chiffres entre accolades viennent de ui/rule_values.py, et les tableaux des classes du jeu :
+rien n'est recopié à la main.
+"""
+
+from typing import List, NamedTuple, Tuple
+
+from core.game_engine import GameEngine
+from core.game_state import GameState
+from core.map_size import MapSize
+from ui.labels import resource_label, unit_label
+from ui.rule_values import RECRUITS, cost_label, rule_values
+from ui.status_bar import status_hints
+from ui.view_mode import ViewMode
+from world.biome import Biome
+from world.construction import CONSTRUCTION_CLASSES
+from world.resources import Resource
+from world.tile import Tile
+from world.unit import UNIT_CLASS_MAP
+
+
+class Table(NamedTuple):
+    """Tableau : la première ligne donne les intitulés, `widths` la part de chaque colonne."""
+
+    widths: Tuple[float, ...]
+    rows: Tuple[Tuple[str, ...], ...]
+
+
+class Keys(NamedTuple):
+    """Raccourcis « touche : action »."""
+
+    hints: Tuple[str, ...]
+
+
+class Page(NamedTuple):
+    title: str
+    blocks: tuple  # textes, Table ou Keys
+
+
+MOUSE_HINTS = (
+    "Clic gauche : choisir, déplacer, attaquer",
+    "ZQSD : déplacer la vue",
+    "Molette : zoomer",
+)
+
+_TEXTS = {
+    "Déplacements": (
+        "Clic gauche sur une unité, puis sur une tuile bleue. Une unité agit une fois par tour ; "
+        "pâle, elle a déjà agi.",
+        "Coût d'entrée par terrain : {terrain_costs}. Une route le divise par {road_divisor}.",
+        "Zone de contrôle : en guerre, une unité armée arrête l'ennemi qui entre sur une tuile "
+        "voisine. Il repart au tour suivant. La terre et l'eau ne se contrôlent pas l'une l'autre.",
+        "Un fort fait de même, sans garnison, et interdit en plus de longer son enceinte. Il faut "
+        "le contourner, ou l'occuper s'il est vide.",
+        "Les avions ignorent ces zones ; ni eux ni les colons n'en ont. En paix, chacun passe.",
+    ),
+    "Villes": (
+        "Un colon fonde une ville par le clic droit, à {city_spacing} au moins de toute autre par "
+        "la terre. Avec un colon sélectionné, les terres interdites sont hachurées.",
+        "Une ville récolte les ressources de ses tuiles. Chacune fournit aussi {city_gold} or par "
+        "tour, et au moins 1 de chaque : {crafted}.",
+        "Son territoire grandit seul avec l'âge. Annexer une tuile voisine coûte {tile_cost}, à "
+        "{city_radius} du centre au plus.",
+        "Un habitant mange {food_per_inhabitant} par tour. La ville grandit après {growth_turns} "
+        "où elle produit plus de {growth_food} nourriture par habitant, et rétrécit si elle a faim.",
+        "Un impôt de 1 or s'ajoute tous les {tax_inhabitants}, et la récolte de matériaux augmente.",
+        "On prend une ville ennemie en entrant dans son centre, s'il n'est pas défendu.",
+    ),
+    "Réserves": (
+        "Chaque ville garde {city_storage} de chaque matériau et {city_gold_storage} or. Ce qui "
+        "dépasse en fin de tour est perdu.",
+        "Les villes reliées par une route continue partagent nourriture, bois, pierre et fer. "
+        "L'or est commun à tout le royaume.",
+        "Un port se bâtit au bord de l'eau. Deux ports à {sea_range} au plus se relient seuls, "
+        "comme par une route ; chacun coûte {port_upkeep} or par tour.",
+        "L'entrepôt a {warehouse_levels} niveaux, jusqu'à +{warehouse_max} par matériau et "
+        "+{warehouse_max_gold} or. Le premier coûte {warehouse_cost}.",
+        "Au-delà du minimum à garder, chaque habitant change {conversion_speed} par tour en or, "
+        "à {conversion_rate} pour 1. Réglez ce minimum dans les inventaires (I).",
+        "Une dépense est payée par le réseau de la ville la plus proche.",
+    ),
+    "Recherche": (
+        "Touche T, puis une carte disponible. Une technologie en demande parfois d'autres avant "
+        "elle ; survolez-la pour les voir.",
+        "Un royaume qui a une ville produit {base_science} de science par tour. Une université en "
+        "ajoute {university_science}, pour {university_upkeep} or par tour, tant qu'il reste de l'or.",
+        "Sans recherche en cours, la science du tour est perdue. Changer de recherche garde les "
+        "points acquis.",
+    ),
+    "Combat": (
+        "Unité sélectionnée, clic gauche sur une cible rouge. L'infobulle annonce l'issue.",
+        "En bref : {strengths}.",
+        "Le défenseur riposte à {counter} s'il est à portée. Un blessé frappe moins fort.",
+        "Défense selon le terrain : {terrain_defense}. Un fort réduit les dégâts de {fort_cut}, "
+        "sauf ceux de l'artillerie, qui blesse aussi les voisins de sa cible ({splash}).",
+        "Attaquer un royaume en paix lui déclare la guerre, après confirmation.",
+    ),
+    "Intendance": (
+        "Une unité est ravitaillée à {supply_range} au plus de vos villes, de celles de vos "
+        "alliés, et des routes qui en partent.",
+        "Au-delà, elle tient {supply_grace}, puis perd {attrition} de sa vie à chaque tour. Une "
+        "icône la signale. Colons et avions s'en passent.",
+        "Unités, universités et ports coûtent de l'or à chaque tour. Le trésor ne devient jamais "
+        "négatif, mais des troupes impayées perdent jusqu'à {unpaid} de leur vie par tour.",
+    ),
+    "Diplomatie": (
+        "Touche P. Les grands royaumes commencent en guerre ; la paix se négocie après {war_turns}, "
+        "avec une trêve de {truce_turns}.",
+        "Une alliance demande {alliance_turns} de paix. Attaquer l'un, c'est attaquer l'autre.",
+        "Déclarer une guerre coûte {war_reputation} de réputation, trahir un allié {betrayal}. À "
+        "{distrust}, les IA ne s'engagent plus avec vous.",
+        "Un accord commercial coûte {trade_cost} or, puis rapporte à chaque tour. Les matériaux "
+        "s'échangent par {exchange_lot}.",
+        "Cités-états : {gift_gold} or offerts donnent {gift_influence} d'influence. "
+        "{influence_trade} ouvrent le commerce, {influence_protector} la protection : {tribute} or "
+        "par tour, tant que l'influence reste à {influence_keep}.",
+    ),
+    "Victoires": (
+        "Domination : tous les autres grands royaumes sont éliminés, alliés compris. Un royaume "
+        "sans ville ni colon est éliminé.",
+        "Technologie : les {tech_count} technologies sont acquises.",
+        "Richesse : {wealth_gold} or gardés {wealth_turns} de suite. Seuls beaucoup de villes et "
+        "d'entrepôts peuvent les contenir.",
+        "Une fois la partie finie, vous pouvez continuer à jouer.",
+        "Après {event_grace}, des événements peuvent survenir : âge d'or, famine, "
+        "révolte, tempête ou incendie. Aucun ne détruit un royaume à lui seul.",
+    ),
+}
+
+
+def _building_effect(cls) -> str:
+    """Ce qu'apporte un bâtiment, lu dans la classe sur une tuile sans ressource."""
+    tile = Tile(0, [(0, 0)], Biome.PLAIN, Resource.NONE)
+    boost = {name: amount for name, amount in cls(tile).boost.items() if amount}
+    boost.pop("movement", None)
+    gains = ", ".join(f"+{amount} {resource_label(name).lower()}" for name, amount in boost.items())
+    special = {
+        "Route": "Accélère, relie et ravitaille",
+        "Port": "Relie les villes par la mer",
+        "Fort": "Protège et arrête l'ennemi",
+    }
+    effect = special.get(cls(tile).name, f"{gains}, ou selon la tuile")
+    if cls(tile).name == "Université":
+        effect = gains
+    return f"{effect} ; {cls.UPKEEP} or par tour" if cls.UPKEEP else effect
+
+
+def _buildings() -> Table:
+    rows = tuple(
+        (name, cost_label(cls.COST), _building_effect(cls))
+        for name, cls in CONSTRUCTION_CLASSES.items()
+    )
+    return Table((0.18, 0.28, 0.54), (("Nom", "Prix", "Effet"), *rows))
+
+
+def _units() -> Table:
+    rows = []
+    for unit_type in RECRUITS:
+        cls = UNIT_CLASS_MAP[unit_type]
+        rows.append((
+            unit_label(unit_type), cost_label(GameEngine.unit_cost(unit_type)),
+            str(cls.UPKEEP_COST), str(cls.BASE_HP), str(cls.BASE_ATTACK), str(cls.BASE_DEFENSE),
+            str(cls.MAX_DISTANCE), str(cls.ATTACK_RANGE),
+        ))
+    head = ("Unité", "Prix", "Solde", "Vie", "Att.", "Déf.", "Pas", "Tir")
+    return Table((0.17, 0.33, 0.1, 0.08, 0.08, 0.08, 0.08, 0.08), (head, *rows))
+
+
+def help_pages(state: GameState = None) -> List[Page]:
+    """Toutes les pages, avec les chiffres de cette partie."""
+    values = rule_values(None if state is None else MapSize.of(state.map).wealth_goal)
+    pages = [Page("Commandes", (Keys((*MOUSE_HINTS, *status_hints(ViewMode.PLAYER, ""))),))]
+    for title, texts in _TEXTS.items():
+        pages.append(Page(title, tuple(text.format_map(values) for text in texts)))
+    names = [page.title for page in pages]
+    pages.insert(names.index("Réserves"), Page("Bâtiments", (
+        "Un bâtiment par tuile, dans le territoire d'une ville ; une route se bâtit partout, et "
+        "s'ajoute au bâtiment comme le port. Clic droit sur la tuile.",
+        _buildings(),
+        "Ferme en plaine ou en forêt, scierie en forêt, mine en montagne ou sur un gisement.",
+    )))
+    names = [page.title for page in pages]
+    pages.insert(names.index("Combat"), Page("Unités", (
+        "Clic droit sur une tuile libre de votre territoire, ou sur l'eau qui le borde pour un "
+        "bateau ou un avion.",
+        _units(),
+        "Solde : or par tour. Pas : tuiles de plaine par tour. Tir : portée de l'attaque.",
+    )))
+    return pages

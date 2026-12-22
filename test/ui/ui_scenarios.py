@@ -11,6 +11,7 @@ import sys
 import tempfile
 import traceback
 from enum import Enum
+from itertools import chain
 from types import SimpleNamespace
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -508,7 +509,7 @@ def hud_fits_every_window():
             ui.draw(screen, UnitType.ARTILLERY, (0, 0))
             status = pygame.Rect(0, size[1] - gc.STATUS_H, size[0], gc.STATUS_H)
             rects = [b.rect for b in (*ui._sidebar_buttons(), ui.quit_button, ui.next_turn_button,
-                                      ui.diplomacy_button)]
+                                      ui.diplomacy_button, ui.help_button)]
             rects += [ui._turn_indicator_rect(), status]
             if ui._sidebar_hints:  # sinon les raccourcis passent dans la barre de statut
                 top = ui._hints_top(len(ui._sidebar_hints))
@@ -534,7 +535,7 @@ def shortcuts_are_all_listed():
         keys = [key for hint in status_hints(mode, "Artillerie")
                 for key in hint.split(" : ", 1)[0].split("/")]
         assert len(keys) == len(set(keys))
-        assert {"T", "I", "P", "R", "M", "F1", "F2", "F5", "F9", "F6", "F7", "F8"} <= set(keys)
+        assert {"H", "T", "I", "P", "R", "M", "F1", "F2", "F5", "F9", "F6", "F7", "F8"} <= set(keys)
     for hint in hints:
         key, action = hint.split(" : ", 1)
         assert keycap_width(key) + 6 + text_width(action[0].upper() + action[1:]) <= ui_manager._SIDE_BTN_W, hint
@@ -1618,16 +1619,17 @@ def _key(code):
     return [pygame.event.Event(pygame.KEYDOWN, key=code)]
 
 
-def _play(games, frames, before_frame=lambda ui: None):
+def _play(games, frames, before_frame=lambda ui: None, start=pygame.K_RETURN):
     """Joue la vraie boucle de jeu avec des événements imposés, une liste par image.
 
-    L'écran de démarrage est validé d'emblée. Les parties créées sont celles de `games`,
+    L'écran de démarrage est quitté d'emblée par la touche `start`. `frames` peut être un
+    générateur, qui réagit alors à la partie. Les parties créées sont celles de `games`,
     dans l'ordre, pour ne pas générer de grande carte ; None laisse le jeu les créer.
     `before_frame` reçoit l'UIManager avant chaque image. Retourne cet UIManager.
     """
     managers = []
     games = games and iter(games)
-    frames = iter([_key(pygame.K_RETURN), *frames, [pygame.event.Event(pygame.QUIT)]])
+    frames = chain([_key(start)], frames, [[pygame.event.Event(pygame.QUIT)]])
     originals = main.UIManager, main._setup_game, pygame.event.get, pygame.quit
 
     class SpyManager(main.UIManager):

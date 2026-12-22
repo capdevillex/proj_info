@@ -25,6 +25,7 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 - **F7** fait défiler les échelles 100 %, 150 %, 200 % et 300 %. Le jeu mémorise le choix.
 - **F8** rétablit l’échelle automatique selon la hauteur du bureau.
 - **F2**, ou le haut-parleur en bas à droite, ouvre le réglage du son : volume de la musique et des sons. **M** coupe ou rétablit tout. Le jeu mémorise ces choix.
+- **H**, ou le bouton « ? » en bas à droite, ouvre l'aide : commandes, déplacements, villes, bâtiments, réserves, recherche, unités, combat, intendance, diplomatie et victoires. Ses chiffres sont ceux du jeu.
 - **T** ouvre l’arbre des technologies. Survolez une carte pour voir les prérequis et les recherches qu’elle débloque.
 
 La barre latérale affiche le stock et la capacité de collecte du bois, de la pierre et du fer.
