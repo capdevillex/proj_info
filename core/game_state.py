@@ -1,5 +1,5 @@
 from enum import Enum, auto
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 from world.map import Map
 from world.unit import Unit
@@ -59,6 +59,14 @@ class GameState:
         self.kingdom_discovered: Dict[int, int] = {}
         self.use_ti = False
         self.use_fow = False
+
+        # Fin de partie (voir core/systems/victory.py)
+        self.winner: Optional[int] = None  # royaume vainqueur, None si personne
+        self.victory_type: Optional[str] = None  # None tant que la partie n'est pas finie
+        self.victory_turn: Optional[int] = None
+        self.end_acknowledged = False  # le joueur a choisi de continuer malgré la fin
+        self.wealth_streaks: Dict[int, int] = {}  # tours consécutifs au-dessus du seuil d'or
+        self.settled_kingdoms: Set[int] = set()  # royaumes ayant déjà eu une ville ou un colon
 
         # Sélection actuelle (joueur humain)
         self.selected_unit_id = None

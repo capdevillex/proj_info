@@ -1,7 +1,7 @@
 from typing import Dict, Iterable, List, Optional
 
 from core.game_state import GameState, TurnPhase
-from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics
+from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory
 from core.ai.base_ai import BaseAI
 from core.placement import hop_distances, pick_city_state_tile, viable_start_tiles
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
@@ -57,6 +57,15 @@ class GameEngine:
         """True pendant les tours IA : l'UI doit ignorer toute entrée joueur.
         Author : Victor"""
         return self.state.phase == TurnPhase.AI_TURN
+
+    @property
+    def game_over_pending(self) -> bool:
+        """True si la partie est finie et que le joueur n'a pas encore choisi de continuer."""
+        return self.state.victory_type is not None and not self.state.end_acknowledged
+
+    def continue_after_end(self) -> None:
+        """Poursuit la partie après sa fin, qui ne sera plus signalée."""
+        self.state.end_acknowledged = True
 
     def _log(self, message: str) -> None:
         """Trace console d'une action, muette pendant les tours IA pour ne pas l'inonder."""
@@ -353,6 +362,9 @@ class GameEngine:
         # Mettre à jour la visibilité
         self.visibility.update(self.state)
         self.state.update_fow()
+
+        # Une victoire ou l'élimination du joueur termine la partie
+        Victory.update(self.state)
 
         print(f"\n{'='*50}")
         print(f"Début du tour {self.state.turn}")
