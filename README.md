@@ -31,6 +31,7 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 
 - **Z**, **Q**, **S**, **D** déplacent la vue, la molette zoome vers le curseur.
 - **Ctrl + clic gauche maintenu** fait glisser la carte : le point saisi reste sous le curseur. Relâcher ne fait rien d'autre.
+- **Clic gauche maintenu et déplacé** trace un rectangle : vos unités qu'il touche sont sélectionnées ensemble, encadrées et comptées. **Maj** ajoute à la sélection, **Maj + clic** ajoute ou retire une unité, **Échap** désélectionne tout. Un clic sans mouvement garde ses usages.
 
 ## Menu pause et sauvegardes
 

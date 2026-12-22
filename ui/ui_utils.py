@@ -19,6 +19,12 @@ def compute_tile_size(window_w, window_h, game_map):
     return min(window_w // game_map.width, window_h // game_map.height)
 
 
+def tile_position(game_map, cam, tile_size, tile_id) -> tuple:
+    """Centre d'une tuile à l'écran."""
+    x, y = game_map.tiles[tile_id].center
+    return world_to_screen(x * tile_size, y * tile_size, cam.x, cam.y, cam.zoom)
+
+
 def draw_centers(screen, game_map, tile_size, cam, font):
     """Author : Xavier"""
     for tile in game_map.tiles.values():

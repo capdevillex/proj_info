@@ -28,6 +28,7 @@ class UnitSelector:
 
     def __init__(self):
         self.selected_unit = None
+        self.group = []  # unités sélectionnées ensemble, au moins deux ; selected_unit vaut alors None
         self.reachable_tiles = set()      # Tuiles accessibles pour le mouvement (BLEU)
         self.attackable_tiles = set()     # Tuiles avec unités ennemies attaquables (ROUGE)
 
@@ -41,6 +42,7 @@ class UnitSelector:
         """
         map_ = state.map
         self.selected_unit = unit
+        self.group = []
 
         # Si l'unité peut bouger, calculer les zones accessibles
         if unit.can_move():
@@ -48,17 +50,31 @@ class UnitSelector:
         else:
             self.reachable_tiles = set()
 
-        # Calculer les zones attaquables (indépendamment de can_move)
-        if unit.attack_range > 0:
+        # Calculer les zones attaquables, si l'unité n'a pas déjà agi
+        if unit.attack_range > 0 and unit.unit_can_attack():
             self.attackable_tiles = Movement.get_attackable_tiles(
                 map_, unit, friends_of(state, unit.owner)
             )
         else:
             self.attackable_tiles = set()
 
+    @property
+    def chosen(self) -> list:
+        """Toutes les unités sélectionnées, qu'il y en ait une ou plusieurs."""
+        return list(self.group) if self.selected_unit is None else [self.selected_unit]
+
+    def select_units(self, units, state) -> None:
+        """Sélectionne des unités : aucune, une seule comme select_unit(), ou un groupe."""
+        self.deselect_unit()
+        if len(units) == 1:
+            self.select_unit(units[0], state)
+        else:
+            self.group = list(units)
+
     def deselect_unit(self):
-        """Désélectionne l'unité actuelle."""
+        """Désélectionne l'unité actuelle, ou le groupe."""
         self.selected_unit = None
+        self.group = []
         self.reachable_tiles = set()
         self.attackable_tiles = set()
 

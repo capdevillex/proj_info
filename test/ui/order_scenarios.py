@@ -15,6 +15,7 @@ import pygame
 
 from ui.camera import screen_to_world
 from ui.ui_utils import compute_tile_size
+from world.unit import UnitType
 
 
 @contextmanager
@@ -184,11 +185,93 @@ def gestures_end_cleanly():
     assert done
 
 
+def _troop(game, count, kinds=(UnitType.SOLDIER, UnitType.ARCHER)):
+    """Pose des unités du joueur sur les terres les plus proches de son colon."""
+    game_map, start = game.state.map, game.state.units[0].tile_id
+    near = sorted(game.free_land_tiles(), key=lambda t: (game_map.dist(start, t.id), t.id))
+    return [
+        game.engine.spawn_unit(kinds[i % len(kinds)], tile.id, 0)
+        for i, tile in enumerate(near[:count])
+    ]
+
+
+def _around(hand, units, margin=12):
+    """Deux coins opposés d'un rectangle qui contient ces unités."""
+    points = [hand.pos(unit.tile_id) for unit in units]
+    xs, ys = zip(*points)
+    return (min(xs) - margin, min(ys) - margin), (max(xs) + margin, max(ys) + margin)
+
+
+def a_rectangle_selects_units():
+    """Seulement les siennes et celles que l'on voit ; Maj complète, Échap oublie."""
+    hand, game, done = Hand(), Game(), []
+    troop = _troop(game, 6)
+    foe = game.engine.spawn_unit(UnitType.SOLDIER, game.free_land_tiles()[0].id, 1)
+
+    def frames():
+        yield []
+        selector, colon = hand.ui.marches.selector, hand.state.units[0]
+        hand.ui._center_on_tile(colon.tile_id, 1.6)
+        yield []
+        first, last = _around(hand, [colon, *troop])
+        for start, end in ((first, last), (last, first)):  # dans les deux sens
+            yield from hand.press(start)
+            yield from hand.glide((start[0] + 3, start[1]))
+            assert hand.ui.map_mouse.box is None  # encore un simple clic
+            yield from hand.glide(end)
+            assert hand.ui.map_mouse.box and hand.ui.renderer.framed_units >= {colon, *troop}
+            assert not selector.group or start == last  # rien avant de relâcher
+            yield from hand.release(end)
+            assert set(selector.group) == {colon, *troop} and foe not in selector.group
+            assert selector.selected_unit is None and hand.ui.selected_unit is None
+            assert hand.ui.marches.rect.width
+        yield _key(pygame.K_ESCAPE)
+        yield []
+        assert not selector.chosen and not hand.ui.marches.rect.width
+        assert not hand.ui.renderer.framed_units
+        # Un rectangle d'une seule unité donne la sélection ordinaire
+        yield from hand.drag(*_around(hand, [colon], 4))
+        assert selector.selected_unit is colon and selector.reachable_tiles
+        with _modifier(pygame.KMOD_LSHIFT):
+            yield from hand.click(hand.pos(troop[0].tile_id))
+            assert selector.group == [colon, troop[0]]
+            yield from hand.click(hand.pos(troop[1].tile_id))
+            yield from hand.click(hand.pos(colon.tile_id))
+            assert selector.group == troop[:2]
+            yield from hand.drag(*_around(hand, [colon], 4))
+            assert selector.group == [*troop[:2], colon]
+        # Un rectangle vide désélectionne, et celui qui finit sur l'interface s'y arrête
+        corner = hand.ui.map_area().right - 230, 100
+        yield from hand.drag((corner[0], 80), corner[:1] + (110,))
+        far = hand.ui.map_area().topleft
+        yield from hand.drag(last, (first[0], last[1] - 20), (5, first[1]), far)
+        assert colon in selector.group
+        before = [(u.tile_id, u.hp) for u in hand.state.units]
+        yield from hand.drag(last, (20, 20))  # relâché sur la barre latérale
+        assert selector.group and before == [(u.tile_id, u.hp) for u in hand.state.units]
+        # Au bord de la carte, une unité cachée sous la barre latérale n'est pas prise
+        hand.camera.zoom = 6.0
+        hand.camera.x = colon_x(hand, colon) + 200 / 6.0
+        yield []
+        assert hand.pos(colon.tile_id)[0] < hand.ui.map_area().left - 100
+        yield from hand.drag((500, 350), (3, 3))
+        assert colon not in selector.chosen
+        done.append(True)
+
+    def colon_x(hand, colon):
+        size = compute_tile_size(hand.ui.screen_width, hand.ui.screen_height, hand.state.map)
+        return hand.state.map.tiles[colon.tile_id].center[0] * size
+
+    _play([game], frames(), hand.watch)
+    assert done
+
+
 SCENARIOS = {
     scenario.__name__: scenario
     for scenario in (
         dragging_the_map_keeps_the_point_under_the_cursor,
         gestures_end_cleanly,
+        a_rectangle_selects_units,
     )
 }
 

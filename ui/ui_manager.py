@@ -40,6 +40,7 @@ from ui.help_panel import HelpPanel
 from ui.inventory_panel import InventoryPanel
 from ui.labels import resource_label, unit_label
 from ui.map_input import MapMouse
+from ui.march_desk import MarchDesk
 from ui.notifications import Notifications
 from ui.palette import (
     C_BLUE_ACC,
@@ -257,6 +258,7 @@ class UIManager:
         self.help_panel = HelpPanel()
         self.tutorial = TutorialGuide(self)
         self.map_mouse = MapMouse(self)
+        self.marches = MarchDesk(self)
         self.fps_value = 60.0
 
         # --- Surface de fond de la sidebar (statique entre fin de tour et resize) ---
@@ -304,6 +306,7 @@ class UIManager:
         self.help_panel.close()
         self.stats_screen.close()
         self.tutorial.stop()
+        self.marches.reset()
         self._enemy_owner = None
         self.notifications.clear()
         self.cancel_end_turn_confirmation()
@@ -346,6 +349,7 @@ class UIManager:
         self.inventory_panel.reset()
         self.diplomacy.reset()
         self.help_panel.close()
+        self.marches.reset()
         self.notifications.clear()
         self.renderer.clear_effects()
         self.tooltip.update(None, 0)
@@ -379,6 +383,11 @@ class UIManager:
         self.notify_events()
         self.notify_eliminations()
         self.diplomacy.notify_round()
+
+    def map_area(self) -> pygame.Rect:
+        """Zone de l'écran où se voit la carte."""
+        return pygame.Rect(gc.SIDEBAR_WIDTH, 0, self.screen_width - gc.SIDEBAR_WIDTH,
+                           self.screen_height - gc.STATUS_H)
 
     def confirm_end_turn(self) -> bool:
         """Indique si le tour peut finir, ou demande d'abord au joueur de confirmer un oubli."""
@@ -515,6 +524,10 @@ class UIManager:
             return self._enemy_owner
         return None
 
+    def is_placing(self) -> bool:
+        """Un clic sur la carte pose une unité (mode Admin)."""
+        return self.placement_button.is_active or self.placement_button_enn.is_active
+
     def _sidebar_buttons(self) -> list:
         """Boutons de la sidebar disponibles dans le mode courant."""
         buttons = [self.inventory_button, self.research_button, self.view_mode_button]
@@ -639,6 +652,7 @@ class UIManager:
             for btn, _, _, _ in self._context_all_btns:
                 btn.update(mouse_pos, dt)
 
+        self.marches.update()
         self.tooltip.update(self._tooltip_key(mouse_pos), dt)
         self.notifications.update(dt)
         self.tutorial.update(mouse_pos, dt)
@@ -651,6 +665,9 @@ class UIManager:
         """Author : Victor, completed by Xavier"""
         cw = int(self._sidebar_cur_w)
         sw, sh = self.screen_width, self.screen_height
+        screen.set_clip(self.map_area())
+        self.marches.draw_map(screen)
+        screen.set_clip(None)
         self.tutorial.draw_map(screen)
 
         # --- Sidebar : rebuild uniquement si dirty ou resize ---
@@ -683,6 +700,7 @@ class UIManager:
         if self.stats_available:
             self.stats_button.draw(screen)
         self._draw_unrest_button(screen)
+        self.marches.draw(screen)
 
         # Menu contextuel, au-dessus des boutons qu'il peut recouvrir
         self._draw_context_menu(screen)
@@ -1662,6 +1680,8 @@ class UIManager:
         if self.unrest_button.rect.collidepoint(mouse_pos) and self._troubled_city() is not None:
             return True
         if self.help_button.rect.collidepoint(mouse_pos) or self.tutorial.contains(mouse_pos):
+            return True
+        if self.marches.contains(mouse_pos):
             return True
 
         # Indicateur de tour (haut droite)

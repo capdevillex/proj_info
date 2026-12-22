@@ -14,6 +14,7 @@ from ui.audio import Audio
 from ui.camera import Camera
 from ui.end_screen import INPUT_EVENTS, EndScreen, end_summary
 from ui.labels import unit_label
+from ui.march_desk import choose_units
 from ui.pause_menu import HOME, NEW, QUIT, PauseMenu
 from ui.renderer import RenderPipeline
 from ui import fonts
@@ -148,12 +149,9 @@ def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
 
 def _select_unit(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector) -> None:
     """Sélectionne une unité si le mode courant permet de la jouer."""
-    state = ui_manager.game_engine.state
     if not ui_manager.can_control(unit.owner) or not unit.can_move():
         return
-    unit_selector.select_unit(unit, state)
-    # Ne pas trahir la position des ennemis cachés par le brouillard
-    unit_selector.attackable_tiles = visible_tile_ids(state, unit_selector.attackable_tiles)
+    choose_units(unit_selector, [unit], ui_manager.game_engine.state)
 
 
 def _refresh_selection(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
@@ -253,7 +251,7 @@ def _escape(ui_manager: UIManager, unit_selector: UnitSelector, pause: PauseMenu
     if ui_manager.menu_rect() is not None:
         ui_manager.close_construction_menu()
         return
-    if unit_selector.is_unit_selected():
+    if unit_selector.chosen:
         unit_selector.deselect_unit()
         return
     if not warned:
@@ -295,7 +293,7 @@ def main():
 
     camera = Camera()
     ui_manager = UIManager(game_engine, renderer, button_font, camera, audio)
-    unit_selector = UnitSelector()
+    unit_selector = ui_manager.marches.selector = UnitSelector()
     end_screen = EndScreen(ui_manager.stats_screen)
     pause = PauseMenu(ui_manager, session, settings_panel)
     _open_game(game_engine, ui_manager, unit_selector)
@@ -425,7 +423,7 @@ def main():
                 if event.key == STATS_KEY:
                     ui_manager.open_stats()
                 if event.key == pygame.K_DELETE:
-                    ui_manager.disband.ask([u for u in (unit_selector.selected_unit,) if u])
+                    ui_manager.disband.ask(unit_selector.chosen)
                 if event.key == pygame.K_F1:
                     _toggle_view_mode(ui_manager, unit_selector)
 
@@ -494,6 +492,10 @@ def main():
                                 tile_id=hovered_tile.id,
                                 owner=placement_owner,
                             )
+
+                        # Maj + clic, ou plusieurs unités sélectionnées
+                        elif ui_manager.marches.click(hovered_tile):
+                            pass
 
                         # Priorité B : Sélection d'unité
                         elif not unit_selector.is_unit_selected():

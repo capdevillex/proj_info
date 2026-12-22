@@ -41,6 +41,8 @@ class Page(NamedTuple):
 
 MOUSE_HINTS = (
     "Clic gauche : choisir, déplacer, attaquer",
+    "Glisser : choisir plusieurs unités",
+    "Maj + clic : ajouter ou retirer une unité",
     "ZQSD : déplacer la vue",
     "Ctrl + glisser : déplacer la carte",
     "Molette : zoomer",

@@ -117,6 +117,7 @@ class RenderPipeline:
         self._view_key = None
         self._still_frames = 0
 
+        self.framed_units = frozenset()  # unités sélectionnées ensemble (ui/march_desk.py)
         self.guide_tiles = frozenset()  # tuiles désignées par le tutoriel
         self._highlights = {}  # usage -> (clé, surface, position)
         self._city_sites = CitySites()  # hachures affichées avec un colon sélectionné
@@ -372,7 +373,9 @@ class RenderPipeline:
             # Éventer la pile autour du centre et garder la sélection au premier plan.
             spacing = min(10, 16 / max(1, len(units) - 1)) * factor
             center = x
-            for index, unit in sorted(enumerate(units), key=lambda pair: pair[1] is selected):
+            for index, unit in sorted(
+                enumerate(units), key=lambda pair: pair[1] is selected or pair[1] in self.framed_units
+            ):
                 offset = (index - (len(units) - 1) / 2) * spacing
                 if offset:
                     slots[unit] = offset / factor
@@ -386,7 +389,7 @@ class RenderPipeline:
                 )
                 screen.blit(base, base.get_rect(center=(x, foot - factor)))
                 bottom = foot
-                if unit is selected:
+                if unit is selected or unit in self.framed_units:
                     self._draw_selection(screen, (x, y), factor)
                     bottom -= factor * int(self._time % _SELECTION_PERIOD * 2 < _SELECTION_PERIOD)
                 elif idle and not unit.has_moved and unit.owner == game_state.current_player:
@@ -430,7 +433,7 @@ class RenderPipeline:
             if pose.grounded:
                 _, base = self.get_unit_image(unit.unit_type, color, factor)
                 screen.blit(base, base.get_rect(center=(x, foot - factor)))
-                if unit is selected:
+                if unit is selected or unit in self.framed_units:
                     self._draw_selection(screen, (x, round(y)), factor)
             name = unit.unit_type.name
             source = team_image(UNIT_SPRITES.get(name, f"units/{name}"), name, color)

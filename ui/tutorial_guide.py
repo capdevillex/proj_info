@@ -369,6 +369,8 @@ class TutorialGuide:
         menu = ui.menu_rect()
         if menu is not None:
             rects.append(menu)
+        if ui.marches.rect.width:
+            rects.append(ui.marches.rect)
         rects += [self._tile_box(tile_id) for tile_id in self._pointer.tiles]
         return [rect.inflate(8, 8) for rect in rects if rect is not None]
 
