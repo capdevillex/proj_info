@@ -27,6 +27,7 @@ INPUT_EVENTS = (
 )
 
 _PANEL_SIZE = (520, 280)
+_DEFEATS_HEIGHT = 30  # ligne ajoutée au panneau pour nommer les joueurs vaincus
 _BUTTON_SIZE = (220, 40)
 _BUTTON_GAP = 20
 _VEIL = (4, 6, 12, 170)  # voile assombrissant la partie en arrière-plan
@@ -136,12 +137,14 @@ class EndScreen:
             self._veil.fill(_VEIL)
         screen.blit(self._veil, (0, 0))
 
+        summary = end_summary(state)
         panel = pygame.Rect((0, 0), _PANEL_SIZE)
+        if summary.defeats:
+            panel.height += _DEFEATS_HEIGHT
         panel.center = screen.get_rect().center
         pygame.draw.rect(screen, C_PANEL_BG, panel)
         pygame.draw.rect(screen, C_BORDER_LIT, panel, 1)
 
-        summary = end_summary(state)
         accent = C_GOLD if summary.won else C_RED
         pygame.draw.rect(screen, accent, (panel.x, panel.y, panel.width, 4))
         title_font = self._fnt_title
@@ -152,7 +155,7 @@ class EndScreen:
             (self._fnt_kind, summary.kind, C_TEXT, 106),
             (self._fnt_text, summary.reason, C_TEXT, 146),
             (self._fnt_text, summary.turn, C_TEXT_DIM, 174),
-            (self._fnt_text, summary.defeats, C_RED, 198),
+            (self._fnt_text, summary.defeats, C_RED, 206),
         )
         for font, text, color, y in lines:
             surface = font.render(text, True, color)

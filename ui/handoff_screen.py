@@ -77,7 +77,7 @@ class HandoffScreen:
         for font, text, color, y in (
             (self._fnt_title, f"Au tour de {self._name}", self._color, 78),
             (self._fnt_text, f"Tour {self._turn}", C_TEXT, 124),
-            (self._fnt_text, "Les autres joueurs ne regardent pas l'écran.", C_TEXT_DIM, 162),
+            (self._fnt_text, "Aux autres joueurs de détourner le regard.", C_TEXT_DIM, 162),
         ):
             surface = font.render(text, True, color)
             screen.blit(surface, surface.get_rect(center=(panel.centerx, panel.y + y)))
