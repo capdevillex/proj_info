@@ -19,7 +19,7 @@ from typing import Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Option
 
 from config import GameConfig as gc
 from core.ai.base_ai import BaseAI
-from core.ai.local_economy import hire_merchant, recruit, upgrade_warehouses
+from core.ai.local_economy import hire_merchant, link_cities, recruit, upgrade_warehouses
 from core.placement import hop_distances, resource_level
 from core.systems.combat import Combat
 from core.systems.movement import Movement
@@ -194,11 +194,20 @@ class BasicAI(BaseAI):
         return "Mine"
 
     def manage_trade(self) -> None:
-        """Agrandit les entrepôts et entretient quelques marchands."""
+        """Relie les villes, agrandit les entrepôts et entretient quelques marchands."""
+        foreign = {
+            t for city in self.state.cities if city.owner != self.kingdom_id for t in city.tile_ids
+        }
+        if link_cities(self.engine, self.kingdom_id, self.known, foreign & self.known):
+            self.forget_roads()
         upgrade_warehouses(self.engine, self.kingdom_id)
         income = sum(c.production.get("gold", 0) for c in self.get_own_cities(self.state))
         upkeep = sum(u.upkeep_cost for u in self.get_own_units(self.state))
         hire_merchant(self.engine, self.kingdom_id, income - upkeep)
+
+    def forget_roads(self) -> None:
+        """Oublie les trajets calculés, à appeler après des travaux."""
+        self._fields.clear()
 
     # ---------- Achats ----------
 

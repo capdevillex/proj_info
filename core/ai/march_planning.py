@@ -9,7 +9,6 @@ import math
 from typing import Dict, Iterable, List, Set
 
 from core.ai.paths import tiles_within, travel_costs, turns_to_reach
-from core.placement import hop_distances
 from core.systems.logistics import Logistics
 from core.systems.movement import Movement
 from world.biome import Biome
@@ -18,7 +17,6 @@ from world.unit import UnitType
 
 ROADS_PER_TURN = 4
 ROAD_STOCK_RESERVE = 10  # bois et pierre laissés aux bâtiments
-ROAD_LINK_MAX_COST = 25  # trajet au-delà duquel relier deux villes n'en vaut pas la peine
 
 
 class MarchMixin:
@@ -27,21 +25,16 @@ class MarchMixin:
     # ---------- Routes ----------
 
     def manage_roads(self) -> None:
-        """Prolonge les routes vers le front, puis relie les villes entre elles."""
-        budget = ROADS_PER_TURN
+        """Prolonge les routes vers le front (manage_trade relie les villes entre elles)."""
         if self.objective is not None:
-            budget -= self._extend_road(self._path_to_front(), budget)
-        for center in self._unlinked_cities():
-            if budget <= 0:
-                return
-            budget -= self._extend_road(self._path_from_capital(center), budget)
+            self._extend_road(self._path_to_front())
 
-    def _extend_road(self, path: List[int], budget: int) -> int:
-        """Bâtit les premiers tronçons manquants d'un trajet ; retourne leur nombre."""
+    def _extend_road(self, path: List[int]) -> None:
+        """Bâtit les premiers tronçons manquants d'un trajet."""
         built = 0
         for tile_id in path:
             stock = min(self._stock("wood"), self._stock("stone"))
-            if built >= budget or stock <= ROAD_STOCK_RESERVE:
+            if built >= ROADS_PER_TURN or stock <= ROAD_STOCK_RESERVE:
                 break
             tile = self.state.map.tiles[tile_id]
             if Movement.has_road(tile) or tile.is_water():
@@ -49,12 +42,15 @@ class MarchMixin:
             if not self.engine.build_construction(tile, "Route", self.kingdom_id):
                 break  # territoire étranger
             built += 1
-        if built:  # portée de ravitaillement et coûts de trajet ont changé
-            self.supplied = Logistics.get_supplied_tiles(self.state, self.kingdom_id)
-            self._costs.clear()
-            self._returns.clear()
-            self._fields.clear()
-        return built
+        if built:
+            self.forget_roads()
+
+    def forget_roads(self) -> None:
+        """Portée de ravitaillement et coûts de trajet ont changé."""
+        super().forget_roads()
+        self.supplied = Logistics.get_supplied_tiles(self.state, self.kingdom_id)
+        self._costs.clear()
+        self._returns.clear()
 
     def _path_to_front(self) -> List[int]:
         """Trajet de la ville la plus proche de l'objectif jusqu'à ses abords."""
@@ -64,12 +60,6 @@ class MarchMixin:
             return []
         return self._descend(field, min(starts, key=lambda t: (field[t], t)))
 
-    def _path_from_capital(self, center: int) -> List[int]:
-        """Trajet de la première ville du royaume vers une autre, s'il est assez court."""
-        capital = self.get_own_cities(self.state)[0].center_tile_id
-        field = self._field([center], UnitType.SOLDIER)
-        return self._descend(field, capital) if field.get(capital, math.inf) <= ROAD_LINK_MAX_COST else []
-
     def _descend(self, field: Dict[int, float], start: int) -> List[int]:
         """Trajet qui suit un champ de coûts jusqu'à sa source."""
         path = [start]
@@ -78,17 +68,6 @@ class MarchMixin:
             steps = [n for n in self.state.map.tiles[path[-1]].neighbors if n in field]
             path.append(min(steps, key=lambda n: (field[n] + costs.get(n, 1.0), n)))
         return path
-
-    def _unlinked_cities(self) -> List[int]:
-        """Centres des villes que ni route ni territoire continu ne relient à la première."""
-        cities = self.get_own_cities(self.state)
-        if len(cities) < 2:
-            return []
-        tiles = self.state.map.tiles
-        linked = hop_distances(
-            self.state.map, [cities[0].center_tile_id], passable=lambda t: Movement.has_road(tiles[t])
-        )
-        return [c.center_tile_id for c in cities[1:] if c.center_tile_id not in linked]
 
     # ---------- Déplacements et ravitaillement ----------
 
