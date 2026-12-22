@@ -1,11 +1,20 @@
 """Tests des réglages d'une nouvelle partie et des identités des royaumes."""
 from itertools import combinations
 
-from ai_helpers import make_grid_map, make_state
+import pytest
+
+from ai_helpers import add_city, make_grid_map, make_state
 from config import GameConfig as gc
+from core.ai.advanced_ai import AdvancedAI
+from core.ai.basic_ai import BasicAI
+from core.ai.city_state_ai import CityStateAI
+from core.ai.factory import register_controllers
+from core.ai.utility import UtilityAI
 from core.game_engine import GameEngine
 from core.game_state import GameState
-from core.new_game import LIMITS, MAX_RANDOM_SEED, GameSettings, add_kingdoms
+from core.new_game import LIMITS, MAX_RANDOM_SEED, Difficulty, GameSettings, add_kingdoms
+from core.persistence import load_game, save_game
+from world.kingdom import Kingdom
 
 # Écart CIELAB en dessous duquel deux couleurs de royaume se confondent sur la carte
 MIN_COLOR_DISTANCE = 30
@@ -61,6 +70,38 @@ def test_settings_of_a_loaded_game():
     settings = GameSettings(humans=2, ai_kingdoms=3, city_states=0)
     add_kingdoms(state, settings)
     assert GameSettings.from_state(state) == settings
+
+
+@pytest.mark.parametrize("level, controller", [
+    (Difficulty.EASY, BasicAI),
+    (Difficulty.MEDIUM, AdvancedAI),
+    (Difficulty.HARD, UtilityAI),
+])
+def test_difficulty_survives_reload_and_controls_all_rivals(level, controller, tmp_path):
+    settings = GameSettings(ai_kingdoms=2, city_states=1, difficulty=level)
+    state = GameState(60, 40, 7, tile_area=35, log=False)
+    add_kingdoms(state, settings)
+    state.add_kingdom(Kingdom(3, "Raguse", (200, 160, 60), is_ai=True, is_city_state=True))
+    path = str(tmp_path / "partie.json")
+    save_game(state, path)
+    loaded = load_game(path)
+    assert GameSettings.from_state(loaded) == settings
+    engine = GameEngine(loaded)
+    register_controllers(engine)
+    assert {kid: type(ai) for kid, ai in engine._ai_controllers.items()} == {
+        1: controller, 2: controller, 3: CityStateAI,
+    }
+
+
+@pytest.mark.parametrize("level", Difficulty)
+def test_only_medium_and_hard_kingdoms_plan_research(level):
+    state = make_state(make_grid_map(6, 6))
+    add_kingdoms(state, GameSettings(ai_kingdoms=1, difficulty=level))
+    add_city(state, 1, 0)
+    engine = GameEngine(state)
+    register_controllers(engine)
+    engine.end_turn()
+    assert (state.get_kingdom(1).current_research is not None) == (level is not Difficulty.EASY)
 
 
 def test_the_largest_game_fits_on_the_map():

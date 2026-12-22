@@ -16,6 +16,7 @@ Vérifier la mise à l’échelle de l’interface sur un écran 4K sous Wayland
 
 ----------FAIT-----------------
 
+Choix de la difficulté des royaumes IA au démarrage (facile, moyen, difficile), conservé à la sauvegarde.
 Les villes indiquent leur propriétaire sur la carte et son profil dans l’infobulle.
 Les colons sont exemptés de l’attrition et des alertes de ravitaillement.
 

@@ -2,6 +2,7 @@
 
 import random
 from dataclasses import dataclass
+from enum import Enum
 from typing import Optional
 
 from config import GameConfig as gc
@@ -18,6 +19,14 @@ LIMITS = {
 }
 
 
+class Difficulty(Enum):
+    """Stratégie des grands royaumes IA, enregistrée avec chacun dans la sauvegarde."""
+
+    EASY = "basic"
+    MEDIUM = "advanced"
+    HARD = "utility"
+
+
 @dataclass(frozen=True)
 class GameSettings:
     """Réglages d'une partie, à conserver pour en relancer une identique."""
@@ -26,6 +35,7 @@ class GameSettings:
     ai_kingdoms: int = gc.AI_KINGDOM_COUNT
     city_states: int = gc.CITY_STATE_COUNT
     seed: Optional[int] = None  # None : tirée au hasard à chaque partie
+    difficulty: Difficulty = Difficulty.HARD  # IA par utilité des parties existantes
 
     def draw_seed(self) -> int:
         """Seed de la prochaine partie."""
@@ -40,7 +50,10 @@ class GameSettings:
             "ai_kingdoms": sum(k.is_ai for k in state.kingdoms) - city_states,
             "city_states": city_states,
         }
-        return cls(**{
+        strategies = {k.ai_params.get("strategy") for k in state.kingdoms if k.is_ai and not k.is_city_state}
+        # Une ancienne partie peut mélanger les stratégies ou n'en indiquer aucune.
+        difficulty = next((level for level in Difficulty if strategies == {level.value}), Difficulty.HARD)
+        return cls(difficulty=difficulty, **{
             name: max(LIMITS[name][0], min(count, LIMITS[name][1]))
             for name, count in counts.items()
         })
@@ -56,6 +69,10 @@ def add_kingdoms(state: GameState, settings: GameSettings) -> None:
         name, color = gc.HUMAN_KINGDOMS[kingdom_id]
         state.add_kingdom(Kingdom(kingdom_id, name, color))
     for i, (name, color, ai_params) in enumerate(gc.AI_KINGDOMS[:settings.ai_kingdoms]):
+        params = {**ai_params, "strategy": settings.difficulty.value}
+        if settings.difficulty is not Difficulty.HARD:
+            # BasicAI et AdvancedAI ne reçoivent que les poids numériques du royaume.
+            params.pop("profile", None)
         state.add_kingdom(
-            Kingdom(settings.humans + i, name, color, is_ai=True, ai_params=dict(ai_params))
+            Kingdom(settings.humans + i, name, color, is_ai=True, ai_params=params)
         )
