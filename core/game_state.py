@@ -1,6 +1,7 @@
 from enum import Enum, auto
 from typing import Dict, List, Optional, Set, Tuple
 
+from config import GameConfig as gc
 from world.biome import Biome
 from world.map import Map
 from world.resources import Resource
@@ -35,10 +36,11 @@ class GameState:
 
         # Royaumes
         # Créer le royaume joueur par défaut
+        name, color = gc.HUMAN_KINGDOMS[0]
         player_kingdom = Kingdom(
             kingdom_id=0,
-            name="Joueur 1",
-            color=(80, 130, 210),
+            name=name,
+            color=color,
             is_ai=False,
         )
         self.kingdoms: List[Kingdom] = [player_kingdom]

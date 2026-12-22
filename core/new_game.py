@@ -1,0 +1,61 @@
+"""Réglages d'une nouvelle partie : joueurs humains, royaumes IA, cités-états et seed."""
+
+import random
+from dataclasses import dataclass
+from typing import Optional
+
+from config import GameConfig as gc
+from core.game_state import GameState
+from world.kingdom import Kingdom
+
+MAX_RANDOM_SEED = 1000  # les seeds tirées au hasard vont de 0 à cette valeur
+
+# Bornes de chaque réglage. Les maximums viennent des identités définies dans config.py.
+LIMITS = {
+    "humans": (1, len(gc.HUMAN_KINGDOMS)),
+    "ai_kingdoms": (0, len(gc.AI_KINGDOMS)),
+    "city_states": (0, len(gc.CITY_STATE_IDENTITIES)),
+}
+
+
+@dataclass(frozen=True)
+class GameSettings:
+    """Réglages d'une partie, à conserver pour en relancer une identique."""
+
+    humans: int = 1
+    ai_kingdoms: int = gc.AI_KINGDOM_COUNT
+    city_states: int = gc.CITY_STATE_COUNT
+    seed: Optional[int] = None  # None : tirée au hasard à chaque partie
+
+    def draw_seed(self) -> int:
+        """Seed de la prochaine partie."""
+        return random.randint(0, MAX_RANDOM_SEED) if self.seed is None else self.seed
+
+    @classmethod
+    def from_state(cls, state: GameState) -> "GameSettings":
+        """Déduit les réglages d'une partie chargée. La seed redevient aléatoire."""
+        city_states = sum(k.is_city_state for k in state.kingdoms)
+        counts = {
+            "humans": len(state.human_ids),
+            "ai_kingdoms": sum(k.is_ai for k in state.kingdoms) - city_states,
+            "city_states": city_states,
+        }
+        return cls(**{
+            name: max(LIMITS[name][0], min(count, LIMITS[name][1]))
+            for name, count in counts.items()
+        })
+
+
+def add_kingdoms(state: GameState, settings: GameSettings) -> None:
+    """Ajoute à une partie neuve les autres joueurs humains, puis les royaumes IA.
+
+    Le premier joueur existe déjà (voir GameState) et les cités-états sont créées par
+    GameEngine.setup_city_states().
+    """
+    for kingdom_id in range(1, settings.humans):
+        name, color = gc.HUMAN_KINGDOMS[kingdom_id]
+        state.add_kingdom(Kingdom(kingdom_id, name, color))
+    for i, (name, color, ai_params) in enumerate(gc.AI_KINGDOMS[:settings.ai_kingdoms]):
+        state.add_kingdom(
+            Kingdom(settings.humans + i, name, color, is_ai=True, ai_params=dict(ai_params))
+        )

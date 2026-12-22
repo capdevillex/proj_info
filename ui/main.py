@@ -6,6 +6,7 @@ from pathlib import Path
 from config import GameConfig as gc
 from core.game_state import GameState
 from core.game_engine import GameEngine
+from core.new_game import GameSettings, add_kingdoms
 from core.ai.factory import register_controllers
 from core.persistence import save_game, load_game
 from ui.camera import Camera
@@ -14,7 +15,6 @@ from ui.renderer import RenderPipeline
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
 from ui.view_mode import visible_tile_ids, visible_units
-from world.kingdom import Kingdom
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.selector import UnitSelector
 
@@ -28,24 +28,21 @@ button_font = pygame.font.SysFont("consolas,monospace", 15)
 img_path = Path(".") / "img"
 
 
-def _setup_game(seed: int) -> tuple[GameState, GameEngine]:
-    """Crée un GameState et un GameEngine frais avec les royaumes configurés.
+def _setup_game(
+    seed: int, settings: GameSettings = GameSettings()
+) -> tuple[GameState, GameEngine]:
+    """Crée un GameState et un GameEngine frais avec les royaumes demandés.
 
-    Les royaumes IA et le nombre de cités-états se règlent dans config.py
-    (AI_KINGDOMS, CITY_STATE_COUNT).
+    Les identités des royaumes et les réglages par défaut sont dans config.py.
 
     Author : Victor
     """
     gs = GameState(gc.WIDTH, gc.HEIGHT, seed, tile_area=gc.TILE_AVG_AREA, log=gc.LOG_MAP_GENERATION)
-
-    for kingdom_id, (name, color, ai_params) in enumerate(gc.AI_KINGDOMS, start=1):
-        gs.add_kingdom(
-            Kingdom(kingdom_id, name, color, is_ai=True, ai_params=dict(ai_params))
-        )
+    add_kingdoms(gs, settings)
 
     engine = GameEngine(gs)
     engine.setup_start_units()
-    engine.setup_city_states(gc.CITY_STATE_COUNT)
+    engine.setup_city_states(settings.city_states)
     register_controllers(engine)
     return gs, engine
 

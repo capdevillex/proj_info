@@ -92,7 +92,19 @@ class GameConfig:
     START_MIN_SPACING = 12  # distance minimale souhaitée entre deux départs
     CITY_STATE_MIN_DISTANCE = 10  # distance visée entre une cité-état et tout autre royaume
 
-    # Royaumes IA d'une nouvelle partie : nom, couleur, poids de décision (voir BasicAI)
+    # Couleurs des royaumes : source unique de l'affichage, toutes bien distinctes entre
+    # elles (voir test/core/test_new_game.py) et des biomes.
+
+    # Joueurs humains, dans l'ordre du tour : nom et couleur
+    HUMAN_KINGDOMS = [
+        ("Joueur 1", (80, 130, 210)),
+        ("Joueur 2", (235, 70, 170)),
+        ("Joueur 3", (245, 235, 80)),
+        ("Joueur 4", (230, 240, 245)),
+    ]
+
+    # Royaumes IA, piochés dans l'ordre : nom, couleur, poids de décision (voir BasicAI)
+    AI_KINGDOM_COUNT = 2  # nombre par défaut dans une nouvelle partie
     AI_KINGDOMS = [
         (
             "Barbares",
@@ -104,6 +116,16 @@ class GameConfig:
             (60, 170, 90),
             {"aggression": 0.2, "exploration": 0.7, "expansion": 0.9, "defense": 0.5},
         ),
+        (
+            "Corsaires",
+            (140, 45, 245),
+            {"aggression": 0.6, "exploration": 0.9, "expansion": 0.5, "defense": 0.3},
+        ),
+        (
+            "Nomades",
+            (150, 240, 50),
+            {"aggression": 0.4, "exploration": 0.8, "expansion": 0.7, "defense": 0.4},
+        ),
     ]
 
     # Cités-états : noms et couleurs piochés dans l'ordre
@@ -112,8 +134,8 @@ class GameConfig:
         ("Raguse", (200, 160, 60)),
         ("Samarcande", (150, 90, 190)),
         ("Tyr", (70, 170, 180)),
-        ("Lhassa", (210, 120, 60)),
-        ("Zanzibar", (160, 160, 80)),
-        ("Novgorod", (120, 130, 160)),
+        ("Lhassa", (255, 130, 40)),
+        ("Zanzibar", (255, 180, 200)),
+        ("Novgorod", (130, 85, 60)),
     ]
     CITY_STATE_AI_PARAMS = {"aggression": 0.3, "exploration": 0.0, "expansion": 0.0, "defense": 1.0}
