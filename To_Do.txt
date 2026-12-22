@@ -37,7 +37,7 @@ Les colons sont exemptés de l’attrition et des alertes de ravitaillement.
 Mesure des victoires entre IA avec la nouvelle économie
 
 Ports et routes maritimes entre villes séparées par 3 tuiles d’eau au plus
-Distance minimale de 5 tuiles entre deux villes, mesurée par la terre
+Distance minimale de 5 tuiles entre deux villes, mesurée par la terre, y compris pour les sites réservés par les colons IA
 Colon : fondation par le menu contextuel, hachures des tuiles interdites, avertissement en fin de tour s’il n’a pas bougé
 Choix de la taille de la carte (moyenne ou grande), avec 2 cités-états au maximum sur la moyenne
 Victoire par richesse à 5 000 or sur la grande carte et 4 000 sur la moyenne

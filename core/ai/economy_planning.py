@@ -10,7 +10,7 @@ from typing import List, Optional, Set
 
 from config import GameConfig as gc
 from core.ai.local_economy import recruit
-from core.ai.basic_ai import CITY_SPACING, COLON_TRAVEL_RESERVE, PurchaseOption, is_military
+from core.ai.basic_ai import COLON_TRAVEL_RESERVE, PurchaseOption, is_military
 from core.ai.strategy import Phase, choose_technology
 from core.ai.tactics import WORTH_UPKEEP_TURNS
 from core.placement import resource_level
@@ -383,13 +383,12 @@ class EconomyMixin:
         centers = self.enemy_city_centers()
         return bool(centers) and tile_id in self._field(centers, UnitType.SOLDIER)
 
-    def _tiles_near_cities(self) -> Set[int]:
-        """Exclut aussi les abords des sites déjà promis à un colon."""
-        near = super()._tiles_near_cities()
-        for unit_id, site in self._claimed_sites.items():
-            if unit_id != self._playing_colon:
-                near.update(t for t, d in self._near(site).items() if d < CITY_SPACING)
-        return near
+    def _city_spacing_centers(self):
+        """Mesure aussi la distance terrestre aux sites réservés aux autres colons."""
+        centers = super()._city_spacing_centers()
+        centers.extend(site for unit_id, site in self._claimed_sites.items()
+                       if unit_id != self._playing_colon)
+        return centers
 
     def play_colon(self, unit) -> None:
         """Mène le colon au site qui lui est promis, tant que celui-ci reste valable."""

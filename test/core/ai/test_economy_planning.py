@@ -98,6 +98,15 @@ def test_invests_in_a_tile_to_afford_a_colon_sooner(game):
     assert CENTER + 2 in engine.state.cities[0].tile_ids
 
 
+def test_reserved_site_does_not_block_the_opposite_shore():
+    engine, ai = make_advanced_game(make_grid_map(7, 1, water={2}))
+    ai.state, ai.engine = engine.state, engine
+    ai.known = set(engine.state.map.tiles)
+    ai._claimed_sites = {10: 0}
+    assert 1 in ai._tiles_near_cities()
+    assert 3 not in ai._tiles_near_cities()
+
+
 def test_sends_colons_to_distinct_sites():
     engine, ai = make_advanced_game(make_grid_map(30, 8), expansion=1.0)
     for center in (0, 60, 120):

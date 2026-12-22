@@ -421,9 +421,12 @@ class BasicAI(BaseAI):
             self._wealth[tile_id] = total
         return self._wealth[tile_id]
 
+    def _city_spacing_centers(self):
+        return [c for c in self.known_cities if c in self.state.map.tiles]
+
     def _tiles_near_cities(self) -> Set[int]:
         """Tuiles trop proches d'une ville connue, ou déjà dans un territoire connu."""
-        centers = [c for c in self.known_cities if c in self.state.map.tiles]
+        centers = self._city_spacing_centers()
         tiles = self.state.map.tiles
         near = set(hop_distances(  # par la terre ; l'inconnu est supposé terrestre
             self.state.map, centers, CITY_SPACING - 1,
