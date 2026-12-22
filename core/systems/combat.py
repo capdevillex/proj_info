@@ -189,10 +189,6 @@ class Combat:
             print(f"L'unité {attacker.id} ne peut pas attaquer ce tour")
             return False
 
-        #condition de dash
-        if attacker.has_moved and attacker.DASH:
-            return True
-
         # Vérifier que les unités sont adjacentes (TODO: implémenter portée d'attaque)
         attacker_tile = state.map.tiles.get(attacker.tile_id)
         if attacker_tile and defender.tile_id not in Movement.get_attackable_tiles(state.map,attacker):

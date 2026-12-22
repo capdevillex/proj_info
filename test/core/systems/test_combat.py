@@ -272,6 +272,16 @@ class TestCanAttack:
         state = make_state_with_units(atk, dfn)
         assert combat.can_attack(state, atk, dfn) is True
 
+    def test_cavalry_after_move_still_needs_range(self, combat):
+        """DASH permet d'attaquer après un déplacement, pas d'ignorer la portée."""
+        map_ = make_linear_map(4)
+        atk = Cavalry(tile_id=0, owner=0)
+        dfn = Soldier(tile_id=3, owner=1)
+        atk.has_moved = True
+        map_.tiles[0].add_unit(atk)
+        map_.tiles[3].add_unit(dfn)
+        assert combat.can_attack(MockGameState(map_), atk, dfn) is False
+
 
 #  resolve
 
