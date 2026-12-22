@@ -1,0 +1,87 @@
+"""
+Arbre technologique : définition des technologies et lecture de leurs effets.
+
+Chaque effet est un bonus additif identifié par une clé ; les bonus de toutes les
+technologies acquises d'un royaume s'additionnent. Clés utilisées :
+
+    farm_food_bonus      nourriture supplémentaire par Ferme
+    sawmill_wood_bonus   bois supplémentaire par Scierie
+    mine_stone_bonus     pierre supplémentaire par Mine
+    city_gold_bonus      or supplémentaire par ville
+    growth_bonus         accélération de la croissance des villes (0.5 = +50 %)
+    science_bonus        multiplicateur de science (0.25 = +25 %)
+"""
+
+from dataclasses import dataclass, field
+from typing import Dict, Tuple
+
+BRANCHES = ("Militaire", "Économie", "Exploration")
+
+
+@dataclass(frozen=True)
+class Technology:
+    """Une technologie de l'arbre, immuable et partagée par tous les royaumes."""
+
+    id: str
+    name: str
+    branch: str  # une valeur de BRANCHES
+    cost: int  # science à accumuler
+    prerequisites: Tuple[str, ...]
+    description: str
+    effects: Dict[str, float] = field(default_factory=dict)
+
+
+_TECHNOLOGIES = [
+    # Économie
+    Technology(
+        "agriculture", "Agriculture", "Économie", 15, (),
+        "+1 nourriture par Ferme", {"farm_food_bonus": 1},
+    ),
+    Technology(
+        "outillage", "Outillage", "Économie", 20, (),
+        "+1 bois par Scierie et +1 pierre par Mine",
+        {"sawmill_wood_bonus": 1, "mine_stone_bonus": 1},
+    ),
+    Technology(
+        "ecriture", "Écriture", "Économie", 30, (),
+        "+25 % de science", {"science_bonus": 0.25},
+    ),
+    Technology(
+        "monnaie", "Monnaie", "Économie", 45, ("outillage",),
+        "+2 or par ville", {"city_gold_bonus": 2},
+    ),
+    Technology(
+        "irrigation", "Irrigation", "Économie", 60, ("agriculture",),
+        "Croissance des villes 50 % plus rapide", {"growth_bonus": 0.5},
+    ),
+    Technology(
+        "philosophie", "Philosophie", "Économie", 100, ("ecriture", "monnaie"),
+        "+50 % de science", {"science_bonus": 0.5},
+    ),
+]
+
+TECH_TREE: Dict[str, Technology] = {tech.id: tech for tech in _TECHNOLOGIES}
+
+
+def sum_effects(researched, key: str, default: float = 0.0) -> float:
+    """
+    Additionne à `default` les bonus `key` des technologies acquises.
+
+    Un multiplicateur s'obtient avec default=1.0, un bonus fixe avec default=0.
+    """
+    return default + sum(
+        TECH_TREE[tech_id].effects.get(key, 0) for tech_id in researched if tech_id in TECH_TREE
+    )
+
+
+def kingdom_effect(state, kingdom_id: int, key: str, default: float = 0.0) -> float:
+    """
+    Comme sum_effects, à partir de l'état du jeu et de l'ID du royaume.
+
+    Retourne `default` si l'état ne gère pas de royaumes ou si celui-ci est inconnu
+    (unités ennemies placées à la main, par exemple).
+    """
+    for kingdom in getattr(state, "kingdoms", ()):
+        if kingdom.kingdom_id == kingdom_id:
+            return sum_effects(kingdom.researched, key, default)
+    return default

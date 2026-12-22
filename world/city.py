@@ -9,9 +9,17 @@ from world.map import Map
 from world.resources import Resource
 from config import GameConfig as gc
 from world.tile import Tile
+from world.technology import kingdom_effect
 
 if TYPE_CHECKING:
     from core.game_state import GameState
+
+# Effets technologiques par bâtiment : clé d'effet -> (nom du bâtiment, ressource)
+BUILDING_TECH_BONUSES = {
+    "farm_food_bonus": ("Ferme", "food"),
+    "sawmill_wood_bonus": ("Scierie", "wood"),
+    "mine_stone_bonus": ("Mine", "stone"),
+}
 
 
 class City:
@@ -182,12 +190,22 @@ class City:
                         if rss in self.production:
                             self.production[rss] += boost
 
+        # Bonus technologiques du royaume
+        built = [construction.name for construction in self.get_constructions(game_map)]
+        for key, (name, rss) in BUILDING_TECH_BONUSES.items():
+            self.production[rss] += built.count(name) * self._tech_effect(key)
+        self.production["gold"] += self._tech_effect("city_gold_bonus")
+
         extra_inhabitants = self.population - 1
         self.production["gold"] += extra_inhabitants // gc.CITY_INHABITANTS_PER_TAX_GOLD
         for rss in ("wood", "stone", "iron"):
             self.production[rss] += int(
                 self.production[rss] * extra_inhabitants * gc.CITY_MATERIALS_PER_INHABITANT
             )
+
+    def _tech_effect(self, key: str, default: float = 0) -> float:
+        """Effet technologique dont bénéficie la ville (voir world/technology.py)."""
+        return kingdom_effect(self.state, self.owner, key, default)
 
     @property
     def food_consumption(self) -> int:
@@ -219,7 +237,7 @@ class City:
             self.growth = 0.0
             return 0
 
-        self.growth += 1
+        self.growth += self._tech_effect("growth_bonus", 1)
         if self.growth < gc.CITY_GROWTH_TURNS:
             return 0
         self.growth = 0.0

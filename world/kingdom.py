@@ -1,6 +1,6 @@
 """Author : Victor (whole file), fixed by Xavier"""
 
-from typing import List
+from typing import List, Optional, Set
 from dataclasses import dataclass, field
 
 
@@ -23,6 +23,11 @@ class Kingdom:
     # Clés typiques : "aggression", "expansion", "defense", "exploration". (j'en sais rien, j'écris juste ce qui me vient à l'esprit)
     # Valeurs : float dans [0, 1] ; une valeur élevée augmente le poids de ce comportement.
     ai_params: dict = field(default_factory=dict)
+
+    # Arbre technologique (IDs de world/technology.py)
+    researched: Set[str] = field(default_factory=set)
+    current_research: Optional[str] = None
+    research_progress: float = 0.0  # science accumulée vers la prochaine technologie
 
     def __repr__(self) -> str:
         kind = "IA" if self.is_ai else "Humain"
