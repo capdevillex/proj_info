@@ -43,7 +43,7 @@ Les dégâts sont calculés selon la formule suivante :
 
 ### Systèmes de Déplacement
 * **Pathfinding :** Algorithme A\*.
-* **Zone de Contrôle (ZoC) :** Les unités ennemies ralentissent ou bloquent le passage adjacent.
+* **Zone de Contrôle (ZoC) :** En temps de guerre, une unité armée arrête l'ennemi sur les tuiles voisines. Un fort fait de même, même vide, et interdit de longer son enceinte. En paix, chacun passe librement.
 * **Logistique :** Système d'attrition si l'unité dépasse sa portée de ravitaillement (extensible via les routes, dépend des villes).
 
 ---
@@ -82,6 +82,13 @@ L'IA suit un cycle de vie adaptatif :
 * **Late Game :** Focus militaire et victoire.
 * **Logique :** Arbre de décision avec pondération dynamique selon l'état du royaume (avantage militaire → agression).
 
+### Diplomatie
+* **Départ :** Guerre entre grands royaumes, paix avec les cités-états.
+* **Relations :** Guerre, paix et alliance. Une rupture coûte de la réputation, et les délais empêchent d'alterner guerre et paix.
+* **Commerce :** Accord qui rapporte de l'or aux deux signataires, et échange de matériaux contre de l'or.
+* **Cités-états :** Leur influence se gagne par des dons, du commerce ou une aide militaire ; elle mène au protectorat. Les prendre fâche les autres.
+* **Domination :** Il faut éliminer tout le monde, alliés compris. Une alliance peut toujours être rompue après son engagement.
+
 ---
 
 ## 7. Interface et UX
@@ -118,6 +125,7 @@ L'IA suit un cycle de vie adaptatif :
 * **Comment il pourrait revenir :** En caravane qui vend les surplus aux cités-états, 2 unités pour 1 or, avec des trajets à protéger.
     * Un prototype donnait 112 habitants au tour 80, contre 101 avec le marchand de l'époque (160 parties, écart de +11 ± 8), sans gain net de victoires.
     * Le problème : au tour 80, il ne reste en moyenne que 0,9 cité-état sur 3, donc presque plus de clients. L'idée redeviendrait intéressante si les cités-états survivaient plus longtemps, ou avec une vraie diplomatie.
+    * Depuis la diplomatie, il en reste environ 2 sur 3 au tour 80 (120 parties entre IA). L'échange de matériaux contre de l'or, par lots depuis l'écran de diplomatie, tient en partie ce rôle.
 
 ## 11. Propositions prioritaires
 
