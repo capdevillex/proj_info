@@ -18,6 +18,7 @@ from ui.scale import Display, preference_path
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
 from ui.view_mode import visible_tile_ids, visible_units
+from utils.console import tolerate_unencodable_output
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.selector import UnitSelector
 
@@ -173,6 +174,7 @@ def main():
     """
     Author : Victor and Xavier (modified back and forth at different places)
     """
+    tolerate_unencodable_output()
     display = Display()
     pygame.display.set_caption("Imperium Novum — F6 : animations • F7 : échelle • F8 : automatique")
 

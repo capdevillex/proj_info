@@ -3,6 +3,7 @@
 Démarrer Python et pygame coûte plus cher que les scénarios eux-mêmes : ils sont donc
 répartis entre quelques processus simultanés, chaque scénario gardant son propre test.
 """
+import os
 import re
 import subprocess
 import sys
@@ -25,9 +26,10 @@ def outputs(tmp_path_factory):
     paths = [folder / f"{i}.txt" for i in range(_PROCESSES)]
     processes = []
     for batch, path in zip(batches, paths):
-        with path.open("w") as output:
+        with path.open("w", encoding="utf-8") as output:
             processes.append(subprocess.Popen(
-                [sys.executable, str(_SCRIPT), *batch], stdout=output, stderr=subprocess.STDOUT
+                [sys.executable, str(_SCRIPT), *batch], stdout=output, stderr=subprocess.STDOUT,
+                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
             ))
     try:
         for process in processes:

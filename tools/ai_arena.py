@@ -198,7 +198,7 @@ def solo_race(spec: str, seed: int, seat: int, turns: int, cache_dir: Path,
     Args:
         seat: position de départ occupée ; les royaumes précédents restent inactifs.
     """
-    with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+    with open(os.devnull, "w", encoding="utf-8") as sink, contextlib.redirect_stdout(sink):
         map_ = load_map(seed, cache_dir, map_size)
         state, engine = create_game([spec] * (seat + 1), seed, map_, city_states=0)
         for idle in range(seat):
@@ -250,7 +250,7 @@ def play_game(specs: Sequence[str], seed: int, turns: int, city_states: int, cac
     Args:
         victory: arrête la partie à la première victoire ; sinon elle va jusqu'à `turns`.
     """
-    with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+    with open(os.devnull, "w", encoding="utf-8") as sink, contextlib.redirect_stdout(sink):
         state, engine = create_game(specs, seed, load_map(seed, cache_dir, map_size), city_states)
         clocks = [_Clock(engine._ai_controllers[i]) for i in range(len(specs))]
         captures = count_captures(engine)

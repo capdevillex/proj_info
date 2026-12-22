@@ -4,6 +4,7 @@ Le reste de la suite remplace pygame par un mock : ces scénarios sont donc lanc
 dans un processus séparé par test_ui_scenarios.py. Usage manuel, depuis la racine :
     python test/ui/ui_scenarios.py [nom_du_scenario]
 """
+import io
 import math
 import os
 import sys
@@ -1434,6 +1435,19 @@ def _play(games, frames, before_frame=lambda ui: None):
     return managers[0]
 
 
+def game_runs_on_a_poor_console():
+    """Une sortie redirigée sous Windows (cp1252) n'interrompt ni la création ni le jeu."""
+    original, raw = sys.stdout, io.BytesIO()
+    sys.stdout = io.TextIOWrapper(raw, encoding="cp1252")
+    try:
+        ui = _play(None, [_key(pygame.K_SPACE), _key(pygame.K_SPACE)])
+        sys.stdout.flush()
+        text = raw.getvalue().decode("cp1252")
+    finally:
+        sys.stdout = original
+    assert "? Unité COLON" in text and ui.game_engine.state.kingdoms
+
+
 def refused_city_is_explained():
     """Un refus de fondation est annoncé et laisse le colon en place et sélectionné."""
     game = Game()
@@ -2065,6 +2079,7 @@ SCENARIOS = {
         research_tooltips_leave_the_card_visible,
         research_panel_fits_every_window,
         research_shortcuts,
+        game_runs_on_a_poor_console,
         refused_city_is_explained,
         cities_are_founded_from_the_menu,
         refused_foundation_stays_in_the_menu,

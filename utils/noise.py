@@ -12,7 +12,7 @@ import json
 import numpy as np
 
 # Table de permutation standard de Ken Perlin (doublée à 512 pour éviter les débordements d'index)
-with open("utils/perm.json") as f:
+with open("utils/perm.json", encoding="utf-8") as f:
     _PERM = json.load(f)
 PERM = _PERM * 2
 _PERM_ARRAY = np.array(PERM)
