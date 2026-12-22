@@ -1,13 +1,4 @@
-"""Tests unitaires pour core/systems/combat.py
-
-NOTE sur le bug détecté (execute_attack, ligne ~194) :
-    `defender_killed = damage >= defender.hp < 0`
-    est une chaîne de comparaison Python signifiant :
-        damage >= defender.hp ET defender.hp < 0
-    Cela ne retourne True que si les HP sont négatifs ET que les dégâts >= HP,
-    ce qui est presque toujours faux. La valeur correcte est `defender.hp <= 0`.
-    Le test `test_execute_attack_killed_flag_bug` documente ce comportement incorrect.
-"""
+"""Tests unitaires pour core/systems/combat.py"""
 import pytest
 from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby
 from world.biome import Biome
@@ -302,27 +293,21 @@ class TestExecuteAttack:
         assert result["success"] is True
         assert result["damage"] > 0
 
-    def test_execute_attack_killed_flag_bug(self, combat):
-        """
-        Documente le bug dans execute_attack ligne ~194 :
-            defender_killed = damage >= defender.hp < 0
-        C'est une chaîne Python : (damage >= defender.hp) AND (defender.hp < 0).
-        Le bug se manifeste quand les HP tombent EXACTEMENT à 0 après resolve() :
-            damage=2, defender.hp avant=2 → hp après=0
-            → 2 >= 0 = True, mais 0 < 0 = False → defender_killed = False  (BUG)
-        La valeur correcte serait True (defender.hp <= 0).
-        """
-        # Baby vs Colon sur terrain neutre : damage = (5 - 3) * 1.0 = 2.0
+    def test_defender_at_exactly_zero_hp_is_killed(self, combat):
+        """Une unité tombée à exactement 0 PV est morte (ancien bug : elle survivait)."""
         atk = Baby(tile_id=0, owner=0)
         dfn = Colon(tile_id=1, owner=1)
-        dfn.hp = 2  # exactement la valeur des dégâts → hp tombera à 0
+        # Terrain neutre, aucun modificateur de type : dégâts = attaque - défense
+        dfn.hp = Baby.BASE_ATTACK - Colon.BASE_DEFENSE
         state = make_state_with_units(atk, dfn)
         result = combat.execute_attack(state, atk, 1)
-        # Après le combat, dfn.hp == 0 → le défenseur devrait être mort
         assert dfn.hp == 0
-        # Le bug : defender_killed est False alors que hp == 0
-        assert result["defender_killed"] is False, (
-            "Bug confirmé : `damage >= defender.hp < 0` retourne False "
-            "quand hp == 0 exactement au lieu de True. "
-            "Corriger en : defender_killed = defender.hp <= 0"
-        )
+        assert result["defender_killed"] is True
+
+    def test_surviving_defender_is_not_killed(self, combat):
+        atk = Soldier(tile_id=0, owner=0)
+        dfn = Colon(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        result = combat.execute_attack(state, atk, 1)
+        assert dfn.hp > 0
+        assert result["defender_killed"] is False

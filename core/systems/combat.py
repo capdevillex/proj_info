@@ -212,9 +212,8 @@ class Combat:
         damage = result.get("damage", 0)
 
         # Décider du sort du défenseur
-        defender_killed = damage >= defender.hp < 0
+        defender_killed = result["defender_killed"]
 
-        #defender_killed = result.get("defender_killed", False)
         if defender_killed:
             print(f"L'unité ennemie {defender.unit_type.name} est détruite !")
         else:
