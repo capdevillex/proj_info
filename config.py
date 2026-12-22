@@ -76,7 +76,22 @@ class GameConfig:
     START_MIN_SPACING = 12  # distance minimale souhaitée entre deux départs
     CITY_STATE_MIN_DISTANCE = 10  # distance visée entre une cité-état et tout autre royaume
 
+    # Royaumes IA d'une nouvelle partie : nom, couleur, poids de décision (voir BasicAI)
+    AI_KINGDOMS = [
+        (
+            "Barbares",
+            (190, 70, 60),
+            {"aggression": 0.8, "exploration": 0.5, "expansion": 0.3, "defense": 0.2},
+        ),
+        (
+            "Marchands",
+            (60, 170, 90),
+            {"aggression": 0.2, "exploration": 0.7, "expansion": 0.9, "defense": 0.5},
+        ),
+    ]
+
     # Cités-états : noms et couleurs piochés dans l'ordre
+    CITY_STATE_COUNT = 3
     CITY_STATE_IDENTITIES = [
         ("Raguse", (200, 160, 60)),
         ("Samarcande", (150, 90, 190)),

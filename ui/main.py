@@ -6,12 +6,14 @@ from pathlib import Path
 from config import GameConfig as gc
 from core.game_state import GameState
 from core.game_engine import GameEngine
+from core.ai.factory import register_controllers
 from core.persistence import save_game, load_game
 from ui.camera import Camera
 from ui.renderer import RenderPipeline
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
 from ui.view_mode import visible_tile_ids, visible_units
+from world.kingdom import Kingdom
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.selector import UnitSelector
 
@@ -28,37 +30,22 @@ img_path = Path(".") / "img"
 def _setup_game(seed: int) -> tuple[GameState, GameEngine]:
     """Crée un GameState et un GameEngine frais avec les royaumes configurés.
 
-    C'est ici qu'on enregistre les royaumes ennemis (et leurs IA quand elles
-    seront implémentées). Modifier cette fonction pour ajouter / retirer des IA.
+    Les royaumes IA et le nombre de cités-états se règlent dans config.py
+    (AI_KINGDOMS, CITY_STATE_COUNT).
 
     Author : Victor
     """
     gs = GameState(gc.WIDTH, gc.HEIGHT, seed, tile_area=gc.TILE_AVG_AREA, log=gc.LOG_MAP_GENERATION)
 
-    # Royaumes ennemis
-    # Décommenter et dupliquer pour ajouter des royaumes supplémentaires.
-    # Les paramètres ai_params calibreront l'arbre de décision pondéré.
-    # Ne pas oublier d'ajouter : from world.kingdom import Kingdom
-    #
-    # Exemple royaume agressif :
-    # gs.add_kingdom(Kingdom(
-    #     kingdom_id=1, name="Barbares", color=(190, 70, 60), is_ai=True,
-    #     ai_params={"aggression": 0.8, "exploration": 0.5, "expansion": 0.3, "defense": 0.2},
-    # ))
-    #
-    # Exemple royaume expansionniste :
-    # gs.add_kingdom(Kingdom(
-    #     kingdom_id=2, name="Marchands", color=(60, 170, 90), is_ai=True,
-    #     ai_params={"aggression": 0.2, "exploration": 0.7, "expansion": 0.9, "defense": 0.5},
-    # ))
+    for kingdom_id, (name, color, ai_params) in enumerate(gc.AI_KINGDOMS, start=1):
+        gs.add_kingdom(
+            Kingdom(kingdom_id, name, color, is_ai=True, ai_params=dict(ai_params))
+        )
 
     engine = GameEngine(gs)
-
-    # Enregistrement des contrôleurs IA (quand implémentés)
-    # from core.ai.my_ai import MyAI
-    # engine.register_ai(MyAI(kingdom_id=1, params=gs.get_kingdom(1).ai_params))
-
     engine.setup_start_units()
+    engine.setup_city_states(gc.CITY_STATE_COUNT)
+    register_controllers(engine)
     return gs, engine
 
 
@@ -160,6 +147,7 @@ def main():
                         loaded_gs = load_game(str(save_path))
                         gs = loaded_gs
                         game_engine = GameEngine(gs)
+                        register_controllers(game_engine)
                         game_map = gs.map
                         unit_selector.deselect_unit()
                         ui_manager.game_engine = game_engine
