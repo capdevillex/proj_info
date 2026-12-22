@@ -102,8 +102,8 @@ class GameConfig:
     CITY_MATERIALS_PER_INHABITANT = 0.1  # bonus de bois/pierre/fer par habitant supplémentaire
 
     # Conditions de victoire (voir core/systems/victory.py)
-    # Trésor à atteindre : il faut au moins 15 villes aux entrepôts pleins pour le garder
-    VICTORY_WEALTH_GOLD = 2500
+    # Trésor à atteindre : il faut au moins 29 villes aux entrepôts pleins pour le garder
+    VICTORY_WEALTH_GOLD = 5000
     VICTORY_WEALTH_TURNS = 10  # tours consécutifs pendant lesquels le conserver
 
     # Événements aléatoires (voir core/systems/events.py)
