@@ -4,7 +4,7 @@ Réglage automatique des poids de UtilityAI, par évolution sur le banc d'essai.
 À relancer après tout changement d'équilibrage :
     python tools/ai_tune.py
 règle tous les profils et met à jour core/ai/utility/profiles.json, sans toucher à leur
-"style". Compter une dizaine de minutes par profil avec trois processus.
+"style". L'étape militaire est de loin la plus longue ; --stages economie s'en passe.
 
 Deux étapes, car elles n'ont pas le même bruit :
     1. économie : tour de victoire en solo, rapide et peu bruité ;
@@ -33,17 +33,17 @@ from core.ai.utility.weights import PROFILES_PATH, WEIGHTS, load_profiles  # noq
 
 ECONOMY_WEIGHTS = (
     "spacing", "colon_bias", "max_colons", "site_horizon", "tile_bias", "material_bias",
-    "food_horizon", "science_share", "wealth_horizon", "exploration_tech",
+    "food_horizon", "science_floor", "science_share", "wealth_horizon", "exploration_tech",
 )
 ARMY_WEIGHTS = tuple(name for name in WEIGHTS if name not in ECONOMY_WEIGHTS)
 
 # Adversaires de l'étape militaire : un réglage qui n'en bat qu'un seul est un surapprentissage
-OPPONENTS = ("utility:equilibre", "utility:agressif")
+OPPONENTS = ("utility:batisseur", "utility:agressif")
 
 STEP = 0.15  # écart type des mutations, relativement à l'étendue du poids
 MUTATED_SHARE = 0.4  # part des poids modifiés dans une variante
-SOLO_TURNS = 110
-DUEL_TURNS = 70
+SOLO_TURNS = 160  # une victoire en solo tombe vers le tour 95
+DUEL_TURNS = 130  # et une victoire disputée vers le tour 115
 
 Fitness = Callable[[dict, Sequence[int]], List[float]]  # poids, seeds -> score par seed
 
