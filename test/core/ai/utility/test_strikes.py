@@ -77,3 +77,12 @@ def test_exposure_counts_only_enemies_in_range():
     far = engine.spawn_unit(UnitType.ARCHER, 5, owner=0)
     assert exposure(engine.state, soldier, [near, far]) == exposure(engine.state, soldier, [near]) > 0
     assert exposure(engine.state, soldier, [far]) == 0
+
+
+def test_artillery_aims_where_the_blast_hits_most():
+    engine = make_engine()
+    gun = engine.spawn_unit(UnitType.ARTILLERY, 3 * W, owner=1)
+    lone, first, second = 2 * W + 2, 3 * W + 3, 3 * W + 4
+    for tile_id in (lone, first, second):
+        engine.spawn_unit(UnitType.SOLDIER, tile_id, owner=0)
+    assert search(engine, gun, [3 * W], caution=0.0).target_id == first

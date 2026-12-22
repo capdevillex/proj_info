@@ -18,7 +18,9 @@
       "assault_ratio": 1.0,
       "raid_turns": 14,
       "scouts": 2,
-      "military_tech": 2.0
+      "military_tech": 2.0,
+      "archer_share": 0.5,
+      "cavalry_share": 0.25
     },
     "regle": {
       "material_bias": 3.0,

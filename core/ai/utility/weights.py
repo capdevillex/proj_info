@@ -45,6 +45,8 @@ WEIGHTS: Dict[str, Weight] = {
     "garrison": Weight(0.5, 0.0, 1.0),  # part des villes gardées une fois un rival rencontré
     "scouts": Weight(1, 0, 4, True),  # unités en exploration
     "archer_share": Weight(0.6, 0.0, 1.0),  # part d'archers dans l'armée de campagne
+    "cavalry_share": Weight(0.0, 0.0, 1.0),
+    "artillery_share": Weight(0.0, 0.0, 1.0),
     "caution": Weight(0.3, 0.0, 2.0),  # poids des dégâts subis face aux dégâts infligés
     "assault_ratio": Weight(1.5, 0.0, 4.0),  # supériorité exigée pour assiéger ; 0 : chacun pour soi
     "raid_turns": Weight(8, 0, 16),  # trajet accepté pour prendre une ville sans défense

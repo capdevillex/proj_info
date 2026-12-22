@@ -79,6 +79,12 @@ def best_strike(
             gain *= 1.0 if enemy.BASE_ATTACK > 0 else CIVILIAN_WORTH
             if bonus is not None:
                 gain += dealt * bonus(enemy)
+            if unit.SPLASH_RADIUS:
+                gain += sum(
+                    min(1.0, damage / max(1.0, victim.hp))
+                    for victim, damage in Combat.compute_splash(state, double, enemy)
+                    if victim is not enemy and enemies.get(victim.tile_id) is victim
+                )
             score = gain - caution * preview["counter_damage"] / max(1.0, unit.hp)
             if score <= (best.score if best else 0.0):
                 continue  # l'exposition, coûteuse à calculer, ne peut qu'abaisser ce score

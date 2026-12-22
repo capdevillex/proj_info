@@ -7,11 +7,13 @@ qu'on peut réunir dépasse les défenseurs aperçus dans la proportion "assault
 """
 
 import math
+from collections import Counter
 from typing import Dict, List, Optional, Set
 
 from core.ai.utility.economy import Economy, Purchase
 from core.ai.utility.strikes import best_strike
 from core.ai.utility.world_view import WorldView
+from core.systems.combat import Combat
 from core.systems.movement import Movement
 from world.unit import UnitType
 
@@ -27,6 +29,12 @@ MAX_ARMY = 45  # borne le temps de calcul
 MAX_FRONTS = 3  # sièges menés de front
 SIEGE_RADIUS = 6  # défenseurs comptés autour d'une ville visée
 MUSTER_DISTANCE = 3.0  # distance de la base sous laquelle une unité attend
+# Poids fixant la part de chaque type dans l'armée de campagne ; le reste en soldats
+FIELD_SHARES = {
+    UnitType.ARCHER: "archer_share",
+    UnitType.CAVALRY: "cavalry_share",
+    UnitType.ARTILLERY: "artillery_share",
+}
 OBJECTIVE_BONUS = 1.0  # intérêt supplémentaire du défenseur d'une ville assiégée
 
 
@@ -82,17 +90,35 @@ class Military:
             wanted = min(wanted, w["scouts"])
         if len(army) >= min(wanted, MAX_ARMY) or self.economy.upkeep() + 1 > income:
             return None
-        archers = sum(u.unit_type == UnitType.ARCHER for u in army)
-        guards = self.garrison_target()
-        field_army = len(army) - guards
-        archer = field_army >= 0 and archers < w["archer_share"] * (field_army + 1)
-        unit_type = UnitType.ARCHER if archer else UnitType.SOLDIER
+        unit_type = self._wanted_type(army)
         tile_id = self._muster_tile()
         if tile_id is None:
             return None
         score = w["army_urgency"] * (1 - len(army) / wanted)
         price = view.engine.unit_cost(unit_type)["gold"]
         return Purchase(score, price, lambda: self._enlist(unit_type, tile_id))
+
+    def _wanted_type(self, army: list) -> UnitType:
+        """Type qui manque le plus à l'armée de campagne ; les garnisons sont des soldats.
+
+        Les parts voulues sont corrigées par l'efficacité de chaque type contre les
+        ennemis en vue (triangle d'acier).
+        """
+        guards = self.garrison_target()
+        field_army = len(army) - guards
+        if field_army < 0:
+            return UnitType.SOLDIER
+        shares = {unit_type: self.weights[name] for unit_type, name in FIELD_SHARES.items()}
+        shares[UnitType.SOLDIER] = max(0.0, 1 - sum(shares.values()))
+        foes = self.view.armed_enemies()
+        if foes:
+            for unit_type in shares:
+                matchups = Combat.EFFECTIVENESS.get(unit_type, {})
+                shares[unit_type] *= sum(matchups.get(f.unit_type, 1.0) for f in foes) / len(foes)
+        total = sum(shares.values())
+        counts = Counter(u.unit_type for u in army)
+        counts[UnitType.SOLDIER] = max(0, counts[UnitType.SOLDIER] - guards)
+        return max(shares, key=lambda t: (shares[t] / total * (field_army + 1) - counts[t], -t.value))
 
     def _muster_tile(self) -> Optional[int]:
         """Centre d'une ville sans garnison, sinon la tuile la plus proche du front."""

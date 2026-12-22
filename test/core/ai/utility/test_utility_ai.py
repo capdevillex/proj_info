@@ -230,6 +230,31 @@ class TestArmy:
             assert bool(ai.military.sieges) is besieging
 
 
+    @staticmethod
+    def wanted(foes=(), army=(), **shares):
+        engine, ai = make_game(garrison=0.0, **shares)
+        add_city(engine.state, 1, 0, range(1, 6))
+        for i, foe in enumerate(foes):
+            engine.spawn_unit(foe, W + i, owner=0)
+        for i, unit_type in enumerate(army):
+            engine.spawn_unit(unit_type, 1 + i, owner=1)
+        ai.view.begin_turn(engine.state, engine)
+        ai.military.assess()
+        ai.military.threatened.clear()
+        return ai.military._wanted_type(ai.view.army())
+
+    def test_recruits_fill_the_missing_share(self):
+        shares = dict(archer_share=0.4, cavalry_share=0.0, artillery_share=0.4)
+        archers = [UnitType.ARCHER] * 2
+        assert self.wanted(army=archers, **shares) == UnitType.ARTILLERY
+        assert self.wanted(army=archers + [UnitType.ARTILLERY] * 2, **shares) == UnitType.SOLDIER
+
+    def test_recruits_counter_the_enemies_in_sight(self):
+        shares = dict(archer_share=0.3, cavalry_share=0.35, artillery_share=0.0)
+        assert self.wanted([UnitType.ARCHER] * 3, **shares) == UnitType.CAVALRY
+        assert self.wanted([UnitType.CAVALRY] * 3, **shares) == UnitType.SOLDIER
+
+
 class TestWholeGame:
     @staticmethod
     def run(turns=25):
