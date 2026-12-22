@@ -141,11 +141,9 @@ class Bench:
         self.ui.attackable_tiles = self.selector.get_attackable_tiles()
         self.ui.update(MOUSE, DT)
         self.screen.fill((6, 8, 14))
-        self.renderer.render(self.screen, self.state, self.camera, self.tile_size, hovered, DT)
-        if self.selector.is_unit_selected():
-            view = (self.screen, game_map, self.camera, self.tile_size)
-            self.renderer.render_attackable_tiles(*view, self.selector.get_attackable_tiles())
-            self.renderer.render_reachable_tiles(*view, self.selector.get_reachable_tiles())
+        self.renderer.render(
+            self.screen, self.state, self.camera, self.tile_size, hovered, DT, self.selector
+        )
         self.ui.draw(self.screen, self.main.UnitType.SOLDIER, MOUSE)
 
     def look(self, zoom: float) -> None:

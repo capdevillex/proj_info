@@ -28,14 +28,16 @@ from ui import main
 from ui.camera import Camera, world_to_screen
 from ui.end_screen import EndScreen
 from ui.renderer import RenderPipeline
-from ui.sprites import SPRITE_SIZE
+from ui.terrain import Terrain, PIXELS_PER_CELL
+from ui.world_image import WorldImage
 from ui.start_screen import StartScreen
 from ui.ui_manager import UIManager
 from ui.ui_utils import compute_tile_size
 from ui.view_mode import ViewMode
 from world.biome import Biome
 from world.city import City
-from world.construction import Construction
+from world.construction import Construction, Road
+from world.resources import Resource
 from world.kingdom import Kingdom
 from world.selector import UnitSelector
 from world.unit import UnitType
@@ -110,19 +112,98 @@ def kingdoms_are_drawn_in_their_own_color():
     game.state.add_kingdom(Kingdom(7, "Nomades", (150, 240, 50), is_ai=True))
     for owner, color in ((0, game.state.kingdoms[0].color), (7, (150, 240, 50))):
         city.owner = owner
-        borders = game.renderer.build_city_border_sf(game.state.map, game.state, 2)
-        colors = {borders.get_at((x, y))[:3] for x in range(160) for y in range(120)}
+        world = game.renderer.world
+        world.update(game.state)
+        borders = world._territory
+        colors = {borders.get_at((x, y))[:3] for x in range(borders.get_width()) for y in range(borders.get_height())}
         assert color in colors
     assert game.renderer.get_owner_color(game.state, 42)  # propriétaire non enregistré
 
 
-def units_share_the_same_footprint():
-    """Tous les sprites remplissent le même carré, sans marge sur leur grand côté."""
+def units_scale_without_blurring():
     game = Game()
+    color = (150, 240, 50)
     for unit_type in UnitType:
-        sprite = game.renderer.get_unit_sprite(unit_type)
-        assert sprite.get_size() == (SPRITE_SIZE, SPRITE_SIZE), unit_type
-        assert max(sprite.get_bounding_rect().size) >= SPRITE_SIZE * 0.98, unit_type
+        sprite, base = game.renderer.get_unit_image(unit_type, color, 1)
+        enlarged = game.renderer.get_unit_image(unit_type, color, 3)
+        for original, scaled in zip((sprite, base), enlarged):
+            assert original.get_bounding_rect().width > 0
+            expected = pygame.transform.scale_by(original, 3)
+            assert pygame.image.tobytes(scaled, "RGBA") == pygame.image.tobytes(expected, "RGBA")
+
+
+def terrain_refresh_matches_rebuild():
+    state = Game().state
+    terrain = Terrain(state.map)
+    assert terrain.ids.shape == (60 * PIXELS_PER_CELL, 80 * PIXELS_PER_CELL)
+    assert not terrain.refresh()
+    tile = next(t for t in state.map.tiles.values() if t.biome == Biome.PLAIN)
+    tile.resource = Resource.NONE if tile.resource != Resource.NONE else Resource.WOOD3
+    assert terrain.refresh()
+    assert pygame.image.tobytes(terrain.surface, "RGB") == pygame.image.tobytes(
+        Terrain(state.map).surface, "RGB"
+    )
+    tile.biome = Biome.WATER
+    assert terrain.refresh()
+    assert pygame.image.tobytes(terrain.surface, "RGB") == pygame.image.tobytes(
+        Terrain(state.map).surface, "RGB"
+    )
+
+
+def world_fog_matches_rebuild():
+    game = Game()
+    state, world = game.state, game.renderer.world
+    state.use_fow = state.use_ti = True
+    state.visibility = state.discovered = 0
+    world.update(state)
+    version = world.version
+    world.update(state)
+    assert world.version == version
+    for tile_id in list(state.map.tiles)[::20]:
+        state.visibility = 1 << tile_id
+        state.discovered |= state.visibility
+        world.update(state)
+        fresh = WorldImage(game.renderer.get_owner_color)
+        fresh.update(state)
+        assert pygame.image.tobytes(world.surface, "RGB") == pygame.image.tobytes(
+            fresh.surface, "RGB"
+        )
+
+
+def roads_stay_on_land():
+    game = Game()
+    state, world = game.state, game.renderer.world
+    state.use_ti = state.use_fow = False
+    world.update(state)
+    initial = pygame.image.tobytes(world.surface, "RGB")
+    for tile in state.map.tiles.values():
+        tile.constructions.append(Road(tile))
+    world.update(state)
+    water = world._terrain.water_pixels().T
+    alpha = pygame.surfarray.array_alpha(world._road_layer)
+    assert water.any() and alpha.any()
+    assert not alpha[water].any()
+    for tile in state.map.tiles.values():
+        tile.constructions.pop()
+    world.update(state)
+    assert pygame.image.tobytes(world.surface, "RGB") == initial
+
+
+def stacked_units_have_distinct_positions():
+    game = Game()
+    state, renderer = game.state, game.renderer
+    state.use_ti = state.use_fow = False
+    first = state.units[0]
+    second = game.engine.spawn_unit(UnitType.SOLDIER, game.free_land_tiles()[0].id, 0)
+    tile = state.map.tiles[first.tile_id]
+    state.map.tiles[second.tile_id].remove_unit(second)
+    tile.add_unit(second)
+    positions = {}
+    renderer._draw_hp_bar = lambda screen, x, y, unit, *args, **kwargs: positions.update(
+        {id(unit): (x, y)}
+    )
+    renderer.render_units(game.screen, state, game.camera, 2, selected=first)
+    assert positions[id(first)] != positions[id(second)]
 
 
 def unit_without_image_gets_a_placeholder():
@@ -141,7 +222,8 @@ def building_without_image_gets_a_placeholder():
         tile.constructions.append(Construction(name, {}, tile))
     game.renderer.clear_cache()
     game.draw()
-    assert sorted(n for _, n in game.renderer._building_tiles) == sorted(names)
+    assert sorted(label for _, _, path, label, _ in game.renderer.world._objects
+                  if path.startswith("buildings/")) == sorted(names)
 
 
 def player_mode_by_default():
@@ -797,7 +879,11 @@ SCENARIOS = {
         menu_background_click_is_consumed,
         draw_smoke,
         kingdoms_are_drawn_in_their_own_color,
-        units_share_the_same_footprint,
+        units_scale_without_blurring,
+        terrain_refresh_matches_rebuild,
+        world_fog_matches_rebuild,
+        roads_stay_on_land,
+        stacked_units_have_distinct_positions,
         unit_without_image_gets_a_placeholder,
         building_without_image_gets_a_placeholder,
         player_mode_by_default,

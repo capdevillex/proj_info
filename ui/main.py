@@ -369,9 +369,6 @@ def main():
         if (window_w, window_h) != getattr(
             ui_manager, "_last_window_size", None
         ) or game_engine.needs_ui_update:
-            renderer.map_dirty = True
-            renderer.border_dirty = True
-            renderer.city_dirty = True
             ui_manager.mark_dirty()
             renderer.clear_cache()
             ui_manager._last_window_size = (window_w, window_h)
@@ -389,18 +386,7 @@ def main():
 
         # RENDER
         screen.fill((6, 8, 14))
-        renderer.render(screen, gs, camera, tile_size, hovered_tile, dt)
-
-        # Afficher les zones de mouvement et de combat pour l'unité sélectionnée
-        if unit_selector.is_unit_selected():
-            reachable = unit_selector.get_reachable_tiles()
-            attackable = unit_selector.get_attackable_tiles()
-
-            # Afficher les tuiles attaquables en ROUGE (avant les tuiles accessibles pour la visibilité)
-            renderer.render_attackable_tiles(screen, game_map, camera, tile_size, attackable)
-
-            # Afficher les tuiles accessibles en BLEU
-            renderer.render_reachable_tiles(screen, game_map, camera, tile_size, reachable)
+        renderer.render(screen, gs, camera, tile_size, hovered_tile, dt, unit_selector)
 
         # L'interface est dessinée en dernier, par-dessus la carte et les surbrillances
         ui_manager.draw(screen, selected_unit_type, mouse_pos)

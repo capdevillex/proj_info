@@ -11,7 +11,6 @@ Layout :
 """
 
 import math
-from pathlib import Path
 
 import pygame
 
@@ -46,7 +45,7 @@ from ui.research_panel import (
     technology_section,
     turns_label,
 )
-from ui.sprites import load_sprite, resize
+from ui.sprites import load_image
 from ui.status_bar import fit_hints, status_hints, tile_segments
 from ui.tooltip import Tooltip
 from ui.tooltip_content import (
@@ -80,7 +79,7 @@ RESOURCE_COLORS = {
 }
 
 
-_RES_ICON_SIZE = 24  # côté des icônes de ressources de la sidebar
+_RES_ICON_SCALE = 2  # agrandissement des icônes de ressources de la sidebar
 
 # --- Context menu ---
 _CTX_HEADER_H = 20  # hauteur du bandeau de catégorie
@@ -405,10 +404,9 @@ class UIManager:
         """
         Charge les images depuis le dossier img/ basé sur les noms des ressources.
         Author : Victor"""
-        img_path = Path(".") / "img"
         for res_name in RESOURCE_COLORS:
-            sprite = load_sprite(img_path / f"{res_name}1.png", res_name)
-            self.resource_images[res_name] = resize(sprite, (_RES_ICON_SIZE, _RES_ICON_SIZE))
+            sprite = load_image(f"resources/{res_name}1", res_name)
+            self.resource_images[res_name] = pygame.transform.scale_by(sprite, _RES_ICON_SCALE)
 
     def mark_dirty(self):
         """
