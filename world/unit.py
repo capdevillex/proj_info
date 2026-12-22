@@ -28,6 +28,7 @@ class UnitType(Enum):
     BABY    = 5
     PLANE   = 6
     BOAT    = 7
+    ARTILLERY = 8
 
 
 class Unit:
@@ -51,6 +52,8 @@ class Unit:
     SCOUT:          bool = False
     PERSIST:        bool = False
     LAND_AFFINITY:  bool = True
+    SIEGE:          bool = False  # ignore la protection des forts
+    SPLASH_RADIUS:  int = 0       # rayon (en tuiles) des dégâts de zone autour de la cible
 
 
 
@@ -223,6 +226,20 @@ class Boat(Unit):
     WATER_AFFINITY = True
     LAND_AFFINITY  = False
 
+class Artillery(Unit):
+    """Arme de siège : longue portée et dégâts de zone, mais lente et fragile."""
+    UNIT_TYPE      = UnitType.ARTILLERY
+    MAX_DISTANCE   = 2
+    ATTACK_RANGE   = 3
+    BASE_ATTACK    = 16
+    BASE_DEFENSE   = 2
+    BASE_HP        = 50
+    SIZE           = 4
+    UPKEEP_COST    = 3
+    BASE_COST      = 200
+    SIEGE          = True
+    SPLASH_RADIUS  = 1
+
 
 #  Factory
 
@@ -234,6 +251,7 @@ UNIT_CLASS_MAP = {
     UnitType.BABY:    Baby,
     UnitType.PLANE:   Plane,
     UnitType.BOAT:    Boat,
+    UnitType.ARTILLERY: Artillery,
 }
 
 def create_unit(unit_type, tile_id, owner=0, x=0.0, y=0.0):

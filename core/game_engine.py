@@ -163,7 +163,7 @@ class GameEngine:
         Attaque une unité sur une tuile cible.
         Délègue toute la logique à Combat, ne gère que les effets de bord.
         Retourne le dict complet : success, damage, defender, defender_killed,
-        counter_damage, attacker_killed.
+        counter_damage, attacker_killed, splash.
         Author : Victor et Xavier
         """
         result = self.combat.execute_attack(self.state, attacker, target_tile_id)
@@ -173,6 +173,9 @@ class GameEngine:
             # (remove_unit met déjà à jour la visibilité)
         if result["attacker_killed"]:
             self.remove_unit(attacker)  # Tué par la riposte
+        for victim, _, killed in result["splash"]:
+            if killed:
+                self.remove_unit(victim)  # Tué par les dégâts de zone
 
         return result
 

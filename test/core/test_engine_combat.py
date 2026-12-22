@@ -1,7 +1,7 @@
 """Tests des effets du combat et de la logistique dans core/game_engine.py"""
 import pytest
 from world.biome import Biome
-from world.unit import UnitType, Soldier, Baby
+from world.unit import UnitType, Soldier, Baby, Artillery
 from core.game_engine import GameEngine
 from helpers import make_linear_map, MockGameState
 
@@ -48,6 +48,15 @@ class TestAttackUnit:
         assert result["attacker_killed"] is True
         assert engine.state.units == [dfn]
         assert not engine.state.map.tiles[0].has_units()
+
+    def test_splash_victims_are_removed(self, engine):
+        atk = place(engine, Artillery, 0, owner=0)
+        place(engine, Soldier, 2, owner=1, hp=1)
+        place(engine, Soldier, 3, owner=1, hp=1)
+        survivor = place(engine, Soldier, 1, owner=1)
+        engine.attack_unit(atk, 2)
+        assert engine.state.units == [atk, survivor]
+        assert not engine.state.map.tiles[3].has_units()
 
     def test_refused_attack_removes_nobody(self, engine):
         atk = place(engine, Soldier, 0, owner=0)

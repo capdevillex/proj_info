@@ -11,7 +11,9 @@ class Combat:
     EFFECTIVENESS = {
         UnitType.SOLDIER: {UnitType.CAVALRY: 1.5, UnitType.ARCHER: 0.7},  # Soldat > Cavalerie
         UnitType.ARCHER: {UnitType.SOLDIER: 1.5, UnitType.CAVALRY: 0.7},  # Archer > Soldat
-        UnitType.CAVALRY: {UnitType.ARCHER: 1.5, UnitType.SOLDIER: 0.7},  # Cavalerie > Archer
+        UnitType.CAVALRY: {  # Cavalerie > Archer, Artillerie
+            UnitType.ARCHER: 1.5, UnitType.SOLDIER: 0.7, UnitType.ARTILLERY: 1.5,
+        },
         UnitType.BABY: {UnitType.ARCHER: 1.5, UnitType.SOLDIER: 1},
     }
 
@@ -50,6 +52,9 @@ class Combat:
     # Part des dégâts normaux infligée par un défenseur qui riposte
     COUNTER_DAMAGE_RATIO = 0.5
 
+    # Part des dégâts normaux infligée aux unités voisines de la cible
+    SPLASH_DAMAGE_RATIO = 0.5
+
     # Part de l'attaque toujours infligée, même contre une défense supérieure :
     # sans ce plancher, deux soldats (8 - 8) ne pourraient jamais se blesser.
     MIN_DAMAGE_RATIO = 0.25
@@ -75,6 +80,9 @@ class Combat:
         damage = preview["damage"]
         counter_damage = preview["counter_damage"]
 
+        # Calculée avant la riposte, qui affaiblit l'attaquant
+        splash = self.compute_splash(state, attacker, defender)
+
         # Appliquer les dégâts
         print(f"⚔️ Combat : {attacker.unit_type.name} attaque {defender.unit_type.name}")
         print(f"avant :{defender.hp}")
@@ -84,11 +92,15 @@ class Combat:
         if counter_damage > 0:
             attacker.hp -= counter_damage
             print(f"   Riposte de {defender.unit_type.name} : {counter_damage:.1f}")
+        for victim, victim_damage in splash:
+            victim.hp -= victim_damage
+            print(f"   Dégâts de zone sur {victim.unit_type.name} : {victim_damage:.1f}")
         result = {
             "damage": damage,
             "defender_killed": defender.hp <= 0,
             "counter_damage": counter_damage,
             "attacker_killed": attacker.hp <= 0,
+            "splash": [(victim, dmg, victim.hp <= 0) for victim, dmg in splash],
         }
         if not attacker.PERSIST:
             attacker.has_attacked = True
@@ -147,9 +159,9 @@ class Combat:
             bonus = Combat.POSITION_TERRAIN_BONUS.get(attacker.unit_type, {})
             unit_terrain_modifier *= bonus.get(attacker_tile.biome, 1.0)
 
-        # Protection d'un fort sur la tuile du défenseur
+        # Protection d'un fort sur la tuile du défenseur (sans effet contre un siège)
         fort_modifier = 1.0
-        if defender_tile and Combat.has_fort(defender_tile):
+        if defender_tile and not attacker.SIEGE and Combat.has_fort(defender_tile):
             fort_modifier = Combat.FORT_DAMAGE_MODIFIER
 
         # Modificateur de santé
@@ -160,6 +172,29 @@ class Combat:
         # Formule finale
         raw_damage = max(attack - defense * terrain_modifier, attack * Combat.MIN_DAMAGE_RATIO)
         return raw_damage * type_modifier * unit_terrain_modifier * fort_modifier * hp_ratio
+
+    @staticmethod
+    def compute_splash(state, attacker, defender) -> list:
+        """
+        Calcule les dégâts de zone autour de la cible, sans effet de bord.
+
+        Seuls les ennemis de l'attaquant sont touchés, jamais ses alliés.
+
+        Returns:
+            list: [(unité, dégâts)], vide si l'attaquant n'a pas de dégâts de zone
+        """
+        if attacker.SPLASH_RADIUS == 0:
+            return []
+
+        tile_ids = Movement.get_tiles_in_range(
+            state.map, defender.tile_id, attacker.SPLASH_RADIUS
+        )
+        return [
+            (unit, Combat.SPLASH_DAMAGE_RATIO * Combat.compute_damage(state, attacker, unit))
+            for tile_id in sorted(tile_ids)
+            for unit in state.map.tiles[tile_id].units
+            if unit.owner != attacker.owner
+        ]
 
     @staticmethod
     def preview_damage(state, attacker, defender) -> dict:
@@ -266,6 +301,7 @@ class Combat:
             "damage": 0,
             "counter_damage": 0,
             "attacker_killed": False,
+            "splash": [],
         }
 
     def execute_attack(self, state, attacker, target_tile_id):
@@ -282,6 +318,8 @@ class Combat:
                 - "damage": float
                 - "counter_damage": float, dégâts de la riposte
                 - "attacker_killed": bool, l'attaquant est mort de la riposte
+                - "splash": [(Unit, float, bool)], victimes des dégâts de zone
+                  hors cible principale : (unité, dégâts, tuée)
 
         Author : Xavier
         """
@@ -323,4 +361,5 @@ class Combat:
             "damage": damage,
             "counter_damage": result["counter_damage"],
             "attacker_killed": result["attacker_killed"],
+            "splash": result["splash"],
         }

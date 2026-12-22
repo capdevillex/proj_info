@@ -1,6 +1,6 @@
 """Tests unitaires pour core/systems/combat.py"""
 import pytest
-from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby, Boat, UNIT_CLASS_MAP
+from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby, Boat, Artillery, UNIT_CLASS_MAP
 from world.biome import Biome
 from world.construction import Construction, Farm
 from core.systems.combat import Combat
@@ -478,3 +478,63 @@ class TestPreviewDamage:
         Combat.preview_damage(state, atk, dfn)
         assert (vars(atk), vars(dfn)) == before
         assert capsys.readouterr().out == ""
+
+
+#  Artillerie
+
+class TestArtillery:
+    @pytest.fixture
+    def field(self):
+        """Artillerie alliée en 0, cible en 2, ennemi en 3, ennemi hors zone en 4."""
+        map_ = make_linear_map(5)
+        units = {
+            0: Artillery(tile_id=0, owner=0),
+            2: Soldier(tile_id=2, owner=1),
+            3: Colon(tile_id=3, owner=2),
+            4: Colon(tile_id=4, owner=1),
+        }
+        for tile_id, unit in units.items():
+            map_.tiles[tile_id].add_unit(unit)
+        return MockGameState(map_), units
+
+    def test_splash_hits_neighbours_of_target(self, combat, field):
+        state, units = field
+        expected = combat.compute_damage(state, units[0], units[3]) * Combat.SPLASH_DAMAGE_RATIO
+        result = combat.execute_attack(state, units[0], 2)
+        assert result["splash"] == [(units[3], pytest.approx(expected), False)]
+        assert units[3].hp == pytest.approx(Colon.BASE_HP - expected)
+        assert units[4].hp == Colon.BASE_HP
+
+    def test_splash_spares_allies_and_attacker(self, combat):
+        map_ = make_linear_map(4)
+        atk, dfn = Artillery(tile_id=1, owner=0), Soldier(tile_id=2, owner=1)
+        ally = Soldier(tile_id=3, owner=0)
+        for unit in (atk, dfn, ally):
+            map_.tiles[unit.tile_id].add_unit(unit)
+        dfn.hp = 1  # meurt : aucune riposte ne vient brouiller les PV
+        result = combat.execute_attack(MockGameState(map_), atk, 2)
+        assert result["splash"] == []
+        assert ally.hp == Soldier.BASE_HP
+        assert atk.hp == Artillery.BASE_HP
+
+    def test_splash_reports_kills(self, combat, field):
+        state, units = field
+        units[3].hp = 1
+        [(victim, _, killed)] = combat.execute_attack(state, units[0], 2)["splash"]
+        assert victim is units[3]
+        assert killed is True
+
+    def test_other_units_have_no_splash(self, combat):
+        atk, dfn = Soldier(tile_id=0, owner=0), Soldier(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        assert combat.execute_attack(state, atk, 1)["splash"] == []
+
+    def test_siege_ignores_fort(self, combat, field):
+        state, units = field
+        base = combat.compute_damage(state, units[0], units[2])
+        tile = state.map.tiles[2]
+        tile.constructions.append(Construction("Fort", {}, tile))
+        assert combat.compute_damage(state, units[0], units[2]) == pytest.approx(base)
+
+    def test_cavalry_is_strong_against_artillery(self):
+        assert Combat.EFFECTIVENESS[UnitType.CAVALRY][UnitType.ARTILLERY] == 1.5

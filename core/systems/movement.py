@@ -67,6 +67,11 @@ class Movement:
             Biome.WATER: 1,
             Biome.DESERT: 1,},
 
+        UnitType.ARTILLERY: {  # Lourde : peine hors des plaines et des routes
+            Biome.FOREST: 2,
+            Biome.MOUNTAIN: 3,
+        },
+
         UnitType.BOAT: {  # Le bateau ne traverse que l'eau
             Biome.WATER: 1,
             Biome.BLANK: float("inf"),
