@@ -19,7 +19,7 @@ def road_segments(state) -> list[tuple]:
     roads = {
         tile.id: tile
         for tile in state.map.tiles.values()
-        if Movement.has_road(tile) and is_tile_known(state, tile.id)
+        if Movement.has_road(tile) and not tile.is_water() and is_tile_known(state, tile.id)
     }
     segments = []
     for tile_id, tile in roads.items():
@@ -31,11 +31,11 @@ def road_segments(state) -> list[tuple]:
     return segments
 
 
-def draw_roads(surface, state, cell_size: float) -> None:
-    """Dessine les routes sur une surface où une cellule de la carte mesure `cell_size` pixels."""
+def draw_roads(surface, segments: list[tuple], cell_size: float) -> None:
+    """Dessine des segments sur une surface où une cellule de la carte mesure `cell_size` pixels."""
     segments = [
         tuple((round(x * cell_size), round(y * cell_size)) for x, y in segment)
-        for segment in road_segments(state)
+        for segment in segments
     ]
     for color, width in _LAYERS:
         width_px = max(1, round(width * cell_size))
