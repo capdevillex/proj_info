@@ -274,6 +274,8 @@ def main():
 
                 elif event.button == 3:  # Clic droit
                     mouse_pos = event.pos
+                    if ui_manager.is_mouse_over_ui(mouse_pos):
+                        continue  # ne pas agir sur la tuile cachée sous l'interface
                     ui_manager.close_construction_menu()
                     hovered_tile = get_hovered_tile(game_map, camera, tile_size)
 

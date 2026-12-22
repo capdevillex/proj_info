@@ -742,17 +742,18 @@ class UIManager:
         pass  # Intégré dans la status bar
 
     #  Indicateur tour
+    def _turn_indicator_rect(self) -> pygame.Rect:
+        """Emprise de l'indicateur de tour, en haut à droite."""
+        return pygame.Rect(self.screen_width - 200 - 16, 12, 200, 52)
+
     def _draw_turn_indicator(self, screen, sw):
         """Author : Victor"""
         state = self.game_engine.state
         turn = state.turn
         is_ai_turn = state.phase == TurnPhase.AI_TURN
 
-        panel_w, panel_h = 200, 52
-        panel_x = sw - panel_w - 16
-        panel_y = 12
-
-        panel_rect = pygame.Rect(panel_x, panel_y, panel_w, panel_h)
+        panel_rect = self._turn_indicator_rect()
+        panel_x, panel_y = panel_rect.topleft
         _draw_panel(screen, panel_rect, bg=C_PANEL_BG, border=C_BORDER_LIT)
 
         if is_ai_turn:
@@ -871,6 +872,10 @@ class UIManager:
         if self.next_turn_button.rect.collidepoint(mouse_pos):
             return True
         if self.quit_button.rect.collidepoint(mouse_pos):
+            return True
+
+        # Indicateur de tour (haut droite)
+        if self._turn_indicator_rect().collidepoint(mouse_pos):
             return True
 
         # Menu contextuel
