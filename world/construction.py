@@ -96,7 +96,7 @@ class Port(Construction):
     # Payable par une seule ville sans entrepôt ; il en faut un à chaque bout, soit autant
     # de bois que vingt tuiles de route
     COST = {"wood": 10, "stone": 5}
-    UPKEEP = 1  # une liaison coûte deux pièces par tour, le double d'un marchand
+    UPKEEP = 1  # une liaison coûte deux pièces par tour
     IS_BUILDING = False
 
     def __init__(self, tile: Tile):

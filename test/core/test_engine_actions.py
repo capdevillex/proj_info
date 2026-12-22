@@ -58,15 +58,6 @@ def test_founding_a_city(engine, actions):
     assert actions[1:] == [CityFounded(colon), UnitRemoved(colon)]
 
 
-def test_merchants_moving_by_themselves_are_announced(engine, actions):
-    west = add_city(engine.state, 0, 0, [1])
-    add_city(engine.state, 0, 5, [4])
-    west.stock["wood"] = 20
-    merchant = engine.spawn_unit(UnitType.MERCHANT, 1, owner=0)
-    engine.end_turn()
-    assert actions[1:] == [UnitMoved(merchant, 1)] and merchant.tile_id != 1
-
-
 def test_failing_listener_does_not_stop_the_game(engine):
     def fail(action):
         raise RuntimeError

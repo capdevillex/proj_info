@@ -75,7 +75,6 @@ STYLES = {
     "ARCHER": Style(height=8, tilt=5, facing=1, weapon="arrow"),
     "CAVALRY": Style(step=0.12, height=5, tilt=16, squash=0.18, facing=1, gait="gallop"),
     "COLON": Style(step=0.24, hops=2, height=3, tilt=14),
-    "MERCHANT": Style(step=0.18, hops=2, height=3, tilt=18, squash=0.2, facing=-1, trail="coin"),
     "BABY": Style(height=4, squash=0.15, gait="roll"),
     "ARTILLERY": Style(step=0.22, hops=3, height=2, tilt=8, squash=0.12, facing=1,
                        gait="rattle", trail="smoke", weapon="ball"),
@@ -630,8 +629,6 @@ class Animator:
         upward = (0.3, math.pi - 0.3)
         if trail == "splash":
             self._burst("drop", start, foot, (_SPLASH,), 3, speed=38, duration=0.35, spread=upward)
-        elif trail == "coin":
-            self._burst("coin", start, place, (_YELLOW,), 1, speed=45, duration=0.5, spread=upward)
         elif trail is not None:
             color = _SMOKE if trail == "smoke" else _DUST
             self._burst("puff", start, foot, (color,), 2, speed=14, gravity=-10, duration=0.35)

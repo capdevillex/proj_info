@@ -294,8 +294,6 @@ def main():
                     selected_unit_type = UnitType.BOAT
                 if event.key in (pygame.K_7, pygame.K_KP7):
                     selected_unit_type = getattr(UnitType, "ARTILLERY", selected_unit_type)
-                if event.key in (pygame.K_8, pygame.K_KP8):
-                    selected_unit_type = UnitType.MERCHANT
                 if event.key == pygame.K_ESCAPE:
                     if not ui_manager.close_panel():
                         unit_selector.deselect_unit()

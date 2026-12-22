@@ -18,12 +18,10 @@ from world.construction import Port, is_coastal
 from world.unit import Unit, UnitType
 
 # Routes entre réseaux de villes. Elles ne coûtent rien à entretenir : seul compte leur prix
-LINK_MAX_ROADS = 10  # tuiles à paver au-delà desquelles un marchand fait mieux l'affaire
+LINK_MAX_ROADS = 10  # tuiles à paver au-delà desquelles une liaison coûte trop de matériaux
 LINK_ROADS_PER_TURN = 4
 LINK_STOCK_RESERVE = 5  # bois et pierre que le réseau qui paie garde pour bâtir
 PORT_IN_ROADS = 8  # tuiles de route que vaut un port à bâtir, d'après ses matériaux
-NETWORKS_PER_MERCHANT = 3
-MERCHANT_MIN_BUDGET = 3  # or par tour disponible avant d'engager un marchand
 
 
 def recruit(engine, owner: int, unit_type: UnitType, tile_id: int) -> Optional[Unit]:
@@ -169,19 +167,3 @@ def _build_ports(engine, owner: int, sites: List[int], budget: float) -> int:
             return 0
     tiles = engine.state.map.tiles
     return sum(engine.build_construction(tiles[t], "Port", owner) for t in sites)
-
-
-def hire_merchant(engine, owner: int, budget: float) -> Optional[Unit]:
-    """Engage un marchand par tour, jusqu'à un pour NETWORKS_PER_MERCHANT réseaux séparés.
-
-    Args:
-        budget: or par tour qui reste une fois l'entretien payé.
-    """
-    networks = city_networks(engine.state, owner)
-    merchants = sum(
-        u.owner == owner and u.unit_type == UnitType.MERCHANT for u in engine.state.units
-    )
-    if merchants >= len(networks) // NETWORKS_PER_MERCHANT or budget < MERCHANT_MIN_BUDGET:
-        return None
-    richest = max(networks, key=lambda n: n["wood"])  # l'or est commun, pas le bois
-    return recruit(engine, owner, UnitType.MERCHANT, richest.cities[0].center_tile_id)

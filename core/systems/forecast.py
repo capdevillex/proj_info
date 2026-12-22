@@ -2,7 +2,7 @@
 Prévisions des inventaires d'un royaume : ce que le prochain tour changera, sans rien modifier.
 
 Les règles sont celles de core/systems/economy.py, avec les productions du dernier tour : un
-événement, un chantier ou un marchand peut encore changer le résultat.
+événement ou un chantier peut encore changer le résultat.
 """
 
 from dataclasses import dataclass

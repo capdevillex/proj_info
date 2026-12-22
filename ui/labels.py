@@ -29,8 +29,6 @@ UNIT_LABELS = {
     "PLANE": "Avion",
     "BOAT": "Bateau",
     "ARTILLERY": "Artillerie",
-    "MERCHANT": "Marchand",
-    "MARCHAND": "Marchand",
 }
 
 

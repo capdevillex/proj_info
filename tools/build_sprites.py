@@ -134,25 +134,6 @@ BABY = """
 ...kkk..kkk...
 """
 
-MERCHANT = """
-......kkkk......
-.....kcbbBk.....
-....kbnnnYnk....
-...kccbbbBBkk...
-....kssksSk.....
-....kssssck.kkk.
-.....kBnBk.kcbbk
-....kkTTTkkbnnBk
-...ktdkTtdkbYYBk
-...kttkntdkbYnBk
-....ksskndkBbbBk
-.....kkttdkknnk.
-......kdddk.....
-......knknk.....
-.....kBnknBk....
-.....kkk.kkk....
-"""
-
 
 class Pack:
     """Accès aux planches de l'archive, chacune chargée une seule fois."""
@@ -243,7 +224,6 @@ def units(pack: Pack) -> dict:
         "boat": pack.cut("Buildings/Cyan/CyanShip", 0, 0, 32, 32),
         "plane": drawing(PLANE),
         "baby": drawing(BABY),
-        "merchant": drawing(MERCHANT),
     }
 
 

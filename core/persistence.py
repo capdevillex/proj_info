@@ -25,16 +25,21 @@ import math
 from dataclasses import asdict
 
 from core.game_state import GameState, TurnPhase
+from core.placement import hop_distances
 from core.systems.events import ActiveEvent
+from core.systems.networks import network_of
 from world.biome import Biome
 from world.kingdom import Kingdom
 from world.resources import Resource
-from world.unit import Merchant, Unit, UnitType, UNIT_CLASS_MAP
+from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.city import City
 from world.construction import CONSTRUCTION_CLASSES
 
 # Version du format : permet de rejeter (ou migrer) une sauvegarde incompatible.
 SAVE_FORMAT_VERSION = 1
+
+# Unité retirée du jeu (voir Idees.md), que des sauvegardes antérieures contiennent encore
+_OLD_MERCHANT = "MERCHANT"
 
 
 def save_game(state: GameState, path: str) -> dict:
@@ -111,10 +116,6 @@ def save_game(state: GameState, path: str) -> dict:
                 "has_attacked": u.has_attacked,
                 "upkeep_cost": u.upkeep_cost,
                 "turns_without_supply": u.turns_without_supply,
-                **(
-                    {"cargo": u.cargo, "source_id": u.source_id, "target_id": u.target_id}
-                    if isinstance(u, Merchant) else {}
-                ),
             }
             for u in state.units
         ],
@@ -232,6 +233,8 @@ def load_game(path: str) -> GameState:
         tile.clear_units()
     max_uid = 0
     for ud in data["units"]:
+        if ud["type"] == _OLD_MERCHANT:
+            continue  # rendu à son royaume plus bas, une fois les villes restaurées
         cls = UNIT_CLASS_MAP[UnitType[ud["type"]]]
         u = cls(ud["tile_id"], owner=ud["owner"], x=ud["x"], y=ud["y"])
         u.id = ud["id"]
@@ -242,9 +245,6 @@ def load_game(path: str) -> GameState:
         if not u.SELF_SUPPLIED:  # Les anciennes sauvegardes pouvaient compter les tours des colons.
             u.turns_without_supply = ud.get("turns_without_supply", 0)
         u.unit_type = UnitType[ud["type"]]
-        if isinstance(u, Merchant):
-            u.cargo = dict(ud["cargo"])
-            u.source_id, u.target_id = ud["source_id"], ud["target_id"]
         state.units.append(u)
         if ud["tile_id"] in state.map.tiles:
             state.map.tiles[ud["tile_id"]].add_unit(u)
@@ -285,6 +285,10 @@ def load_game(path: str) -> GameState:
         tile = state.map.tiles[tid]
         tile.constructions = [CONSTRUCTION_CLASSES[name](tile) for name in names]
 
+    for ud in data["units"]:
+        if ud["type"] == _OLD_MERCHANT:
+            _return_cargo(state, ud)
+
     # On réaligne les compteurs globaux pour éviter toute collision d'id
     #    sur les unités/villes créées APRÈS le chargement.
     Unit._unit_counter = max(Unit._unit_counter, max_uid)
@@ -304,3 +308,25 @@ def _restore_stock(state: GameState, kingdom_id: int, amounts: dict) -> None:
             share = min(city.capacity(resource), math.ceil(amount / (len(cities) - i)))
             city.stock[resource] = share
             amount -= share
+
+
+def _return_cargo(state: GameState, merchant: dict) -> None:
+    """Rend à son royaume la cargaison d'un marchand d'une ancienne sauvegarde.
+
+    Elle va au réseau de la ville visée, sinon de la plus proche, et ce qui dépasse sa capacité
+    est perdu, comme en fin de tour. Un royaume sans ville la garde dans sa bourse.
+    """
+    owner = merchant["owner"]
+    cities = state.get_cities_by_owner(owner)
+    if not cities:
+        for resource, amount in merchant["cargo"].items():
+            state.player_resources[owner][resource] += amount
+        return
+    distances = hop_distances(state.map, [merchant["tile_id"]])
+    city = min(cities, key=lambda c: (
+        c.id != merchant["target_id"], distances.get(c.center_tile_id, math.inf), c.id
+    ))
+    network = network_of(state, city)
+    for resource, amount in merchant["cargo"].items():
+        room = max(0, network.capacity(resource) - network[resource])
+        city.stock[resource] += min(amount, room)

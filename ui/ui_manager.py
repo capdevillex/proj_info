@@ -106,7 +106,6 @@ _UNIT_BUY_OPTIONS = [
     (UnitType.COLON, "Colon", GameEngine.unit_cost(UnitType.COLON)),
     (UnitType.PLANE, "Avion", GameEngine.unit_cost(UnitType.PLANE)),
     (UnitType.BOAT, "Bateau", GameEngine.unit_cost(UnitType.BOAT)),
-    (UnitType.MERCHANT, "Marchand", GameEngine.unit_cost(UnitType.MERCHANT)),
 ]
 _TILE_BUY_COST = gc.TILE_BUY_COST
 

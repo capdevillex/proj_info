@@ -40,7 +40,6 @@ from ui import main, ui_manager
 from ui.camera import Camera, world_to_screen
 from ui.city_sites import FOREIGN, OWN, hatch_codes
 from ui.end_screen import EndScreen
-from ui.labels import unit_label
 from ui.renderer import RenderPipeline, View
 from ui.terrain import Terrain, PIXELS_PER_CELL
 from ui.world_image import WorldImage
@@ -328,18 +327,6 @@ def stacked_units_have_distinct_positions():
     )
     renderer.render_units(game.screen, state, game.camera, 2, selected=first)
     assert positions[id(first)] != positions[id(second)]
-
-
-def merchant_uses_team_colors():
-    """Le marchand porte les couleurs du royaume et conserve son sac doré."""
-    game = Game()
-    merchant = Enum("TradeUnit", ["MERCHANT"]).MERCHANT
-    assert unit_label(merchant) == "Marchand"
-    for color in ((201, 48, 42), (38, 100, 221)):
-        sprite, _ = game.renderer.get_unit_image(merchant, color, 1)
-        assert sprite.get_size() == (13, 16)
-        colors = {sprite.get_at((x, y))[:3] for x in range(13) for y in range(16)}
-        assert color in colors and (222, 166, 52) in colors
 
 
 def unit_without_image_gets_a_placeholder():
@@ -1787,6 +1774,25 @@ def map_size_survives_new_games_and_reloads():
     assert seen == [medium_map] * 4 + [large_map] * 2 + [medium_map] * 3, seen
 
 
+def old_save_with_merchants_goes_on():
+    """F9 charge une partie qui contenait des marchands ; elle se dessine et son tour finit."""
+    path = "test/core/saves/marchands.json"
+    seen = []
+
+    def watch(ui):
+        state = ui.game_engine.state
+        seen.append((state.turn, [unit.unit_type for unit in state.units]))
+
+    original = main.load_game
+    main.load_game = lambda _: original(path)
+    try:
+        # Deux fois Espace : la première signale qu'aucune recherche n'est en cours
+        _play([Game()], [_key(pygame.K_F9), _key(pygame.K_SPACE), _key(pygame.K_SPACE)], watch)
+    finally:
+        main.load_game = original
+    assert seen[1] == (0, [UnitType.SOLDIER]) and seen[-1] == (1, [UnitType.SOLDIER]), seen
+
+
 def _inner_cells(game_map, step):
     """(tuile, cellule entourée des siennes) : les contours dessinés, eux, sont arrondis."""
     found = []
@@ -2013,7 +2019,6 @@ SCENARIOS = {
         sea_lanes_follow_the_ports,
         port_is_offered_on_the_coast_and_links_two_cities,
         stacked_units_have_distinct_positions,
-        merchant_uses_team_colors,
         unit_without_image_gets_a_placeholder,
         building_without_image_gets_a_placeholder,
         player_mode_by_default,
@@ -2071,6 +2076,7 @@ SCENARIOS = {
         start_screen_with_the_keyboard,
         start_screen_fits_in_the_default_window,
         map_size_survives_new_games_and_reloads,
+        old_save_with_merchants_goes_on,
         medium_map_is_framed_and_clicks_are_exact,
         handing_over_leaves_nothing_of_the_previous_player,
         handoff_screen_hides_everything_until_confirmed,

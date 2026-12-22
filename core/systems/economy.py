@@ -40,8 +40,7 @@ class Economy:
         Nourrit chaque réseau de villes avec son inventaire et fait évoluer leur population.
 
         Il y a famine dans un réseau quand ses productions et son stock ne suffisent plus ;
-        le stock est alors vidé (jamais négatif). Les autres réseaux n'y peuvent rien,
-        sauf à lui envoyer un marchand.
+        le stock est alors vidé (jamais négatif). Les autres réseaux n'y peuvent rien.
         """
         for network in all_networks(game_state):
             consumption = sum(city.food_consumption for city in network.cities)

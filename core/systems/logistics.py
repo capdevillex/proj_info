@@ -63,7 +63,7 @@ class Logistics:
         """
         Indique si une unité échappe à l'attrition.
 
-        Les colons, les marchands et les unités volantes sont autonomes.
+        Les colons et les unités volantes sont autonomes.
         Les royaumes sans ville sont aussi exemptés.
         """
         if Logistics._is_exempt(state, unit):

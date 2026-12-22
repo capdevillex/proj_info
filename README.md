@@ -43,7 +43,6 @@ Les prix des unités incluent désormais des matériaux. Une quantité rouge sig
 - L'or est commun à tout le royaume, même sans route.
 - Une dépense est payée par l'inventaire de la ville la plus proche, donc celui de son réseau, et par l'or du royaume.
 - Une ville prise emporte sa part des inventaires communs, proportionnelle à sa capacité.
-- Les marchands équilibrent d'eux-mêmes les villes que ni la route ni la mer ne relient.
 
 ## Crédits graphiques
 

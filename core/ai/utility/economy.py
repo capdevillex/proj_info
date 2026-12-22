@@ -10,7 +10,7 @@ import math
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set
 
 from config import GameConfig as gc
-from core.ai.local_economy import hire_merchant, link_cities, recruit, upgrade_warehouses
+from core.ai.local_economy import link_cities, recruit, upgrade_warehouses
 from core.ai.utility.foresight import UNKNOWN_YIELD, city_outlook, tile_yield
 from core.ai.utility.world_view import WorldView
 from core.map_size import MapSize
@@ -217,14 +217,12 @@ class Economy:
             view.engine.build_construction(view.tiles[tile_id], name, view.kingdom_id)
 
     def plan_trade(self) -> None:
-        """Relie les villes, agrandit les entrepôts et entretient quelques marchands."""
+        """Relie les villes et agrandit les entrepôts."""
         engine, owner = self.view.engine, self.view.kingdom_id
         budget = self.income - self.upkeep()
         if link_cities(engine, owner, self.view.known, self.view.foreign_land, budget):
             self.view.forget_roads()
         upgrade_warehouses(engine, owner)
-        if hire_merchant(engine, owner, self.income - self.upkeep()) is not None:
-            self.view.refresh()
 
     def _affordable_universities(self, built: int) -> int:
         """Universités à ajouter sans dépasser la part de la science ni vider le trésor.

@@ -97,10 +97,6 @@ class GameConfig:
     # Routes maritimes (voir core/systems/sea_routes.py)
     SEA_ROUTE_RANGE = 3  # tuiles d'eau au plus entre deux ports qui se relient
 
-    # Marchands (voir core/systems/trade.py)
-    MERCHANT_CAPACITY = 30  # unités transportées, toutes ressources confondues
-    MERCHANT_MIN_LOAD = 5  # en dessous, le trajet n'en vaut pas la peine
-
     # Population des villes
     CITY_FOOD_PER_INHABITANT = 1  # nourriture consommée par habitant et par tour
     # Une ville croît si (production - consommation) / population dépasse ce seuil,

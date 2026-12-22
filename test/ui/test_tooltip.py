@@ -25,7 +25,7 @@ from world.city import City
 from world.construction import CONSTRUCTION_CLASSES, Port, Road
 from world.kingdom import Kingdom
 from world.resources import Resource
-from world.unit import Merchant, Archer, Artillery, Boat, Cavalry, Soldier
+from world.unit import Archer, Artillery, Boat, Cavalry, Soldier
 
 BOUNDS = (0, 0, 800, 600)
 
@@ -333,10 +333,3 @@ class TestInventory:
     def test_enemy_stock_is_hidden(self, state, city):
         city.owner = 1
         assert "Inventaire" not in text_of(city_section(state, city))
-
-    def test_merchant_cargo(self, state, city):
-        merchant = Merchant(0, owner=0)
-        assert "Sans cargaison" in text_of(unit_section(state, merchant))
-        merchant.cargo, merchant.target_id = {"wood": 8}, city.id
-        text = text_of(unit_section(state, merchant))
-        assert "Cargaison : Bois 8" in text and city.name in text

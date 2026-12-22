@@ -1,0 +1,299 @@
+{
+  "version": 1,
+  "map": {
+    "width": 120,
+    "height": 80,
+    "avg_cells_per_tile": 35,
+    "seed": 7,
+    "log": false
+  },
+  "tile_changes": {},
+  "turn": 0,
+  "current_player": 0,
+  "current_kingdom_idx": 0,
+  "phase": "PLAYER_TURN",
+  "turn_order": [
+    0,
+    1,
+    2
+  ],
+  "use_ti": false,
+  "use_fow": false,
+  "discovered": 1119224275133673030420576399078857758433091586,
+  "visibility": 1119224275133673030420576399078857758433091586,
+  "kingdom_discovered": {},
+  "winner": null,
+  "victory_type": null,
+  "victory_turn": null,
+  "end_acknowledged": false,
+  "wealth_streaks": {},
+  "settled_kingdoms": [],
+  "active_events": [],
+  "kingdoms": [
+    {
+      "kingdom_id": 0,
+      "name": "Joueur 1",
+      "color": [
+        80,
+        130,
+        210
+      ],
+      "is_ai": false,
+      "cities": [
+        0,
+        1
+      ],
+      "ai_params": {},
+      "researched": [],
+      "current_research": null,
+      "research_progress": 0.0,
+      "is_city_state": false
+    },
+    {
+      "kingdom_id": 1,
+      "name": "Barbares",
+      "color": [
+        200,
+        60,
+        60
+      ],
+      "is_ai": true,
+      "cities": [
+        2,
+        3
+      ],
+      "ai_params": {},
+      "researched": [],
+      "current_research": null,
+      "research_progress": 0.0,
+      "is_city_state": false
+    },
+    {
+      "kingdom_id": 2,
+      "name": "Marchands",
+      "color": [
+        60,
+        170,
+        90
+      ],
+      "is_ai": true,
+      "cities": [],
+      "ai_params": {},
+      "researched": [],
+      "current_research": null,
+      "research_progress": 0.0,
+      "is_city_state": false
+    }
+  ],
+  "resources": {
+    "0": {
+      "food": 0,
+      "wood": 10,
+      "stone": 8,
+      "iron": 0,
+      "gold": 0
+    },
+    "1": {
+      "food": 0,
+      "wood": 0,
+      "stone": 0,
+      "iron": 0,
+      "gold": 0
+    },
+    "2": {
+      "food": 10,
+      "wood": 0,
+      "stone": 0,
+      "iron": 10,
+      "gold": 0
+    }
+  },
+  "units": [
+    {
+      "id": 1,
+      "type": "MERCHANT",
+      "tile_id": 141,
+      "owner": 0,
+      "x": 0.0,
+      "y": 0.0,
+      "hp": 60,
+      "has_moved": true,
+      "has_attacked": false,
+      "upkeep_cost": 1,
+      "turns_without_supply": 0,
+      "cargo": {
+        "wood": 10,
+        "stone": 8
+      },
+      "source_id": 0,
+      "target_id": 1
+    },
+    {
+      "id": 2,
+      "type": "MERCHANT",
+      "tile_id": 19,
+      "owner": 1,
+      "x": 0.0,
+      "y": 0.0,
+      "hp": 60,
+      "has_moved": true,
+      "has_attacked": false,
+      "upkeep_cost": 1,
+      "turns_without_supply": 0,
+      "cargo": {
+        "iron": 10,
+        "food": 10
+      },
+      "source_id": 2,
+      "target_id": 3
+    },
+    {
+      "id": 3,
+      "type": "SOLDIER",
+      "tile_id": 94,
+      "owner": 0,
+      "x": 0.0,
+      "y": 0.0,
+      "hp": 100,
+      "has_moved": false,
+      "has_attacked": false,
+      "upkeep_cost": 1,
+      "turns_without_supply": 0
+    }
+  ],
+  "cities": [
+    {
+      "id": 0,
+      "name": "Aube",
+      "owner": 0,
+      "center_tile_id": 123,
+      "tile_ids": [
+        96,
+        111,
+        123,
+        127
+      ],
+      "population": 1,
+      "growth": 0.0,
+      "age": 0,
+      "production": {
+        "food": 1,
+        "wood": 0,
+        "stone": 0,
+        "iron": 0,
+        "gold": 3
+      },
+      "stock": {
+        "food": 0,
+        "wood": 10,
+        "stone": 8,
+        "iron": 0,
+        "gold": 0
+      },
+      "warehouse": 0,
+      "reserves": {},
+      "converted": 0
+    },
+    {
+      "id": 1,
+      "name": "Brume",
+      "owner": 0,
+      "center_tile_id": 114,
+      "tile_ids": [
+        94,
+        114,
+        117
+      ],
+      "population": 1,
+      "growth": 0.0,
+      "age": 0,
+      "production": {
+        "food": 1,
+        "wood": 0,
+        "stone": 0,
+        "iron": 0,
+        "gold": 3
+      },
+      "stock": {
+        "food": 0,
+        "wood": 0,
+        "stone": 0,
+        "iron": 0,
+        "gold": 0
+      },
+      "warehouse": 0,
+      "reserves": {},
+      "converted": 0
+    },
+    {
+      "id": 2,
+      "name": "Corne",
+      "owner": 2,
+      "center_tile_id": 50,
+      "tile_ids": [
+        20,
+        50,
+        57,
+        67,
+        68,
+        79
+      ],
+      "population": 1,
+      "growth": 0.0,
+      "age": 0,
+      "production": {
+        "food": 1,
+        "wood": 0,
+        "stone": 0,
+        "iron": 0,
+        "gold": 3
+      },
+      "stock": {
+        "food": 10,
+        "wood": 0,
+        "stone": 0,
+        "iron": 10,
+        "gold": 0
+      },
+      "warehouse": 0,
+      "reserves": {},
+      "converted": 0
+    },
+    {
+      "id": 3,
+      "name": "Dune",
+      "owner": 2,
+      "center_tile_id": 30,
+      "tile_ids": [
+        22,
+        30,
+        41,
+        55,
+        92,
+        112,
+        113
+      ],
+      "population": 1,
+      "growth": 0.0,
+      "age": 0,
+      "production": {
+        "food": 1,
+        "wood": 0,
+        "stone": 0,
+        "iron": 0,
+        "gold": 3
+      },
+      "stock": {
+        "food": 0,
+        "wood": 0,
+        "stone": 0,
+        "iron": 0,
+        "gold": 0
+      },
+      "warehouse": 0,
+      "reserves": {},
+      "converted": 0
+    }
+  ],
+  "constructions": {}
+}

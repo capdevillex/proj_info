@@ -1,4 +1,4 @@
-"""Tests des dépenses locales des IA : liaisons entre réseaux, marchands, recrutement."""
+"""Tests des dépenses locales des IA : liaisons entre réseaux, recrutement."""
 import random
 
 import pytest
@@ -9,8 +9,6 @@ from core.ai.local_economy import (
     LINK_MAX_ROADS,
     LINK_ROADS_PER_TURN,
     LINK_STOCK_RESERVE,
-    NETWORKS_PER_MERCHANT,
-    hire_merchant,
     link_cities,
     recruit,
 )
@@ -193,23 +191,6 @@ class TestPorts:
         play(engine, strategy, cities)
         assert any(set(cities) <= set(n.cities) for n in city_networks(engine.state, 1))
         assert len(ports(engine)) == 2
-
-
-class TestMerchants:
-    def test_follow_the_number_of_networks(self):
-        engine = make_engine()
-        for i in range(NETWORKS_PER_MERCHANT):
-            add_rich_city(engine, 5 * i)
-        assert hire_merchant(engine, 1, budget=10) is not None
-        assert hire_merchant(engine, 1, budget=10) is None
-
-    def test_are_useless_to_linked_cities(self):
-        engine = make_engine()
-        for i in range(NETWORKS_PER_MERCHANT):
-            add_rich_city(engine, 5 * i)
-        for tile_id in range(5 * NETWORKS_PER_MERCHANT):
-            assert engine.build_construction(engine.state.map.tiles[tile_id], "Route", 1)
-        assert hire_merchant(engine, 1, budget=10) is None
 
 
 def test_recruits_where_the_materials_are():

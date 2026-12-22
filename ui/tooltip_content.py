@@ -20,7 +20,7 @@ from ui.sea_lanes import is_route_known
 from ui.view_mode import ViewMode, can_control, is_tile_known, is_tile_visible, visible_units
 from world.city import BUILDING_TECH_BONUSES
 from world.technology import kingdom_effect
-from world.unit import Merchant, UnitType
+from world.unit import UnitType
 
 Line = tuple[str, tuple]  # (texte, couleur)
 
@@ -150,8 +150,6 @@ def unit_section(
         ),
     ]
     if can_control(mode, unit.owner, state.current_player):
-        if isinstance(unit, Merchant):
-            lines += _cargo_lines(state, unit)
         without_supply = getattr(unit, "turns_without_supply", 0)
         if without_supply:
             lines.append((f"Sans ravitaillement : {_turns(without_supply)}", C_RED))
@@ -206,18 +204,6 @@ def _stock_lines(state, city) -> list[Line]:
     for i in range(0, len(stocks), _PRODUCTION_PER_LINE):
         lines.append(("  " + "   ".join(stocks[i:i + _PRODUCTION_PER_LINE]), C_TEXT))
     lines.append((f"Or du royaume : {_number(network['gold'])}/{network.capacity('gold')}", C_GOLD))
-    return lines
-
-
-def _cargo_lines(state, merchant) -> list[Line]:
-    """Chargement et destination d'un marchand."""
-    if not merchant.cargo:
-        return [("Sans cargaison", C_TEXT_DIM)]
-    cargo = ", ".join(f"{resource_label(n)} {_number(a)}" for n, a in merchant.cargo.items())
-    city = next((c for c in state.cities if c.id == merchant.target_id), None)
-    lines = [(f"Cargaison : {cargo}", C_GOLD)]
-    if city is not None:
-        lines.append((f"Destination : {city.name}", C_TEXT))
     return lines
 
 
@@ -304,12 +290,6 @@ def cost_section(
 
 def unit_class_lines(unit_class) -> tuple[Line, ...]:
     """Caractéristiques d'un type d'unité avant achat."""
-    if unit_class is Merchant:
-        return (
-            ("Équilibre seul vos villes non reliées entre elles", C_TEXT),
-            (f"Transporte {gc.MERCHANT_CAPACITY} unités   Mouvement : {unit_class.MAX_DISTANCE}", C_TEXT),
-            (f"Entretien : {unit_class.UPKEEP_COST} or par tour", C_TEXT_DIM),
-        )
     return (
         (
             f"PV : {unit_class.BASE_HP}   Attaque : {unit_class.BASE_ATTACK}"

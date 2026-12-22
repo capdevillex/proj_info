@@ -151,15 +151,6 @@ def test_changes_neither_movement_nor_supply(strait):
     assert strait.movement.get_reachable_tiles(strait.state, soldier) == reach_before
 
 
-def test_merchants_ignore_cities_linked_by_sea(strait):
-    west, east = strait.state.cities
-    east.stock.update(wood=0, stone=0)
-    merchant = strait.spawn_unit(UnitType.MERCHANT, 0, 0)
-    build(strait, Port, 2, 6)
-    strait.trade.update(strait.state)
-    assert merchant.cargo == {} and merchant.source_id is None and west.stock["wood"] == 20
-
-
 def test_ports_are_saved(tmp_path):
     from core.game_state import GameState
 
