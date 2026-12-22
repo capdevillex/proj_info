@@ -44,7 +44,7 @@ class GameEngine:
         # Contrôleurs IA enregistrés : kingdom_id → BaseAI
         self._ai_controllers: Dict[int, BaseAI] = {}
 
-        # True pendant que les contrôleurs IA jouent (interdit la réentrance de end_turn)
+        # True pendant que les contrôleurs IA jouent (console muette, pas de réentrance)
         self._ai_playing = False
 
         # Flag pour forcer une mise à jour UI après certaines actions
@@ -55,6 +55,11 @@ class GameEngine:
         """True pendant les tours IA : l'UI doit ignorer toute entrée joueur.
         Author : Victor"""
         return self.state.phase == TurnPhase.AI_TURN
+
+    def _log(self, message: str) -> None:
+        """Trace console d'une action, muette pendant les tours IA pour ne pas l'inonder."""
+        if not self._ai_playing:
+            print(message)
 
     # Gestion des royaumes / IA
     def register_ai(self, ai: BaseAI) -> None:
@@ -103,9 +108,6 @@ class GameEngine:
             print(f"❌ Impossible de placer une unité aquatique sur la terre (tuile {tile_id})")
             return None
 
-
-        print(f"tile_id {tile_id}")
-
         new_unit = unit_class(tile_id=tile_id, owner=owner)
         tile.add_unit(new_unit)
         self.state.units.append(new_unit)
@@ -113,7 +115,7 @@ class GameEngine:
         self.visibility.update(self.state)
         self.state.update_fow()
 
-        print(f"✅ Unité {unit_type.name} numéro {new_unit.id} créée sur tuile {tile_id} (owner={owner})")
+        self._log(f"✅ Unité {unit_type.name} numéro {new_unit.id} créée sur tuile {tile_id} (owner={owner})")
         return new_unit
 
     def move_unit(self, unit: Unit, target_tile_id: int) -> bool:
@@ -157,7 +159,7 @@ class GameEngine:
             self.state.units.remove(unit)
             self.visibility.update(self.state)
             self.state.update_fow()
-            print(f"✅ Unité {unit.id} retirée du jeu")
+            self._log(f"✅ Unité {unit.id} retirée du jeu")
             return True
         return False
 
@@ -450,5 +452,5 @@ class GameEngine:
             resources[res] -= amount
 
         tile.constructions.append(cls(tile))
-        print(f"Construction '{construction_name}' bâtie sur tuile {tile.id} par joueur {player}")
+        self._log(f"Construction '{construction_name}' bâtie sur tuile {tile.id} par joueur {player}")
         return True
