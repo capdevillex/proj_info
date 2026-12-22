@@ -175,6 +175,14 @@ class TestCompatibility:
 
 
 class TestCityStocks:
+    def test_warehouse_and_reserves(self, game, path):
+        city = game.state.cities[0]
+        city.warehouse, city.converted = 2, 7
+        assert game.set_reserve(city, "wood", 5, 0) and not game.set_reserve(city, "wood", 0, 1)
+        save_game(game.state, path)
+        loaded = load_game(path).cities[0]
+        assert (loaded.warehouse, loaded.converted, loaded.reserves) == (2, 7, {"wood": 5})
+
     def test_shared_stock_of_an_old_save_is_split(self, game, path):
         """Avant les inventaires par ville, une sauvegarde n'avait qu'un stock par royaume."""
         save_game(game.state, path)

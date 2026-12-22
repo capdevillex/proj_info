@@ -82,6 +82,9 @@ class GameConfig:
         {"wood": 25, "stone": 25, "iron": 10},
         {"wood": 35, "stone": 35, "iron": 20, "gold": 50},
     ]
+    # À chaque tour, une ville transforme en or ses ressources au-delà du minimum à garder
+    CITY_CONVERSION_PER_INHABITANT = 2  # unités transformées par habitant
+    CITY_CONVERSION_RATE = 10  # unités de ressource pour une pièce d'or
 
     # Population des villes
     CITY_FOOD_PER_INHABITANT = 1  # nourriture consommée par habitant et par tour

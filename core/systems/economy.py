@@ -27,6 +27,10 @@ class Economy:
         # Prélever l'entretien de tous les royaumes
         self.process_upkeep(game_state)
 
+        # Transformer les surplus en or
+        for city in game_state.cities:
+            city.convert_surplus()
+
         # Ce qui ne tient pas dans les inventaires est perdu
         self.process_storage(game_state)
 

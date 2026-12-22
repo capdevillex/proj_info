@@ -353,6 +353,13 @@ class GameEngine:
         self._log(f"Entrepôt de '{city.name}' : niveau {city.warehouse}")
         return True
 
+    def set_reserve(self, city: City, resource: str, amount: int, owner: int) -> bool:
+        """Choisit la quantité d'une ressource qu'une ville garde sans la convertir en or."""
+        if city.owner != owner or resource == "gold" or resource not in city.stock:
+            return False
+        city.set_reserve(resource, amount)
+        return True
+
     # ========== GESTION DES TOURS ==========
 
     def end_turn(self):

@@ -128,6 +128,8 @@ def save_game(state: GameState, path: str) -> dict:
                 "production": c.production,
                 "stock": c.stock,
                 "warehouse": c.warehouse,
+                "reserves": c.reserves,
+                "converted": c.converted,
             }
             for c in state.cities
         ],
@@ -256,6 +258,8 @@ def load_game(path: str) -> GameState:
         c.production = cd["production"]
         c.stock.update(cd.get("stock", {}))
         c.warehouse = cd.get("warehouse", 0)
+        c.reserves = dict(cd.get("reserves", {}))
+        c.converted = cd.get("converted", 0)
         state.cities.append(c)
         max_cid = max(max_cid, c.id)
 
