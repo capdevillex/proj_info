@@ -262,7 +262,7 @@ class Military:
         frontier = [
             t for t in view.known
             if view.tiles[t].neighbors - view.known and t not in self._claimed and t != unit.tile_id
-            and (unit.WATER_AFFINITY or not view.tiles[t].is_water())
+            and (unit.water_affinity or not view.tiles[t].is_water())
         ]
         if not frontier or not view.step(unit, view.field(frontier, unit.unit_type)):
             return False

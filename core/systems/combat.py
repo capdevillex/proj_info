@@ -41,9 +41,15 @@ class Combat:
         UnitType.BOAT: {Biome.WATER: 1.25},  # Bataille navale
     }
 
+    # Depuis une barque, les troupes frappent et ripostent mal : la mer reste aux bateaux
+    EMBARKED_ATTACK = {Biome.WATER: 0.5}
     # Spécialisation : bonus d'attaque selon le terrain de l'ATTAQUANT
     POSITION_TERRAIN_BONUS = {
-        UnitType.ARCHER: {Biome.MOUNTAIN: 1.25},  # Tir en hauteur
+        UnitType.SOLDIER: EMBARKED_ATTACK,
+        UnitType.CAVALRY: EMBARKED_ATTACK,
+        UnitType.ARCHER: {Biome.MOUNTAIN: 1.25, **EMBARKED_ATTACK},  # Tir en hauteur
+        UnitType.ARTILLERY: EMBARKED_ATTACK,
+        UnitType.BABY: EMBARKED_ATTACK,
     }
 
     # Part des dégâts qui traverse un fort construit sur la tuile du défenseur.

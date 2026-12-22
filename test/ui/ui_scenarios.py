@@ -719,6 +719,29 @@ def shop_only_offers_units_the_engine_accepts():
             game.engine.remove_unit(unit)
 
 
+def soldier_crosses_a_strait():
+    """Un soldat embarque puis débarque par l'interface, qui annonce le coût de l'eau."""
+    game = Game()
+    state, tiles = game.state, game.state.map.tiles
+    west, _, water = _two_shores(game)
+    sea = next(t for t in west.neighbors if t in water and not tiles[t].units)
+    for unit in list(west.units):
+        game.engine.remove_unit(unit)
+    soldier = game.engine.spawn_unit(UnitType.SOLDIER, west.id, 0)
+    selector = UnitSelector()
+    for goal in (sea, west.id):
+        selector.select_unit(soldier, state)
+        assert goal in selector.get_reachable_tiles()
+        game.draw()
+        main._move_unit(game.ui, selector, goal)
+        assert soldier.tile_id == goal
+        soldier.reset_turn()
+    state.use_ti = state.use_fow = False
+    game.ui.hovered_tile = tiles[sea]
+    lines = [text for s in game.ui._tooltip_sections((300, 650)) for text, _ in s.lines]
+    assert "Déplacement (à pied) : 2" in lines
+
+
 def city_panel_manages_the_inventory():
     """Le panneau d'une ville règle les minimums et améliore son entrepôt, à ses frais."""
     game = Game()
@@ -2799,6 +2822,7 @@ SCENARIOS = {
         menu_fits_in_the_default_window,
         menu_offers_what_the_engine_accepts,
         shop_only_offers_units_the_engine_accepts,
+        soldier_crosses_a_strait,
         city_panel_manages_the_inventory,
         city_panel_shows_the_shared_inventory,
         inventory_panel_manages_every_city,

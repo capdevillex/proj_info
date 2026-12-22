@@ -50,7 +50,7 @@ class Movement:
         Biome.FOREST: 1.5,  # Forêt = un peu difficile
         Biome.MOUNTAIN: 2.0,  # Montagne = très difficile (coûte 2x)
         Biome.DESERT: 1.2,  # Désert = légèrement difficile
-        Biome.WATER: float("inf"),  # Eau = non traversable par défaut
+        Biome.WATER: 2.0,  # Eau = traversée en barque, où les archers passent leur tour
     }
 
     # Une route divise le coût d'entrée sur sa tuile

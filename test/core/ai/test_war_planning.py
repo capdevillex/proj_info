@@ -28,10 +28,10 @@ def test_targets_a_city_reachable_by_land():
     assert ai.objective == TARGET
 
 
-def test_ignores_a_city_across_the_sea():
+def test_targets_a_city_across_the_sea():
     engine, ai, _ = make_war(water={x + y * W for y in range(H) for x in (4, 5)})
     play(engine, ai)
-    assert ai.objective is None
+    assert ai.objective == TARGET
 
 
 def test_enters_an_empty_city():

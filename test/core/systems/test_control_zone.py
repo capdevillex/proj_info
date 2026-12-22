@@ -106,7 +106,9 @@ def test_empty_fort_stops_then_bars_the_way_round(engine):
     tiles = engine.state.map.tiles
     tiles[at(4, 1)].neighbors.add(at(5))
     tiles[at(5)].neighbors.add(at(4, 1))
-    tiles[at(5, 1)].biome = Biome.WATER  # sinon on passerait par elle, hors de la zone
+    del tiles[at(5, 1)]  # sinon on passerait par elle, hors de la zone
+    for tile in tiles.values():
+        tile.neighbors.discard(at(5, 1))
     assert at(5) not in reach(engine, soldier)
     assert {at(4), at(3, 1), at(4, 0)} <= reach(engine, soldier)
 

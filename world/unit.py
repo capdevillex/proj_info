@@ -41,7 +41,8 @@ class Unit:
     BASE_ATTACK:    int
     BASE_DEFENSE:   int
     BASE_HP:        int
-    WATER_AFFINITY: bool = False
+    WATER_AFFINITY: bool = False  # chez elle sur l'eau : on peut l'y recruter
+    EMBARKS:        bool = True   # peut traverser l'eau, même sans y être chez elle
     SIZE:           int
     BASE_COST :     int
     UPKEEP_COST:    int
@@ -74,7 +75,7 @@ class Unit:
         self.unit_type      = self.UNIT_TYPE
         self.max_distance   = self.MAX_DISTANCE
         self.attack_range   = self.ATTACK_RANGE
-        self.water_affinity = self.WATER_AFFINITY
+        self.water_affinity = self.WATER_AFFINITY or self.EMBARKS
         self.land_affinity  = self.LAND_AFFINITY
         self.upkeep_cost    = self.UPKEEP_COST
         self.can_dash       = self.DASH

@@ -19,7 +19,7 @@ Le monde est généré de manière entièrement **déterministe** via une graine
 * **Géométrie :** Grille rectangulaire basée sur un algorithme de **Voronoï** combiné à un **Poisson Disk Sampling** pour une répartition organique des cellules.
 * **Biomes :** Distribution via un **Bruit de Perlin**. Chaque biome influence les ressources et le gameplay :
     * **Plaine :** Bonus nourriture.
-    * **Eau :** Obstacle ou transport.
+    * **Eau :** Obstacle ou transport. Les troupes embarquent, lentement et à demi-force : sans cela, environ 60 % des villes ennemies étaient hors d'atteinte et la domination impossible.
     * **Montagne :** Bonus pierre/fer, bloque la vision.
     * **Forêt :** Bonus bois, modificateur de défense.
     * **Désert :** Malus de déplacement/survie.

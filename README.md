@@ -52,6 +52,12 @@ Partitions, crédits, licences et façon de refaire les fichiers : [audio/README
 - Quand une unité est sélectionnée, les tuiles contrôlées par les ennemis visibles portent des points (unité) ou de petites croix (fort), et leur infobulle dit qui les contrôle. Un ennemi caché par le brouillard n'est pas annoncé : il arrête l'unité en chemin.
 - Seuls les royaumes avec qui vous êtes en guerre exercent une zone de contrôle contre vous. En paix, unités et forts se laissent traverser ; une déclaration de guerre rétablit leurs zones aussitôt.
 
+## Traverser la mer
+
+- Toute unité terrestre peut embarquer, sans port ni bateau. Entrer sur une tuile d'eau coûte 2 points de mouvement : un archer ou une artillerie y passe son tour.
+- Une troupe embarquée attaque et riposte à moitié de sa force, et se défend moins bien. Les bateaux, seuls à combattre normalement sur l'eau, gardent donc les côtes.
+- On ne recrute sur l'eau que des bateaux, des avions et des colons.
+
 ## Économie
 
 - Un clic droit sur une tuile ouvre le menu de ce qu'on peut y faire (construire, gérer la ville, recruter, annexer), même si une unité s'y trouve. On ne recrute pas sur une tuile occupée. Déplacer et attaquer se font au clic gauche, qui demande confirmation si l'attaque déclare une guerre.

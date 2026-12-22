@@ -210,6 +210,11 @@ class TestUnitTerrainBonus:
         high = self.damage(combat, Archer, Colon, Biome.MOUNTAIN, Biome.PLAIN)
         assert high == pytest.approx(low * 1.25)
 
+    @pytest.mark.parametrize("cls", [Soldier, Cavalry, Archer])
+    def test_embarked_troops_fight_at_half_strength(self, combat, cls):
+        ashore = self.damage(combat, cls, Colon, Biome.PLAIN, Biome.PLAIN)
+        assert self.damage(combat, cls, Colon, Biome.WATER, Biome.PLAIN) == pytest.approx(ashore / 2)
+
     def test_boat_bonus_on_water_only(self, combat):
         naval = self.damage(combat, Boat, Boat, Biome.WATER, Biome.WATER)
         assert naval == pytest.approx((Boat.BASE_ATTACK - Boat.BASE_DEFENSE * 0.8) * 1.25)

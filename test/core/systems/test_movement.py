@@ -1,6 +1,6 @@
 """Tests unitaires pour core/systems/movement.py"""
 import pytest
-from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby, Boat, Plane
+from world.unit import UNIT_CLASS_MAP, UnitType, Soldier, Cavalry, Archer, Colon, Baby, Boat, Plane
 from world.biome import Biome
 from world.construction import Farm, Road
 from core.systems.movement import Movement
@@ -19,8 +19,13 @@ class TestGetMovementCost:
     def test_mountain_soldier_cost_2(self):
         assert Movement.get_movement_cost(Biome.MOUNTAIN, UnitType.SOLDIER) == 2.0
 
-    def test_water_default_is_infinity(self):
-        assert Movement.get_movement_cost(Biome.WATER, UnitType.SOLDIER) == float("inf")
+    def test_water_costs_2(self):
+        assert Movement.get_movement_cost(Biome.WATER, UnitType.SOLDIER) == 2.0
+
+    @pytest.mark.parametrize("cls", [c for c in UNIT_CLASS_MAP.values() if c.BASE_ATTACK > 0 and not c.FLY])
+    def test_every_army_can_enter_water(self, cls):
+        """Une unité trop lente resterait à jamais sur son île."""
+        assert Movement.get_movement_cost(Biome.WATER, cls.UNIT_TYPE) <= cls.MAX_DISTANCE
 
     def test_desert_cost_1_2(self):
         assert Movement.get_movement_cost(Biome.DESERT, UnitType.SOLDIER) == 1.2
@@ -79,15 +84,15 @@ class TestDijkstraReachable:
         distances = Movement.dijkstra_reachable(map_, 0, 2, UnitType.SOLDIER)
         assert set(distances) == {0, 1, 2}
 
-    def test_water_tile_not_reachable_by_default(self):
+    def test_land_tile_not_reachable_by_boat(self):
         tiles = {
-            0: make_tile(0, biome=Biome.PLAIN),
-            1: make_tile(1, biome=Biome.WATER),
+            0: make_tile(0, biome=Biome.WATER),
+            1: make_tile(1, biome=Biome.PLAIN),
         }
         tiles[0].neighbors.add(1)
         tiles[1].neighbors.add(0)
         map_ = MockMap(tiles)
-        distances = Movement.dijkstra_reachable(map_, 0, 5, UnitType.SOLDIER)
+        distances = Movement.dijkstra_reachable(map_, 0, 5, UnitType.BOAT)
         assert 1 not in distances
 
     def test_expensive_terrain_reduces_range(self):
@@ -139,8 +144,7 @@ class TestGetReachableTiles:
         result = Movement.get_reachable_tiles(mock_game_state, u)
         assert 0 not in result
 
-    def test_soldier_cannot_move_to_water(self):
-        """Dijkstra bloque l'eau (coût=inf) → un Soldat ne peut pas atteindre l'eau."""
+    def test_soldier_embarks(self):
         tiles = {
             0: make_tile(0, biome=Biome.PLAIN),
             1: make_tile(1, biome=Biome.WATER),
@@ -149,8 +153,7 @@ class TestGetReachableTiles:
         tiles[1].neighbors.add(0)
         state = MockGameState(MockMap(tiles))
         u = Soldier(tile_id=0, owner=0)
-        result = Movement.get_reachable_tiles(state, u)
-        assert 1 not in result
+        assert Movement.get_reachable_tiles(state, u) == {1}
 
     def test_colon_can_move_to_water(self):
         """Le Colon a un override de coût pour l'eau → il peut s'y déplacer."""
@@ -290,15 +293,15 @@ class TestCalculateMovementCost:
         assert cost == pytest.approx(1.0)
 
     def test_unreachable_returns_minus_one(self):
-        # Soldat ne peut pas traverser l'eau
+        # Un bateau ne va pas sur la terre
         tiles = {
-            0: make_tile(0, biome=Biome.PLAIN),
-            1: make_tile(1, biome=Biome.WATER),
+            0: make_tile(0, biome=Biome.WATER),
+            1: make_tile(1, biome=Biome.PLAIN),
         }
         tiles[0].neighbors.add(1)
         tiles[1].neighbors.add(0)
         map_ = MockMap(tiles)
-        u = Soldier(tile_id=0, owner=0)
+        u = Boat(tile_id=0, owner=0)
         assert Movement.calculate_movement_cost_to_tile(map_, u, 1) == -1
 
 
@@ -329,13 +332,13 @@ def make_chain(*biomes):
 class TestTerrainAffinity:
     def test_unit_without_water_affinity_cannot_stop_on_water(self, monkeypatch):
         """Même si l'eau a un coût fini pour elle, l'affinité doit la bloquer."""
-        monkeypatch.setitem(Movement.UNIT_TERRAIN_MODIFIERS, UnitType.SOLDIER, {Biome.WATER: 1})
+        monkeypatch.setattr(Soldier, "EMBARKS", False)
         state = make_chain(Biome.PLAIN, Biome.WATER)
         assert Movement.get_reachable_tiles(state, Soldier(tile_id=0)) == set()
 
-    def test_baby_cannot_cross_water(self):
+    def test_soldier_crosses_a_strait(self):
         state = make_chain(Biome.PLAIN, Biome.WATER, Biome.PLAIN)
-        assert Movement.get_reachable_tiles(state, Baby(tile_id=0)) == set()
+        assert Movement.get_reachable_tiles(state, Soldier(tile_id=0)) == {1, 2}
 
     def test_boat_sails_on_water_only(self):
         state = make_chain(Biome.WATER, Biome.WATER, Biome.PLAIN)
@@ -406,9 +409,9 @@ class TestGetPathToTile:
         path = Movement.get_path_to_tile(map_, Soldier(tile_id=0, owner=0), 9)
         assert path == list(range(10))
 
-    def test_no_path_through_water(self):
-        state = make_chain(Biome.PLAIN, Biome.WATER, Biome.PLAIN)
-        assert Movement.get_path_to_tile(state.map, Soldier(tile_id=0), 2) == []
+    def test_no_path_through_land_for_a_boat(self):
+        state = make_chain(Biome.WATER, Biome.PLAIN, Biome.WATER)
+        assert Movement.get_path_to_tile(state.map, Boat(tile_id=0), 2) == []
 
     def test_path_to_own_tile(self):
         assert Movement.get_path_to_tile(make_linear_map(3), Soldier(tile_id=1), 1) == [1]
