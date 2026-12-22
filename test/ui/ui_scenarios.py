@@ -30,6 +30,7 @@ from ui.ui_manager import UIManager
 from ui.view_mode import ViewMode
 from world.biome import Biome
 from world.construction import Construction
+from world.kingdom import Kingdom
 from world.selector import UnitSelector
 from world.unit import UnitType
 
@@ -369,6 +370,23 @@ def attack_preview_in_the_tooltip():
     assert any("Attaquer" in s.title for s in game.ui._tooltip_sections((600, 400)))
 
 
+def completed_research_is_announced():
+    """Seules les technologies du joueur sont annoncées, sans gêner les clics."""
+    game = Game()
+    game.found_player_city()
+    game.state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60)))
+    for kingdom in game.state.kingdoms:
+        kingdom.research_progress = 1000
+    assert game.engine.start_research(0, "forge") and game.engine.start_research(1, "ecriture")
+    main._end_turn(game.ui, UnitSelector())
+    assert [level for _, level in game.ui.notifications.messages] == ["success"]
+    assert "Forge" in game.ui.notifications.messages[0][0]
+    game.draw()
+    assert not game.ui.is_mouse_over_ui((640, 24))
+    game.hover((0, 0), frames=400)
+    assert not game.ui.notifications.messages
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -391,6 +409,7 @@ SCENARIOS = {
         attacker_killed_by_the_counter_is_deselected,
         splash_damage_is_displayed,
         attack_preview_in_the_tooltip,
+        completed_research_is_announced,
     )
 }
 

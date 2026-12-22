@@ -20,6 +20,7 @@ from core.game_engine import GameEngine
 from core.game_state import TurnPhase
 from ui.camera import Camera, world_to_screen
 from ui.labels import resource_label, unit_label
+from ui.notifications import Notifications
 from ui.palette import (
     C_BLUE_ACC,
     C_BORDER,
@@ -54,6 +55,7 @@ from ui.view_mode import (
 )
 from world.biome import Biome
 from world.construction import CONSTRUCTION_CLASSES, available_constructions
+from world.technology import TECH_TREE
 from world.tile import Tile
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP, Soldier,Archer,Colon, Cavalry, Plane
 
@@ -219,6 +221,7 @@ class UIManager:
         self.selected_unit = None  # pour afficher le coût de déplacement qui la concerne
         self.attackable_tiles = set()  # et l'issue prévue de ses attaques
         self.tooltip = Tooltip(self._fnt_normal, self._fnt_tiny)
+        self.notifications = Notifications(self._fnt_tiny)
         self.fps_value = 60.0
 
         # --- Surface de fond de la sidebar (statique entre fin de tour et resize) ---
@@ -257,6 +260,7 @@ class UIManager:
         self._game_engine = engine
         self.close_construction_menu()
         self._enemy_owner = None
+        self.notifications.clear()
         self._apply_visibility()
 
     def set_view_mode(self, mode: ViewMode) -> None:
@@ -270,6 +274,16 @@ class UIManager:
         self.view_mode_button.set_text(f"Mode : {mode.value} (F1)")
         self.close_construction_menu()
         self._apply_visibility()
+
+    def notify_completed_research(self) -> None:
+        """Annonce les technologies que le joueur vient de terminer."""
+        state = self.game_engine.state
+        for kingdom_id, tech_id in self.game_engine.last_completed_research:
+            if kingdom_id == state.current_player:
+                tech = TECH_TREE[tech_id]
+                self.notifications.push(
+                    f"Technologie acquise : {tech.name} ({tech.description})", "success"
+                )
 
     def _apply_visibility(self) -> None:
         """Reporte l'état des bascules FoW/TI sur la partie et force un nouveau rendu."""
@@ -417,6 +431,7 @@ class UIManager:
             self._res_anim[name] = cur + (val - cur) * min(1.0, 8 * dt)
 
         self.tooltip.update(self._tooltip_key(mouse_pos), dt)
+        self.notifications.update(dt)
 
         # Pulse bouton fin de tour
         self._pulse_t += dt * 2.0
@@ -448,6 +463,11 @@ class UIManager:
 
         # Menu contextuel, au-dessus des boutons qu'il peut recouvrir
         self._draw_context_menu(screen)
+
+        # Notifications, en haut de la carte, à gauche de l'indicateur de tour
+        self.notifications.draw(
+            screen, (cw + 12, 12, self._turn_indicator_rect().left - 12, sh - gc.STATUS_H - 12)
+        )
 
         # Infobulle, au-dessus de tout le reste
         if self.tooltip.visible:
