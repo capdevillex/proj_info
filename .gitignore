@@ -12,3 +12,4 @@ saves/autosave.json
 *.run.xml
 *.gz
 *.toc
+/audio/music/*.ogg
