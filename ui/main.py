@@ -348,6 +348,7 @@ def main():
         # Transmettre l'état courant à l'UIManager
         ui_manager.hovered_tile = hovered_tile
         ui_manager.selected_unit = unit_selector.selected_unit
+        ui_manager.attackable_tiles = unit_selector.get_attackable_tiles()
         ui_manager.update(mouse_pos, dt)
         fps_smooth = fps_smooth * 0.9 + (1.0 / max(dt, 0.001)) * 0.1
         ui_manager.fps_value = fps_smooth

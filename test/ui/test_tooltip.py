@@ -4,9 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.systems.combat import Combat
 from helpers import MockGameState, make_linear_map
 from ui.tooltip import Tooltip, place_tooltip
 from ui.tooltip_content import (
+    attack_sections,
     city_section,
     construction_lines,
     cost_section,
@@ -21,7 +23,7 @@ from world.biome import Biome
 from world.construction import CONSTRUCTION_CLASSES
 from world.kingdom import Kingdom
 from world.resources import Resource
-from world.unit import Boat, Cavalry, Soldier
+from world.unit import Archer, Artillery, Boat, Cavalry, Soldier
 
 BOUNDS = (0, 0, 800, 600)
 
@@ -145,6 +147,56 @@ class TestUnit:
         sections = hover_sections(state, state.map.tiles[0], is_out_of_supply=lambda u: u is unit)
         assert "Hors ravitaillement" in text_of(*sections)
         assert "ravitaillement" not in text_of(*hover_sections(state, state.map.tiles[0]))
+
+
+class TestAttack:
+    @staticmethod
+    def place(state, unit):
+        state.map.tiles[unit.tile_id].units.append(unit)
+        return unit
+
+    def preview(self, state, attacker, tile_id=1):
+        return text_of(*attack_sections(state, attacker, state.map.tiles[tile_id]))
+
+    def test_damage_and_counter_attack(self, state):
+        attacker = self.place(state, Soldier(0, owner=0))
+        defender = self.place(state, Soldier(1, owner=1))
+        expected = Combat.preview_damage(state, attacker, defender)
+        text = self.preview(state, attacker)
+        assert f"Dégâts infligés : {expected['damage']:.0f}" in text
+        assert f"Riposte : {expected['counter_damage']:.1f}".removesuffix(".0") in text
+        assert "mortel" not in text
+        assert defender.hp == Soldier.BASE_HP
+
+    def test_deadly_outcomes(self, state):
+        attacker = self.place(state, Soldier(0, owner=0))
+        defender = self.place(state, Soldier(1, owner=1))
+        attacker.hp = 0.1
+        assert "(mortelle)" in self.preview(state, attacker)
+        attacker.hp, defender.hp = Soldier.BASE_HP, 0.1
+        text = self.preview(state, attacker)
+        assert "(mortels)" in text and "Riposte : aucune" in text
+
+    def test_no_counter_attack_out_of_range(self, state):
+        attacker = self.place(state, Archer(0, owner=0))
+        self.place(state, Soldier(2, owner=1))
+        assert "Riposte : aucune" in self.preview(state, attacker, tile_id=2)
+
+    def test_splash_does_not_reveal_hidden_units(self, state):
+        attacker = self.place(state, Artillery(0, owner=0))
+        self.place(state, Soldier(1, owner=1))
+        self.place(state, Archer(2, owner=1))
+        assert "Zone, Archer" in self.preview(state, attacker)
+        state.use_fow = True
+        state.visibility = 0b011
+        assert "Zone" not in self.preview(state, attacker)
+
+    def test_nothing_when_the_attack_is_impossible(self, state):
+        attacker = self.place(state, Soldier(0, owner=0))
+        assert attack_sections(state, attacker, state.map.tiles[1]) == []
+        self.place(state, Soldier(1, owner=1))
+        attacker.has_attacked = True
+        assert attack_sections(state, attacker, state.map.tiles[1]) == []
 
 
 class TestCity:

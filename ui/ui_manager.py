@@ -37,6 +37,7 @@ from ui.sprites import load_sprite, resize
 from ui.status_bar import fit_hints, status_hints, tile_segments
 from ui.tooltip import Tooltip
 from ui.tooltip_content import (
+    attack_sections,
     construction_lines,
     cost_section,
     hover_sections,
@@ -216,6 +217,7 @@ class UIManager:
         # Hovered tile info (set depuis main)
         self.hovered_tile = None
         self.selected_unit = None  # pour afficher le coût de déplacement qui la concerne
+        self.attackable_tiles = set()  # et l'issue prévue de ses attaques
         self.tooltip = Tooltip(self._fnt_normal, self._fnt_tiny)
         self.fps_value = 60.0
 
@@ -491,13 +493,16 @@ class UIManager:
         if self.hovered_tile is None:
             return []
         state = self.game_engine.state
-        return hover_sections(
+        sections = hover_sections(
             state,
             self.hovered_tile,
             self.view_mode,
             self.selected_unit,
             is_out_of_supply=lambda unit: self.renderer.is_out_of_supply(state, unit),
         )
+        if self.selected_unit is not None and self.hovered_tile.id in self.attackable_tiles:
+            sections += attack_sections(state, self.selected_unit, self.hovered_tile)
+        return sections
 
     # --- Builders de surfaces cachées ---
 

@@ -185,6 +185,35 @@ def hover_sections(
     return sections
 
 
+def _damage_line(label: str, damage: float, target_hp: float, deadly: str) -> Line:
+    if damage >= target_hp:
+        return f"{label} : {_number(damage)} ({deadly})", C_RED
+    return f"{label} : {_number(damage)}", C_TEXT
+
+
+def attack_sections(state, attacker, tile) -> list[TooltipSection]:
+    """Issue prévue de l'attaque d'une tuile ; vide si l'attaque est impossible.
+
+    Les victimes de zone cachées par le brouillard ne sont pas comptées.
+    """
+    # Le moteur attaque la première unité de la tuile
+    defender = next(iter(visible_units(state, tile)), None)
+    if defender is None or defender.owner == attacker.owner or not attacker.unit_can_attack():
+        return []
+
+    preview = Combat.preview_damage(state, attacker, defender)
+    lines = [_damage_line("Dégâts infligés", preview["damage"], defender.hp, "mortels")]
+    if preview["counter_damage"] > 0:
+        lines.append(_damage_line("Riposte", preview["counter_damage"], attacker.hp, "mortelle"))
+    else:
+        lines.append(("Riposte : aucune", C_GREEN))
+    for victim, damage in Combat.compute_splash(state, attacker, defender):
+        if is_tile_visible(state, victim.tile_id):
+            label = f"Zone, {unit_label(victim.unit_type)}"
+            lines.append(_damage_line(label, damage, victim.hp, "mortels"))
+    return [TooltipSection(f"Attaquer avec {unit_label(attacker.unit_type)}", tuple(lines), C_RED)]
+
+
 # --- Menu contextuel ---
 
 

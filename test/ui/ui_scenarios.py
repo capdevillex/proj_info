@@ -357,6 +357,18 @@ def splash_damage_is_displayed():
         assert {t for t in tiles[1:] if points[t] in shown} == set(victims)
 
 
+def attack_preview_in_the_tooltip():
+    """L'infobulle d'une cible attaquable annonce l'issue du combat."""
+    game = Game()
+    tiles = _land_neighbours(game)[:2]
+    attacker, _, selector = _duel(game, UnitType.SOLDIER, tiles)
+    game.ui.hovered_tile = game.state.map.tiles[tiles[1]]
+    game.ui.selected_unit = attacker
+    assert not any("Attaquer" in s.title for s in game.ui._tooltip_sections((600, 400)))
+    game.ui.attackable_tiles = selector.get_attackable_tiles()
+    assert any("Attaquer" in s.title for s in game.ui._tooltip_sections((600, 400)))
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -378,6 +390,7 @@ SCENARIOS = {
         menu_offers_what_the_engine_accepts,
         attacker_killed_by_the_counter_is_deselected,
         splash_damage_is_displayed,
+        attack_preview_in_the_tooltip,
     )
 }
 
