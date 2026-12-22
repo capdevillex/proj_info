@@ -105,6 +105,16 @@ def help_figures_follow_the_configuration():
     assert "{" not in "".join(p.title for p in help_pages(None))
 
 
+class _FastClock:
+    """Horloge du jeu qui n'attend pas : chaque image dure un soixantième de seconde."""
+
+    def tick(self, fps=60):
+        return 1000 / fps
+
+
+pygame.time.Clock = _FastClock
+
+
 @contextmanager
 def _window(size=(888, 500), scale=1):
     """Ouvre le jeu dans une fenêtre de cette taille, à cette échelle."""
