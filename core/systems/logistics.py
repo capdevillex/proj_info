@@ -67,7 +67,7 @@ class Logistics:
         Les colons et les unités volantes sont autonomes.
         Les royaumes sans ville sont aussi exemptés.
         """
-        if Logistics._is_exempt(state, unit):
+        if Logistics.is_exempt(state, unit):
             return True
         return unit.tile_id in Logistics.get_supplied_tiles(state, unit.owner)
 
@@ -86,7 +86,7 @@ class Logistics:
         dead = []
 
         for unit in state.units:
-            if not Logistics._is_exempt(state, unit):
+            if not Logistics.is_exempt(state, unit):
                 if unit.owner not in supplied_by_kingdom:
                     supplied_by_kingdom[unit.owner] = Logistics.get_supplied_tiles(
                         state, unit.owner
@@ -108,6 +108,6 @@ class Logistics:
         return dead
 
     @staticmethod
-    def _is_exempt(state: GameState, unit: Unit) -> bool:
+    def is_exempt(state: GameState, unit: Unit) -> bool:
         """Unité volante ou autonome, ou royaume qui n'a aucune ville pour la ravitailler."""
         return unit.FLY or unit.SELF_SUPPLIED or not any(city.owner == unit.owner for city in state.cities)
