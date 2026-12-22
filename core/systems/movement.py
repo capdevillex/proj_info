@@ -166,6 +166,8 @@ class Movement:
         distances = {start_tile_id: 0}
         previous = {}
         visited = set()
+        # Coûts sans route, relevés une fois : la boucle passe des milliers de fois ici par tour
+        terrain_costs = {biome: Movement.get_movement_cost(biome, unit_type) for biome in Biome}
 
         while heap:
             current_cost, current_tile_id = heapq.heappop(heap)
@@ -183,11 +185,18 @@ class Movement:
 
                 neighbor_tile = map_.tiles[neighbor_tile_id]
 
-                if owner is not None and Movement.is_enemy_occupied(neighbor_tile, owner):
+                if (
+                    owner is not None
+                    and neighbor_tile.units
+                    and Movement.is_enemy_occupied(neighbor_tile, owner)
+                ):
                     continue
 
                 # Calcul du coût pour se déplacer vers ce voisin
-                terrain_cost = Movement.get_tile_cost(neighbor_tile, unit_type)
+                if neighbor_tile.constructions:
+                    terrain_cost = Movement.get_tile_cost(neighbor_tile, unit_type)
+                else:
+                    terrain_cost = terrain_costs[neighbor_tile.biome]
 
                 # Si le terrain est intraversable, skip
                 if terrain_cost == float("inf"):

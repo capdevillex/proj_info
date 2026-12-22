@@ -156,11 +156,16 @@ class GameState:
     def _unit_vision(self, unit: Unit) -> int:
         """Bitmask vu par une unité, élargi d'un anneau de tuiles par point de "vision_bonus"."""
         mask = unit.get_visibility_mask(self.map)
+        ring = mask  # dernières tuiles ajoutées : les seules dont les voisines restent à voir
         for _ in range(int(kingdom_effect(self, unit.owner, "vision_bonus"))):
-            seen = [t for tile_id, t in self.map.tiles.items() if mask >> tile_id & 1]
-            for tile in seen:
-                for neighbor_id in tile.neighbors:
-                    mask |= 1 << neighbor_id
+            reached = mask
+            while ring:
+                lowest = ring & -ring
+                for neighbor_id in self.map.tiles[lowest.bit_length() - 1].neighbors:
+                    reached |= 1 << neighbor_id
+                ring ^= lowest
+            ring = reached & ~mask
+            mask = reached
         return mask
 
     def update_fow(self):
