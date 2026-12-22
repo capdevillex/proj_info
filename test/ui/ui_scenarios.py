@@ -21,6 +21,7 @@ from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import GameState
 from ui.camera import Camera
+from ui.end_screen import EndScreen
 from ui.renderer import RenderPipeline
 from ui.sprites import SPRITE_SIZE
 from ui.ui_manager import UIManager
@@ -205,6 +206,46 @@ def menu_covers_the_buttons_below():
     assert isinstance(action, tuple) and action[0] == "build"
 
 
+def end_screen_is_modal_until_the_player_continues():
+    """L'écran de fin consomme les entrées, sauf nouvelle partie, sauvegarde et chargement."""
+    game = Game()
+    game.state.winner, game.state.victory_type, game.state.victory_turn = 0, "wealth", 42
+    end_screen = EndScreen()
+    assert game.engine.game_over_pending
+    end_screen.draw(game.screen, game.state)
+
+    def send(event_type, **attributes):
+        return end_screen.handle_event(pygame.event.Event(event_type, attributes), game.engine)
+
+    def click(pos):
+        return send(pygame.MOUSEBUTTONUP, button=1, pos=pos)
+
+    assert send(pygame.KEYDOWN, key=pygame.K_SPACE)
+    assert click((0, 0))
+    assert not any(send(pygame.KEYDOWN, key=k) for k in (pygame.K_r, pygame.K_F5, pygame.K_F9))
+    assert not send(pygame.VIDEORESIZE)
+    assert game.engine.game_over_pending
+
+    pygame.event.clear()
+    assert click(end_screen.new_game_button.rect.center)
+    assert [e.key for e in pygame.event.get(pygame.KEYDOWN)] == [pygame.K_r]
+    assert click(end_screen.continue_button.rect.center)
+    assert not game.engine.game_over_pending
+
+
+def end_screen_texts_fit_in_the_panel():
+    """Chaque type de fin tient dans le panneau, même avec un nom de royaume long."""
+    from ui.end_screen import _PANEL_SIZE, VICTORY_LABELS, end_summary
+
+    game = Game()
+    game.state.kingdoms[0].name = "Marchands"
+    end_screen = EndScreen()
+    game.state.victory_turn = 999
+    for winner, kind in [(0, k) for k in VICTORY_LABELS] + [(None, "elimination")]:
+        game.state.winner, game.state.victory_type = winner, kind
+        assert end_screen._fnt_text.size(end_summary(game.state).reason)[0] < _PANEL_SIZE[0] - 20
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -219,6 +260,8 @@ SCENARIOS = {
         new_game_keeps_the_mode,
         tooltips_draw_on_tile_and_menu,
         menu_covers_the_buttons_below,
+        end_screen_is_modal_until_the_player_continues,
+        end_screen_texts_fit_in_the_panel,
     )
 }
 

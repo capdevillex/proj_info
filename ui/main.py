@@ -9,6 +9,7 @@ from core.game_engine import GameEngine
 from core.ai.factory import register_controllers
 from core.persistence import save_game, load_game
 from ui.camera import Camera
+from ui.end_screen import EndScreen
 from ui.renderer import RenderPipeline
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
@@ -98,6 +99,7 @@ def main():
     renderer = RenderPipeline(font, gc.BIOME_COLORS)
     ui_manager = UIManager(game_engine, renderer, button_font, camera)
     unit_selector = UnitSelector()
+    end_screen = EndScreen()
 
     # Type d'unité à placer par défaut
     selected_unit_type = UnitType.SOLDIER
@@ -117,6 +119,9 @@ def main():
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+
+            if game_engine.game_over_pending and end_screen.handle_event(event, game_engine):
+                continue
 
             # Touches non-verrouillées (toujours actives)
             if event.type == pygame.KEYDOWN:
@@ -345,6 +350,9 @@ def main():
 
         # L'interface est dessinée en dernier, par-dessus la carte et les surbrillances
         ui_manager.draw(screen, selected_unit_type, mouse_pos)
+
+        if game_engine.game_over_pending:
+            end_screen.draw(screen, gs, mouse_pos, dt)
 
         pygame.display.flip()
 
