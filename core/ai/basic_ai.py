@@ -415,7 +415,11 @@ class BasicAI(BaseAI):
     def _tiles_near_cities(self) -> Set[int]:
         """Tuiles trop proches d'une ville connue, ou déjà dans un territoire connu."""
         centers = [c for c in self.known_cities if c in self.state.map.tiles]
-        near = set(hop_distances(self.state.map, centers, limit=CITY_SPACING - 1))
+        tiles = self.state.map.tiles
+        near = set(hop_distances(  # par la terre ; l'inconnu est supposé terrestre
+            self.state.map, centers, CITY_SPACING - 1,
+            lambda t: t not in self.known or not tiles[t].is_water(),
+        ))
         for city in self.state.cities:
             if city.center_tile_id in self.known_cities:
                 near.update(t for t in city.tile_ids if t in self.known)

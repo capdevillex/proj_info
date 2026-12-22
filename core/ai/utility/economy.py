@@ -286,7 +286,10 @@ class Economy:
         centers = [c.center_tile_id for c in view.cities]
         centers += list(view.foreign_cities) + list(self.colon_sites.values())
         spacing = max(gc.CITY_MIN_SPACING, self.weights["spacing"])
-        excluded = set(view.hops(centers, spacing - 1))
+        # La distance entre villes ne compte que la terre ; l'inconnu est supposé terrestre
+        excluded = set(view.hops(
+            centers, spacing - 1, lambda t: t not in view.known or not view.tiles[t].is_water()
+        ))
         excluded.update(view.hops([u.tile_id for u in view.armed_enemies()], DANGER_RADIUS))
         excluded.update(self._taken)
         return {

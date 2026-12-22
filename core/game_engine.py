@@ -4,7 +4,7 @@ from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, Unit
 from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events, Trade
 from core.ai.base_ai import BaseAI
-from core.placement import hop_distances, pick_city_state_tile, viable_start_tiles
+from core.placement import hop_distances, hops_by_land, pick_city_state_tile, viable_start_tiles
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.construction import CONSTRUCTION_CLASSES, available_constructions
 from world.city import City
@@ -572,7 +572,7 @@ class GameEngine:
 
         Une ville se fonde sur une terre libre de tout territoire, à CITY_MIN_SPACING tuiles
         au moins de tout autre centre, allié ou étranger : le nombre de villes est borné par
-        la place, et deux villes ne récoltent jamais la même tuile.
+        la place. La distance se mesure par la terre ; une ville sur l'autre rive ne gêne pas.
         """
         tile = self.state.map.tiles.get(tile_id)
         if tile is None:
@@ -581,9 +581,9 @@ class GameEngine:
             return "Impossible de fonder une ville sur l'eau"
         if any(tile_id in city.tile_ids for city in self.state.cities):
             return "Cette tuile appartient déjà à une ville"
-        too_close = hop_distances(self.state.map, [tile_id], limit=gc.CITY_MIN_SPACING - 1)
+        too_close = hops_by_land(self.state.map, [tile_id], limit=gc.CITY_MIN_SPACING - 1)
         if any(city.center_tile_id in too_close for city in self.state.cities):
-            return f"Une autre ville est à moins de {gc.CITY_MIN_SPACING} tuiles"
+            return f"Une autre ville est à moins de {gc.CITY_MIN_SPACING} tuiles par la terre"
         return None
 
     def can_found_city(self, tile_id: int) -> bool:

@@ -9,6 +9,7 @@ from core.ai.factory import create_ai
 from core.ai.utility import UtilityAI
 from core.ai.utility.world_view import CityMemory
 from core.game_engine import GameEngine
+from core.placement import hops_by_land
 from world.construction import University
 from world.kingdom import Kingdom
 from world.resources import Resource
@@ -94,7 +95,10 @@ class TestEconomy:
         assert len(owned) > 3
         for a in owned:
             for b in owned:
-                assert a is b or engine.state.map.dist(a.center_tile_id, b.center_tile_id) >= gc.CITY_MIN_SPACING
+                assert a is b or (
+                    b.center_tile_id
+                    not in hops_by_land(engine.state.map, [a.center_tile_id], gc.CITY_MIN_SPACING - 1)
+                )
 
     def test_gives_up_a_refused_site(self, monkeypatch):
         """Une ville encore inconnue peut interdire un site : le colon en cherche un autre."""

@@ -58,7 +58,8 @@ class GameConfig:
 
     CITY_MIN_TURN_EXTENTION_AVAILABLE = [3, 5, 8, 13, 21, 34, 53, 89]
     CITY_EXTENSION_RADIUS = 3  # max de distance entre la province fondatrice et la nouvelle province pour pouvoir l'étendre
-    # Distance minimale, en tuiles, entre les centres de deux villes. Sans elle, aligner des
+    # Distance minimale, en tuiles et par la terre, entre les centres de deux villes : l'eau
+    # les sépare, pour qu'un littoral ou une île puisse en accueillir plusieurs. Sans elle, aligner des
     # villes collées (or de base, tuiles gratuites) rapporte plus que toute autre dépense.
     CITY_MIN_SPACING = 5
     TILE_BUY_COST = {"gold": 15}  # annexion d'une tuile par une ville

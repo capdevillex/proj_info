@@ -4,6 +4,7 @@ import pytest
 from ai_helpers import add_city, make_grid_map, make_state
 from config import GameConfig as gc
 from core.game_engine import GameEngine
+from core.placement import hops_by_land
 from world.unit import UnitType
 
 SPACING = gc.CITY_MIN_SPACING
@@ -43,3 +44,22 @@ def test_errors_explain_the_refusal(engine):
     errors = [engine.found_city_error(t) for t in (-1, SIZE - 1, 1, 2, SPACING)]
     assert errors[-1] is None
     assert all(errors[:-1]) and len(set(errors)) == len(errors)
+
+
+def test_water_separates_two_cities():
+    """Deux rives proches à vol d'oiseau peuvent avoir chacune leur ville."""
+    engine = GameEngine(make_state(make_grid_map(SIZE, 1, water={2}), ai_kingdoms=1))
+    add_city(engine.state, 0, 0)
+    assert not engine.can_found_city(1)
+    assert engine.can_found_city(3)
+
+
+def test_distance_follows_the_shore():
+    """Autour d'une baie, c'est le chemin par la terre qui compte."""
+    width = 7
+    bay = {3, width + 3}  # deux rangées ouvertes en leur milieu, fermées par la troisième
+    engine = GameEngine(make_state(make_grid_map(width, 3, water=bay), ai_kingdoms=1))
+    add_city(engine.state, 0, 2)
+    by_land = hops_by_land(engine.state.map, [2])
+    assert engine.state.map.dist(2, 4) < by_land[4]
+    assert engine.can_found_city(4) == (by_land[4] >= SPACING)

@@ -43,6 +43,11 @@ def hop_distances(
     return distances
 
 
+def hops_by_land(map_, sources: Iterable[int], limit: Optional[int] = None) -> Dict[int, int]:
+    """Comme hop_distances, sans jamais traverser l'eau : c'est la distance entre deux villes."""
+    return hop_distances(map_, sources, limit, lambda t: not map_.tiles[t].is_water())
+
+
 def land_masses(map_) -> List[Set[int]]:
     """Composantes connexes de tuiles terrestres, de la plus grande à la plus petite."""
 
