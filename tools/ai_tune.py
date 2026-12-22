@@ -33,7 +33,7 @@ from core.ai.utility.weights import PROFILES_PATH, WEIGHTS, load_profiles  # noq
 
 ECONOMY_WEIGHTS = (
     "spacing", "colon_bias", "max_colons", "site_horizon", "tile_bias", "material_bias",
-    "food_horizon", "science_share", "exploration_tech",
+    "food_horizon", "science_share", "wealth_horizon", "exploration_tech",
 )
 ARMY_WEIGHTS = tuple(name for name in WEIGHTS if name not in ECONOMY_WEIGHTS)
 

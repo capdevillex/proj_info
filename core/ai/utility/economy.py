@@ -40,9 +40,6 @@ SITE_TRAVEL_PENALTY = 0.25
 FIRST_SITE_SEARCH = 6
 DANGER_RADIUS = 3
 
-# Victoire par la richesse : tours restants à partir desquels épargner vaut mieux qu'investir
-SAVING_HORIZON = 22
-
 TREASURY_TURNS = 20  # durée pendant laquelle le trésor doit pouvoir combler un déficit
 
 # Bornes du temps de calcul
@@ -128,7 +125,7 @@ class Economy:
         science = Research.science_per_turn(view.state, view.kingdom_id)
         tech_turns = (missing - kingdom.research_progress) / science if science else math.inf
         wealth_turns = max(0.0, (goal - self.gold) / net) + gc.VICTORY_WEALTH_TURNS
-        return wealth_turns < min(tech_turns, SAVING_HORIZON)
+        return wealth_turns < min(tech_turns, self.weights["wealth_horizon"])
 
     # ---------- Recherche ----------
 
