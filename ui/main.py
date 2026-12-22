@@ -118,6 +118,19 @@ def _attack_tile(
         unit_selector.deselect_unit()
 
 
+def _found_city(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector) -> None:
+    """Fonde une ville avec un colon, ou annonce pourquoi c'est impossible ici."""
+    engine = ui_manager.game_engine
+    error = engine.found_city_error(unit.tile_id)
+    if error is not None:
+        ui_manager.notifications.push(error, "danger")
+        return
+    if engine.found_city(unit):
+        if unit_selector.selected_unit is unit:
+            unit_selector.deselect_unit()
+        ui_manager.renderer.clear_cache()
+
+
 def main():
     """
     Author : Victor and Xavier (modified back and forth at different places)
@@ -333,15 +346,7 @@ def main():
 
                         # Si c'est un colon, fonder une ville
                         if unit.unit_type == UnitType.COLON and ui_manager.can_control(unit.owner):
-                            if game_engine.found_city(unit):
-                                # Désélectionner l'unité si elle était sélectionnée
-                                if (
-                                    unit_selector.is_unit_selected()
-                                    and unit_selector.selected_unit.id == unit.id
-                                ):
-                                    unit_selector.deselect_unit()
-                                # Marquer le rendu comme sale pour rafraîchir l'affichage
-                                renderer.clear_cache()
+                            _found_city(unit, ui_manager, unit_selector)
                     # si n'a pas d'unité sur la case, ouverture du menu de construction
                     elif hovered_tile:
                         ui_manager.open_construction_menu(hovered_tile)

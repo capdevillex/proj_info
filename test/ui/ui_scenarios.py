@@ -560,6 +560,20 @@ def _play(games, frames, before_frame=lambda ui: None):
     return managers[0]
 
 
+def refused_city_is_explained():
+    """Un refus de fondation est annoncé et laisse le colon en place et sélectionné."""
+    game = Game()
+    colon = game.state.units[0]
+    selector = UnitSelector()
+    main._found_city(colon, game.ui, selector)
+    assert len(game.state.cities) == 1 and not game.ui.notifications.messages
+    other = game.engine.spawn_unit(UnitType.COLON, game.state.cities[0].center_tile_id, 0)
+    selector.select_unit(other, game.state)
+    main._found_city(other, game.ui, selector)
+    assert len(game.state.cities) == 1 and selector.selected_unit is other
+    assert [level for _, level in game.ui.notifications.messages] == ["danger"]
+
+
 def research_shortcuts():
     """T ouvre le panneau, Échap ne ferme que lui, à travers la vraie boucle de jeu."""
     seen = []
@@ -807,6 +821,7 @@ SCENARIOS = {
         research_panel_blocks_the_map,
         research_panel_fits_every_window,
         research_shortcuts,
+        refused_city_is_explained,
         new_game_deselects_the_unit,
         start_screen_with_the_mouse,
         start_screen_with_the_keyboard,
