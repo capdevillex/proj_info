@@ -12,20 +12,25 @@ from enum import Enum
 import pygame
 
 from core.systems.research import Research
+from ui.fonts import HEADING, TEXT, draw_text, text_width
+from ui.frames import notched, panel_image
+from ui.glyphs import draw_glyph
 from ui.palette import (
     C_BLUE_ACC,
     C_BORDER,
     C_BORDER_LIT,
     C_GOLD,
     C_GREEN,
-    C_PANEL_BG,
     C_PANEL_BG2,
     C_RED,
     C_TEXT,
     C_TEXT_BRIGHT,
     C_TEXT_DIM,
+    SHADOW,
+    mix,
 )
 from ui.tooltip_content import TooltipSection
+from ui.widgets import gauge, small_button
 from world.technology import BRANCHES, TECH_TREE
 
 # --- État de la recherche ---
@@ -159,25 +164,25 @@ def technology_section(state, kingdom, tech) -> TooltipSection:
 
 _MARGIN = 6  # écart avec les bords de la zone de carte
 _MAX_SIZE = (1080, 660)
-_PADDING = 8
-_TITLE_H = 28
+_PADDING = 12
+_TITLE_H = 40
 _BRANCH_H = 20
 _GUTTER = 40  # couloir des liens, à droite de chaque colonne
 _CARD_GAP = 6
 _MIN_CARD_H = 56
 _CARD_PAD = 10
-_CLOSE_SIZE = 18
+_CLOSE_SIZE = 24
 _ARROW = 4
-_LARGE_CARD_H = 85  # hauteur de carte à partir de laquelle on utilise les grandes polices
+_LARGE_CARD_H = 76  # hauteur de carte à partir de laquelle on utilise la grande police
 
-_BRANCH_COLORS = ((180, 35, 45), (200, 160, 70), (70, 130, 180))
+_BRANCH_COLORS = ((206, 74, 62), (226, 172, 72), (92, 152, 200))
 
-# État -> (fond, bordure, nom, texte de l'état)
+# État -> (fond, bordure, nom, texte de l'état, pictogramme)
 _CARD_COLORS = {
-    TechState.DONE: ((18, 40, 30), C_GREEN, C_TEXT_BRIGHT, C_GREEN),
-    TechState.CURRENT: ((20, 42, 68), C_BLUE_ACC, C_TEXT_BRIGHT, C_BLUE_ACC),
-    TechState.AVAILABLE: ((28, 36, 52), C_BORDER_LIT, C_TEXT_BRIGHT, C_GOLD),
-    TechState.LOCKED: (C_PANEL_BG, C_BORDER, C_TEXT_DIM, C_TEXT_DIM),
+    TechState.DONE: ((44, 54, 34), (112, 142, 74), C_TEXT_BRIGHT, C_GREEN, "check"),
+    TechState.CURRENT: ((38, 58, 70), C_BLUE_ACC, C_TEXT_BRIGHT, C_BLUE_ACC, "hourglass"),
+    TechState.AVAILABLE: ((92, 65, 49), C_BORDER_LIT, C_TEXT_BRIGHT, C_GOLD, "science"),
+    TechState.LOCKED: ((38, 27, 27), C_BORDER, C_TEXT_DIM, C_TEXT_DIM, "lock"),
 }
 
 
@@ -185,21 +190,7 @@ class ResearchPanel:
     """Arbre des technologies, affiché par-dessus la carte."""
 
     def __init__(self):
-        def fonts(name_size, text_size):
-            """(police des noms, police des textes, hauteur d'une ligne de texte)"""
-            text = pygame.font.SysFont("consolas,monospace", text_size)
-            return (
-                pygame.font.SysFont("consolas,monospace", name_size, bold=True),
-                text,
-                text_size + 1,
-            )
-
         self.visible = False
-        self._title_font = pygame.font.SysFont("consolas,monospace", 17, bold=True)
-        self._head_font = pygame.font.SysFont("consolas,monospace", 13)
-        self._small_fonts = fonts(13, 12)
-        self._large_fonts = fonts(17, 14)
-
         self._layout = tree_layout(TECH_TREE)
         self._columns = 1 + max(col for col, _ in self._layout.values())
         self._rows = 1 + max(row for _, row in self._layout.values())
@@ -232,7 +223,7 @@ class ResearchPanel:
         self.rect = pygame.Rect(0, 0, width, height)
         self.rect.center = ((left + right) // 2, (top + bottom) // 2)
         self._close_rect = pygame.Rect(
-            width - _CLOSE_SIZE - 6, (_TITLE_H - _CLOSE_SIZE) // 2 + 1, _CLOSE_SIZE, _CLOSE_SIZE
+            width - _CLOSE_SIZE - _PADDING, (_TITLE_H - _CLOSE_SIZE) // 2 + 3, _CLOSE_SIZE, _CLOSE_SIZE
         )
 
         cards_top = _TITLE_H + _BRANCH_H + _CARD_GAP
@@ -247,7 +238,7 @@ class ResearchPanel:
             self._offset[axis] = min(self._offset[axis], limit)
             if limit:
                 for direction in (-1, 1):
-                    box = pygame.Rect(10 + 28 * len(self._buttons), _TITLE_H, 24, 20)
+                    box = pygame.Rect(_PADDING + 28 * len(self._buttons), _TITLE_H, 24, 22)
                     delta = min(distance, self._viewport.size[axis])
                     value = max(0, min(limit, self._offset[axis] + direction * delta))
                     self._buttons.append((box, axis, direction, value))
@@ -318,24 +309,17 @@ class ResearchPanel:
         screen.blit(self._surface, self.rect)
 
     def _build(self, kingdom, science, hovered, on_close):
-        surface = pygame.Surface(self.rect.size)
-        surface.fill(C_PANEL_BG2)
+        surface = panel_image(self.rect.size, C_PANEL_BG2, C_BORDER_LIT, C_GOLD).copy()
         self._draw_header(surface, science, on_close)
         if self._buttons:
             for box, axis, direction, value in self._buttons:
-                color = C_GOLD if value != self._offset[axis] else C_BORDER
-                pygame.draw.rect(surface, color, box, 1)
-                points = [(direction * 4, 0), (-direction * 4, -5), (-direction * 4, 5)]
-                pygame.draw.polygon(surface, color, [
-                    (box.centerx + point[axis], box.centery + point[1 - axis])
-                    for point in points
-                ])
+                arrow = (("left", "right"), ("up", "down"))[axis][direction > 0]
+                small_button(surface, box, arrow, muted=value == self._offset[axis])
         else:
             for i in range(self._columns):
                 first = next(self._cards[key] for key, (col, _) in self._layout.items() if col == i)
-                title = "DÉPART" if i == 0 else f"ÉTAPE {i + 1}"
-                label = self._head_font.render(title, True, C_GOLD)
-                surface.blit(label, label.get_rect(center=(first.centerx, _TITLE_H + 12)))
+                title = "Départ" if i == 0 else f"Étape {i + 1}"
+                draw_text(surface, title, C_GOLD, center=(first.centerx, _TITLE_H + 12))
         surface.set_clip(self._viewport)
         links = highlighted_links(hovered)
         highlighted = {key for edge in links for key in edge}
@@ -343,61 +327,50 @@ class ResearchPanel:
         for key, card in self._cards.items():
             self._draw_card(surface, kingdom, TECH_TREE[key], card, key == hovered, key in highlighted)
         surface.set_clip(None)
-        pygame.draw.rect(surface, C_BORDER_LIT, surface.get_rect(), 1)
         return surface
 
     def _draw_header(self, surface, science, on_close) -> None:
-        title = self._title_font.render("Recherche", True, C_TEXT_BRIGHT)
-        surface.blit(title, (_PADDING, 5))
+        middle = _TITLE_H // 2 + 3
+        title = draw_text(surface, "Recherche", C_TEXT_BRIGHT, HEADING,
+                          midleft=(_PADDING + 2, middle - 1))
         if science > 0:
             text, color = f"Science : +{science:.4g} par tour", C_GREEN
         else:
             text, color = "Fondez une ville pour produire de la science", C_RED
-        label = self._head_font.render(text, True, color)
-        x = _PADDING + title.get_width() + 20
-        if x + label.get_width() < self._close_rect.x:
-            surface.blit(label, (x, 8))
-        hint = self._head_font.render("Échap : fermer", True, C_TEXT_DIM)
-        if x + label.get_width() < self._close_rect.x - hint.get_width() - 20:
-            surface.blit(hint, (self._close_rect.x - hint.get_width() - 10, 8))
-
-        box = self._close_rect
-        color = C_TEXT_BRIGHT if on_close else C_TEXT_DIM
-        pygame.draw.rect(surface, color, box, 1)
-        cross = box.inflate(-10, -10)
-        pygame.draw.line(surface, color, cross.topleft, cross.bottomright, 2)
-        pygame.draw.line(surface, color, cross.topright, cross.bottomleft, 2)
+        x = title.right + 20
+        if x + text_width(text) < self._close_rect.x:
+            x = draw_text(surface, text, color, midleft=(x, middle)).right
+        hint = "Échap : fermer"
+        if x < self._close_rect.x - text_width(hint) - 20:
+            draw_text(surface, hint, C_TEXT_DIM, midright=(self._close_rect.x - 10, middle))
+        small_button(surface, self._close_rect, "cross", on_close)
 
     def _draw_card(self, surface, kingdom, tech, card, hovered, highlighted) -> None:
         situation = tech_state(kingdom, tech)
-        background, border, name_color, state_color = _CARD_COLORS[situation]
+        background, border, name_color, state_color, symbol = _CARD_COLORS[situation]
         large = card.height >= _LARGE_CARD_H and card.width >= 220
-        name_font, text_font, _ = self._large_fonts if large else self._small_fonts
-        pygame.draw.rect(surface, background, card)
-        if hovered or highlighted:
-            border = C_GOLD
-        pygame.draw.rect(surface, border, card, 2 if hovered else 1)
+        notched(surface, SHADOW, card)
+        frame = card.inflate(-2, -2)
+        notched(surface, C_GOLD if hovered or highlighted else border, frame)
+        width = 2 if hovered else 1
+        pygame.draw.rect(surface, mix(background, C_BORDER_LIT, 0.18 * hovered),
+                         frame.inflate(-2 * width, -2 * width))
         branch = _BRANCH_COLORS[BRANCHES.index(tech.branch)]
-        pygame.draw.rect(surface, branch, (card.left + 3, card.top + 4, 3, card.height - 8))
-        left, right = card.x + _CARD_PAD, card.right - _CARD_PAD
-        name = name_font.render(tech.name, True, name_color)
-        surface.blit(name, (left, card.centery - name.get_height() - 2))
-        cost = str(tech.cost)
-        if situation is TechState.CURRENT:
-            cost = f"{int(kingdom.research_progress)}/{tech.cost}"
-        if large:
-            cost += " science"
-        amount = text_font.render(cost, True, C_TEXT)
-        label = text_font.render(situation.value, True, state_color)
-        surface.blit(label, (left, card.centery + 3))
-        surface.blit(amount, (right - amount.get_width(), card.centery + 3))
+        pygame.draw.rect(surface, branch, (card.left + 4, card.top + 4, 5, card.height - 8))
 
-        if situation is TechState.CURRENT:
-            ratio = min(1.0, kingdom.research_progress / tech.cost)
-            bar = pygame.Rect(card.x, card.bottom - 3, card.width, 3)
-            pygame.draw.rect(surface, C_BORDER, bar)
-            bar.width = int(bar.width * ratio)
-            pygame.draw.rect(surface, C_BLUE_ACC, bar)
+        left, right = card.x + _CARD_PAD + 6, card.right - _CARD_PAD
+        current = situation is TechState.CURRENT
+        first = card.centery - (16 if large else 11) - 5 * current
+        second = first + (27 if large else 20)
+        draw_text(surface, tech.name, name_color, HEADING if large else TEXT, right - left,
+                  midleft=(left, first))
+        cost = f"{int(kingdom.research_progress)}/{tech.cost}" if current else str(tech.cost)
+        icon = draw_glyph(surface, symbol, state_color, 2 if large else 1, midleft=(left, second))
+        draw_text(surface, situation.value, state_color, midleft=(icon.right + 6, second))
+        draw_text(surface, f"{cost} science" if large else cost, C_TEXT, midright=(right, second))
+        if current:
+            gauge(surface, pygame.Rect(left, card.bottom - 14, right - left, 7),
+                  kingdom.research_progress / tech.cost, C_BLUE_ACC)
 
     # Liens de prérequis
 
