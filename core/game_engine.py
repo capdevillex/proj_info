@@ -132,6 +132,7 @@ class GameEngine:
         # Utiliser le système centralisé
         success = self.movement.execute_move(self.state, unit, target_tile_id)
         if success:
+            self._try_capture(unit)
             # Mettre à jour la visibilité après le mouvement
             self.visibility.update(self.state)
             self.state.update_fow()
@@ -350,6 +351,27 @@ class GameEngine:
             self.remove_unit(unit)
 
     # Gestion des villes
+
+    def _try_capture(self, unit: Unit) -> None:
+        """Capture la ville ennemie dont l'unité vient d'occuper la tuile centrale.
+
+        Seule une unité terrestre armée peut capturer. Une ville défendue ne peut pas
+        l'être : une tuile occupée est inaccessible au mouvement.
+        """
+        if unit.BASE_ATTACK <= 0 or unit.FLY or not unit.LAND_AFFINITY:
+            return
+        for city in self.state.cities:
+            if city.center_tile_id == unit.tile_id and city.owner != unit.owner:
+                self.capture_city(city, unit.owner)
+                return
+
+    def capture_city(self, city: City, new_owner: int) -> None:
+        """Transfère une ville, son territoire et ses bâtiments à un autre royaume."""
+        old_owner = city.owner
+        city.owner = new_owner
+        self.visibility.update(self.state)
+        self.needs_ui_update = True
+        print(f"🏰 La ville '{city.name}' passe du royaume {old_owner} au royaume {new_owner}")
 
     def found_city(self, colon_unit: Unit, city_name: Optional[str] = None) -> bool:
         """
