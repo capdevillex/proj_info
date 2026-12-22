@@ -10,7 +10,8 @@ Ce module n'utilise pas pygame ; le dessin est dans ui/animation_sprites.py et u
 
 Brouillard : une action n'est retenue que pour la part que le joueur courant voit au moment
 où elle a lieu. Un déplacement ennemi est coupé aux tuiles visibles, un tireur caché ne trahit
-pas la direction de son tir.
+pas la direction de son tir. Les sons (Animator.on_sound) suivent les mêmes règles : ils
+accompagnent ce qui est montré, et rien d'autre.
 """
 
 import math
@@ -44,6 +45,14 @@ _FLIGHT_LIFT = 15
 _SKY = 60  # hauteur d'où tombent les tirs dont l'origine est cachée
 
 _IDLE_PERIOD, _IDLE_HOP = 3.4, 0.14  # petit sursaut des unités qui peuvent encore agir
+
+# Sons, nommés comme dans audio/sounds/
+_GAIT_SOUNDS = {"hop": "step", "gallop": "gallop", "rattle": "rattle", "sail": "splash",
+                "roll": "tumble"}
+_SHOT_SOUNDS = {"arrow": "arrow", "ball": "cannon", "bomb": "bomb"}
+_IMPACT_SOUNDS = {"lunge": "hit", "arrow": "thunk", "ball": "boom", "bomb": "boom"}
+_MAX_STEPS = 3  # pas entendus par trajet
+_FOREIGN_GAIN = 0.6  # les unités des autres sont plus discrètes
 
 # Décalage sur une ville ou un bâtiment, pour les laisser voir
 GARRISON_SHIFT = (6, 5)
@@ -444,7 +453,9 @@ class Animator:
 
     def __init__(self):
         self.enabled = True
+        self.on_sound = None  # appelée avec le nom d'un son et son atténuation, à l'instant voulu
         self.slots = {}  # unité -> décalage dans sa pile à la dernière image
+        self._founder = None  # colon dont la sortie est déjà réglée par la ville qu'il fonde
         self._random = random.Random(0)  # à part : ne jamais toucher aux tirages du jeu
         self.clear()
 
@@ -452,6 +463,7 @@ class Animator:
         """Oublie tout : nouvelle partie, changement de joueur ou de point de vue."""
         self.actors = {}
         self.effects = []
+        self.cues = []  # sons à venir : (instant, nom, atténuation)
         self.now = 0.0
         self.rate = 1.0
         self._tiles = {}  # tuile -> instant où son ancien occupant la libère
@@ -467,13 +479,14 @@ class Animator:
 
     def update(self, dt: float) -> None:
         """Avance le temps et retire ce qui est terminé."""
-        if not self.active:
+        if not (self.active or self.cues):
             return
         self.now += dt * self.rate
         now = self.now
+        self._play_cues(now)
         self.actors = {u: actor for u, actor in self.actors.items() if actor.end > now}
         self.effects = [e for e in self.effects if e.start + e.duration > now]
-        if not self.active:
+        if not (self.active or self.cues):
             self.now, self.rate = 0.0, 1.0
             self._tiles.clear()
 
@@ -483,17 +496,37 @@ class Animator:
         return max(0.0, actor.hit_at - self.now) / self.rate if actor else 0.0
 
     def play(self, state, action) -> None:
-        """Met en scène une action du moteur, si le joueur courant peut la voir."""
-        if not self.enabled:
+        """Met en scène une action du moteur, si le joueur courant peut la voir.
+
+        Sans animations, seuls ses sons sont gardés.
+        """
+        if not self.enabled and self.on_sound is None:
             return
-        if not self.active:
+        if not (self.active or self.cues):
             self.now, self.rate = 0.0, 1.0
             self._tiles.clear()
         self._scenes[type(action)](self, state, action)
+        if not self.enabled:
+            self.actors, self.effects = {}, []
+            self._tiles.clear()
+            return
         backlog = max((actor.end for actor in self.actors.values()), default=0.0) - self.now
         self.rate = max(self.rate, backlog / MAX_BACKLOG)
 
+    def _play_cues(self, now: float) -> None:
+        """Fait entendre les sons dont l'instant est venu."""
+        due = [cue for cue in self.cues if cue[0] <= now]
+        if due:
+            self.cues = [cue for cue in self.cues if cue[0] > now]
+            for _, name, gain in sorted(due):
+                self.on_sound(name, gain)
+
     # --- Construction ---
+
+    def _sound(self, name: str, at: float, own: bool = True) -> None:
+        """Prévoit un son à un instant de la ligne de temps."""
+        if self.on_sound is not None:
+            self.cues.append((at, name, 1.0 if own else _FOREIGN_GAIN))
 
     @staticmethod
     def _sees(state, unit) -> bool:
@@ -581,6 +614,8 @@ class Animator:
                               appears=True)
         self._burst("puff", clip.start, place._replace(dy=place.dy + 6), (_DUST,), 6,
                     speed=34, gravity=0, spread=(-0.3, math.pi + 0.3))
+        if unit.owner == state.current_player:
+            self._sound("recruit", clip.start)
 
     def _move(self, state, action) -> None:
         unit, origin, target = action.unit, action.origin, action.unit.tile_id
@@ -600,6 +635,8 @@ class Animator:
             clip = self._add_clip(unit, start, _CHEER_TIME, _cheer(place))
             self._burst("confetti", clip.start, place, _CONFETTI, 16, speed=65, duration=0.8,
                         spread=(0.4, math.pi - 0.4))
+            if own:
+                self._sound("capture", clip.start)
 
     def _walk_along(self, state, unit, path, own, start, slot) -> None:
         origin, target = path[0], path[-1]
@@ -618,7 +655,10 @@ class Animator:
                                   appears=run[0] != origin)
             for i, place in enumerate(places[1:], 1):
                 trail = "splash" if waters[i] else style.trail
-                self._trail(trail, clip.start + duration * i / (len(run) - 1), place)
+                at = clip.start + duration * i / (len(run) - 1)
+                self._trail(trail, at, place)
+                if i <= _MAX_STEPS:
+                    self._sound("splash" if waters[i] else _GAIT_SOUNDS[style.gait], at, own)
 
     def _trail(self, trail, start, place) -> None:
         """Trace laissée à chaque pas."""
@@ -642,8 +682,9 @@ class Animator:
                 self._add_clip(unit, start, _POP_TIME, _pop(end), appears=True)
                 continue
             duration = min(_WALK_TIME[1], max(0.3, distance * 0.02))
-            self._add_clip(unit, start, duration, _fly(a, b, slot, looping=distance > 22),
-                           appears=first > 0)
+            clip = self._add_clip(unit, start, duration,
+                                  _fly(a, b, slot, looping=distance > 22), appears=first > 0)
+            self._sound("flight", clip.start, own)
 
     # --- Combat ---
 
@@ -701,6 +742,7 @@ class Animator:
             if unit is not victim or victim_seen:
                 self._suffer(state, unit, damage, impact, push, main=unit is victim)
         if victim_seen:
+            self._sound(_IMPACT_SOUNDS[style.weapon], impact)
             loud = style.weapon in ("ball", "bomb")
             self._word("BOUM" if loud else "TOC" if style.weapon == "arrow" else "PAF", impact,
                        target, _ORANGE if loud else _YELLOW)
@@ -729,6 +771,7 @@ class Animator:
             return Spot(at(p), angle=angle if image != "ball" else 0)
 
         self._add_effect(image, start, duration, spot)
+        self._sound(_SHOT_SOUNDS[image], start)
         return start + duration
 
     def _suffer(self, state, unit, damage, impact, push, main) -> None:
@@ -745,9 +788,10 @@ class Animator:
 
     def _remove(self, state, action) -> None:
         unit = action.unit
+        if unit is self._founder:
+            self._founder = None
+            return
         actor = self.actors.get(unit)
-        if actor is not None and actor.gone:
-            return  # ville fondée : la sortie est déjà réglée
         if not self._sees(state, unit):
             return
         place = self._place(state, unit.tile_id)
@@ -765,6 +809,7 @@ class Animator:
                 last = actor.clips[-1]
                 actor.clips[-1] = _cut(last, max(0.01, start - last.start))
         clip = self._leave(unit, start, _DEATH_TIME, exit_(place, push))
+        self._sound({_crash: "crash", _sink: "sink"}.get(exit_, "death"), clip.start)
         if exit_ is _sink:
             self._burst("drop", clip.start + 0.1, place, (_SPLASH,), 8, speed=60,
                         spread=(0.4, math.pi - 0.4))
@@ -784,12 +829,15 @@ class Animator:
         unit = action.unit
         if not self._sees(state, unit):
             return
+        self._founder = unit
         place = Place(*state.map.tiles[unit.tile_id].center)
         clip = self._leave(unit, self.now, _FOUND_TIME, _settle_in(place))
         end = clip.end - 0.1
         self._burst("puff", end, place, (_DUST, (255, 255, 255)), 8, speed=45, gravity=0)
         self._burst("confetti", end, place, _CONFETTI, 18, speed=75, duration=0.8,
                     spread=(0.3, math.pi - 0.3))
+        if unit.owner == state.current_player:
+            self._sound("found", clip.start)
 
     def _leave(self, unit, start, duration, pose) -> Clip:
         """Dernier mouvement d'une unité qui n'est déjà plus en jeu."""

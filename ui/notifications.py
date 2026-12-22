@@ -63,6 +63,7 @@ class Notifications:
 
     def __init__(self):
         self._items: list[_Notification] = []
+        self.on_push = None  # appelée avec le niveau de chaque nouveau message
 
     @property
     def messages(self) -> list[tuple[str, str]]:
@@ -75,6 +76,8 @@ class Notifications:
             raise ValueError(f"Niveau de notification inconnu : {level}")
         self._items.append(_Notification(text, level, LEVELS[level][1]))
         del self._items[:-MAX_VISIBLE]
+        if self.on_push is not None:
+            self.on_push(level)
 
     def clear(self) -> None:
         """Retire tous les messages (changement de partie)."""

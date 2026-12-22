@@ -70,6 +70,7 @@ class DiplomacyDesk:
         self._changed = True
         self.panel.invalidate()
         self._ui.mark_dirty()
+        self._ui.audio.follow(self.engine.state)
         self.notify()
 
     # ---------- Actions ----------

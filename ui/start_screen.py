@@ -292,21 +292,37 @@ class StartScreen:
         draw_panel(screen, box)
         draw_text(screen, "Génération de la carte…", C_TEXT_BRIGHT, HEADING, center=box.center)
 
-    def run(self, screen, clock, display=None) -> Optional[GameSettings]:
-        """Affiche l'écran jusqu'au choix. Retourne les réglages, ou None si l'on quitte."""
+    def run(self, screen, clock, display=None, sound=None) -> Optional[GameSettings]:
+        """Affiche l'écran jusqu'au choix. Retourne les réglages, ou None si l'on quitte.
+
+        Args:
+            sound: réglage du son (SoundPanel) à proposer, et par lequel l'écran se fait entendre
+        """
         display = display or Display(screen)
         while True:
             events = display.events()
             screen = display.screen
             dt = clock.tick(gc.FPS) / 1000.0
             self.layout(screen.get_size())
+            if sound is not None:
+                sound.layout(screen.get_size())
+                sound.audio.update(dt)
             for event in events:
+                if sound is not None and sound.handle_event(event):
+                    continue
+                before = self.settings
                 action = self.handle_event(event)
+                if sound is not None and (action == START or self.settings != before):
+                    sound.audio.play("click")
                 if action == QUIT:
                     return None
                 if action == START:
                     self.draw_loading(screen)
                     display.flip()
                     return self.settings
-            self.draw(screen, display.mouse(), dt)
+            mouse = display.mouse()
+            covered = sound is not None and sound.contains(mouse)
+            self.draw(screen, (-1, -1) if covered else mouse, dt)
+            if sound is not None:
+                sound.draw(screen, mouse, dt)
             display.flip()

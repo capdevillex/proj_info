@@ -9,13 +9,15 @@ from core.new_game import GameSettings, add_kingdoms
 from core.ai.factory import register_controllers
 from core.persistence import save_game, load_game
 from ui.animation import read_enabled, write_enabled
+from ui.audio import Audio
 from ui.camera import Camera
-from ui.end_screen import INPUT_EVENTS, EndScreen
+from ui.end_screen import INPUT_EVENTS, EndScreen, end_summary
 from ui.labels import unit_label
 from ui.renderer import RenderPipeline
 from ui import fonts
 from ui.start_screen import StartScreen
 from ui.scale import Display, preference_path
+from ui.sound_panel import SoundPanel
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
 from ui.view_mode import visible_tile_ids
@@ -63,6 +65,7 @@ def _open_game(engine: GameEngine, ui_manager: UIManager, unit_selector: UnitSel
         ui_manager.camera.reset()  # la vue de l'ancienne carte n'a plus de sens
     ui_manager.game_engine = engine
     engine.diplomacy.look(engine.state.current_player, engine.state.visibility)
+    ui_manager.audio.new_game()
     ui_manager.mark_dirty()
     ui_manager.renderer.clear_cache()
     if len(engine.state.human_ids) > 1:
@@ -91,11 +94,15 @@ def _toggle_animations(ui_manager: UIManager) -> None:
 
 def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
     """Termine le tour, après confirmation s'il reste une recherche ou un colon oublié."""
+    audio = ui_manager.audio
     if not ui_manager.confirm_end_turn():
+        audio.play("refuse")
         _show_idle_colon(ui_manager, unit_selector)
         return
     state = ui_manager.game_engine.state
     player = state.current_player
+    cities = state.get_cities_by_owner(player)
+    audio.play("end_turn")
     ui_manager.close_construction_menu()  # ce qu'il propose peut disparaître pendant le round
     ui_manager.game_engine.end_turn()
     unit_selector.deselect_unit()
@@ -103,6 +110,9 @@ def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
         ui_manager.hand_over()
         # Une touche pressée pendant les tours IA ne doit pas valider le passage de main
         pygame.event.clear(INPUT_EVENTS)
+    elif any(city not in state.cities or city.owner != player for city in cities):
+        audio.play("city_lost")
+    audio.follow(state)
     ui_manager.notify_round()
     ui_manager.mark_dirty()
     ui_manager.renderer.clear_cache()
@@ -203,7 +213,7 @@ def main():
     """
     tolerate_unencodable_output()
     display = Display()
-    pygame.display.set_caption("Imperium Novum — F6 : animations • F7 : échelle • F8 : automatique")
+    pygame.display.set_caption("Imperium Novum — F2 : son • F6 : animations • F7 : échelle • F8 : automatique")
 
     try:
         icone = pygame.image.load(img_path / "Logo.png")
@@ -215,7 +225,9 @@ def main():
 
     save_path = Path("saves") / "autosave.json"
 
-    settings = StartScreen().run(display.screen, clock, display)
+    audio = Audio(preference_path("audio"))
+    sound_panel = SoundPanel(audio)
+    settings = StartScreen().run(display.screen, clock, display, sound_panel)
     if settings is None:
         pygame.quit()
         return
@@ -224,7 +236,7 @@ def main():
     camera = Camera()
     renderer = RenderPipeline(font, gc.BIOME_COLORS)
     renderer.animator.set_enabled(read_enabled(preference_path("animations")))
-    ui_manager = UIManager(game_engine, renderer, button_font, camera)
+    ui_manager = UIManager(game_engine, renderer, button_font, camera, audio)
     unit_selector = UnitSelector()
     end_screen = EndScreen()
     _open_game(game_engine, ui_manager, unit_selector)
@@ -232,6 +244,7 @@ def main():
     # Type d'unité à placer par défaut
     selected_unit_type = UnitType.SOLDIER
     running = True
+    ended = False  # la fin de la partie a déjà été saluée
     game_map = gs.map
 
     fps_smooth = 60.0
@@ -245,10 +258,19 @@ def main():
         window_w, window_h = screen.get_size()
         tile_size = compute_tile_size(window_w, window_h, game_map)
 
+        audio.update(dt)
+        if game_engine.game_over_pending and not ended:
+            audio.finale(end_summary(gs).won)
+        ended = game_engine.game_over_pending
+
         # -------- INPUT --------
         for event in events:
             if event.type == pygame.QUIT:
                 running = False
+
+            if sound_panel.handle_event(event):
+                ui_manager.cancel_end_turn_confirmation()
+                continue
 
             if game_engine.game_over_pending and end_screen.handle_event(event, game_engine):
                 continue
@@ -355,6 +377,8 @@ def main():
                     clic_sur_ui = action is not None or ui_manager.is_mouse_over_ui(mouse_pos)
 
                     if clic_sur_ui:
+                        if isinstance(action, str) and action != "next_turn":
+                            audio.play("click")
                         if action == "next_turn":
                             _end_turn(ui_manager, unit_selector)
                         elif action == "toggle_view_mode":
@@ -364,8 +388,11 @@ def main():
                         elif isinstance(action, tuple) and action[0] == "build":
                             _, name, tile = action
                             if game_engine.build_construction(tile, name, gs.current_player):
+                                audio.play("build")
                                 renderer.clear_cache()
                                 ui_manager.mark_dirty()
+                            else:
+                                audio.play("refuse")
                         elif isinstance(action, tuple) and action[0] == "buy_unit":
                             _, unit_type, tile, _ = action
                             if tile is not None and game_engine.buy_unit(
@@ -373,11 +400,16 @@ def main():
                             ):
                                 renderer.clear_cache()
                                 ui_manager.mark_dirty()
+                            else:
+                                audio.play("refuse")
                         elif isinstance(action, tuple) and action[0] == "buy_tile":
                             _, tile_id, city, _ = action
                             if game_engine.buy_tile(tile_id, city, gs.current_player):
+                                audio.play("coins")
                                 renderer.clear_cache()
                                 ui_manager.mark_dirty()
+                            else:
+                                audio.play("refuse")
                         elif isinstance(action, tuple) and action[0] == "found_city":
                             _found_city(action[1], ui_manager, unit_selector)
                         # On arrête le traitement ici pour ne pas cliquer "à travers" le bouton
@@ -437,11 +469,18 @@ def main():
                     if hovered_tile:
                         ui_manager.open_construction_menu(hovered_tile)
 
+        ui_manager.update_positions(window_w, window_h)
+        quit_rect = ui_manager.quit_button.rect
+        sound_panel.layout(
+            (window_w, window_h), quit_rect.left - 6, quit_rect.bottom, ui_manager.is_covered
+        )
+
         # Entre deux joueurs humains, rien de la partie n'est mis à jour ni dessiné
         if ui_manager.handoff.visible:
             ui_manager.handoff.draw(screen, display.mouse(), dt)
             if game_engine.game_over_pending:
                 end_screen.draw(screen, gs, display.mouse(), dt)
+            sound_panel.draw(screen, display.mouse(), dt)
             display.flip()
             continue
 
@@ -449,10 +488,12 @@ def main():
         if ui_manager.diplomacy.pop_change():
             _refresh_selection(ui_manager, unit_selector)
         camera.update(dt, gs.map, tile_size, window_w, window_h)
-        ui_manager.update_positions(window_w, window_h)
+        real_mouse = display.mouse()
+        # Ce que le réglage du son recouvre ne réagit pas à la souris
+        mouse_pos = (-1, -1) if sound_panel.contains(real_mouse) else real_mouse
         hovered_tile = None
-        if not ui_manager.is_mouse_over_ui(display.mouse()):
-            hovered_tile = get_hovered_tile(gs.map, camera, tile_size, display.mouse())
+        if not ui_manager.is_mouse_over_ui(mouse_pos):
+            hovered_tile = get_hovered_tile(gs.map, camera, tile_size, mouse_pos)
         # Invalider le rendu si la fenêtre a été redimensionnée
         if (window_w, window_h) != getattr(
             ui_manager, "_last_window_size", None
@@ -461,8 +502,6 @@ def main():
             renderer.clear_cache()
             ui_manager._last_window_size = (window_w, window_h)
             game_engine.needs_ui_update = False  # reset du flag
-
-        mouse_pos = display.mouse()
 
         # Transmettre l'état courant à l'UIManager
         ui_manager.hovered_tile = hovered_tile
@@ -481,6 +520,7 @@ def main():
 
         if game_engine.game_over_pending:
             end_screen.draw(screen, gs, mouse_pos, dt)
+        sound_panel.draw(screen, real_mouse, dt)
 
         display.flip()
 

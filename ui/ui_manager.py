@@ -15,6 +15,7 @@ import math
 
 import pygame
 
+from ui.audio import Silence
 from ui.button import Button
 from ui.fonts import HEADING, TEXT, draw_text, text_width
 from ui.frames import RAIL, panel as _draw_panel, rail, wood
@@ -135,9 +136,13 @@ class UIManager:
     Permet de gérer facilement plusieurs boutons sans dupliquer du code.
     """
 
-    def __init__(self, game_engine: GameEngine, renderer: RenderPipeline, font, camera: Camera):
+    def __init__(self, game_engine: GameEngine, renderer: RenderPipeline, font, camera: Camera,
+                 audio=None):
         """
         Crée tous les boutons UI
+
+        Args:
+            audio: ce qui fait entendre la partie (ui/audio.py), None pour rester silencieux
         Author : Victor and Xavier"""
         self._game_engine = game_engine
         self.renderer = renderer
@@ -145,6 +150,7 @@ class UIManager:
         self.screen_width = gc.SCREEN_WIDTH
         self.screen_height = gc.SCREEN_HEIGHT
         self.camera = camera
+        self.audio = audio or Silence()
 
         self.resource_images = {}
         self.load_resource_images()
@@ -218,6 +224,9 @@ class UIManager:
         self.attackable_tiles = set()  # et l'issue prévue de ses attaques
         self.tooltip = Tooltip()
         self.notifications = Notifications()
+        if audio is not None:
+            self.notifications.on_push = audio.announce
+            renderer.animator.on_sound = audio.play
         self.research_panel = ResearchPanel()
         self.inventory_panel = InventoryPanel()
         self.city_panel = CityPanel()
@@ -274,9 +283,14 @@ class UIManager:
         self._apply_visibility()
 
     def _listen(self) -> None:
-        """Fait animer par le rendu les actions du moteur de la partie affichée."""
-        engine, animator = self._game_engine, self.renderer.animator
-        engine.on_action = lambda action: animator.play(engine.state, action)
+        """Fait animer et entendre les actions du moteur de la partie affichée."""
+        engine, animator, audio = self._game_engine, self.renderer.animator, self.audio
+
+        def show(action):
+            animator.play(engine.state, action)
+            audio.observe(engine.state, action)
+
+        engine.on_action = show
 
     def set_view_mode(self, mode: ViewMode) -> None:
         """Passe en mode Joueur (FoW et TI actifs) ou Admin (vision complète)."""
@@ -1408,6 +1422,12 @@ class UIManager:
         blocked = (self.research_panel.visible or self.inventory_panel.visible
                    or self.diplomacy.panel.visible or self.diplomacy.dialog.visible)
         return blocked or self._is_over_fixed_ui(mouse_pos)
+
+    def is_covered(self, rect) -> bool:
+        """Indique si un grand panneau ouvert ou une confirmation passe sur cette emprise."""
+        panels = (self.research_panel, self.inventory_panel, self.city_panel, self.diplomacy.panel,
+                  self.diplomacy.dialog)
+        return any(panel.visible and panel.rect.colliderect(rect) for panel in panels)
 
     def _is_over_fixed_ui(self, mouse_pos):
         """Comme is_mouse_over_ui, sans tenir compte des grands panneaux."""

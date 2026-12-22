@@ -38,7 +38,8 @@ from core.systems.logistics import Logistics
 from core.systems.movement import Movement
 from core.systems.networks import network_of
 from core.systems.sea_routes import sea_reach
-from ui import main, ui_manager
+from ui import audio, main, ui_manager
+from ui.audio import TITLES, Audio
 from ui.camera import Camera, world_to_screen
 from ui.city_sites import FOREIGN, OWN, hatch_codes
 from ui.control_marks import BY_FORT, BY_UNIT, mark_codes
@@ -47,9 +48,10 @@ from ui.renderer import RenderPipeline, View
 from ui.terrain import Terrain, PIXELS_PER_CELL
 from ui.world_image import WorldImage
 from ui.scale import SCALES, Display, logical_size
+from ui.sound_panel import SoundPanel
 from ui.start_screen import ROWS, StartScreen
 from ui.status_bar import status_hints
-from ui.fonts import TITLE, text_width
+from ui.fonts import HEADING, TITLE, text_width
 from ui.ui_manager import UIManager
 from ui.ui_utils import compute_tile_size, get_hovered_tile
 from ui.view_mode import ViewMode
@@ -532,7 +534,7 @@ def shortcuts_are_all_listed():
         keys = [key for hint in status_hints(mode, "Artillerie")
                 for key in hint.split(" : ", 1)[0].split("/")]
         assert len(keys) == len(set(keys))
-        assert {"T", "I", "P", "R", "F1", "F5", "F9", "F6", "F7", "F8"} <= set(keys)
+        assert {"T", "I", "P", "R", "M", "F1", "F2", "F5", "F9", "F6", "F7", "F8"} <= set(keys)
     for hint in hints:
         key, action = hint.split(" : ", 1)
         assert keycap_width(key) + 6 + text_width(action[0].upper() + action[1:]) <= ui_manager._SIDE_BTN_W, hint
@@ -1192,6 +1194,129 @@ def animations_can_be_turned_off():
     assert game.engine.spawn_unit(UnitType.SOLDIER, game.free_land_tiles()[0].id, 0)
     assert not game.renderer.animator.active
     game.draw()
+
+
+def sound_is_set_through_the_real_loop():
+    """F2, la souris et M règlent le son sans rien faire d'autre, et le choix est retenu."""
+    seen, uis = [], []
+
+    def at(name, sign=None):
+        def events():
+            ui, panel = uis[-1], SoundPanel(None)
+            quit_rect = ui.quit_button.rect
+            panel.layout((ui.screen_width, ui.screen_height), quit_rect.left - 6, quit_rect.bottom)
+            pos = panel.icon.center if name == "icon" else panel.step_rects()[name, sign].center
+            return _mouse_event(ui, 1, pos)
+        return events
+
+    def watch(ui):
+        uis.append(ui)
+        seen.append((ui.audio.music, ui.audio.sounds, ui.audio.muted))
+
+    game = Game()
+    units = [(unit.id, unit.tile_id) for unit in game.state.units]
+    ui = _play([game], [[], _key(pygame.K_F2), at("music", -1), at("sounds", 1),
+                        _key(pygame.K_m), _key(pygame.K_m), at("icon"), []], watch)
+    assert seen[0] == seen[2] == (50, 70, False)
+    assert (40, 70, False) in seen and (40, 80, True) in seen and seen[-1] == (40, 80, False)
+    assert [(unit.id, unit.tile_id) for unit in game.state.units] == units
+    assert ui.audio.ready and ui.selected_unit is None and not ui._context_menu_visible
+    # Commencée à l'accueil, la musique continue, si ses fichiers sont là
+    assert bool(ui.audio.title) == bool(audio.list_pieces(audio.FOLDER))
+    assert _play([Game()], []).audio.music == 40
+
+
+def sound_panel_fits_every_window():
+    """Le bouton et le panneau du son tiennent, sans cacher les commandes voisines."""
+    game = Game()
+    panel = SoundPanel(Audio())
+    panel.audio.muted = panel.visible = True
+    sizes = {logical_size(window, scale) for scale in SCALES
+             for window in ((888, 500), (1366, 768), (1920, 1080), (3840, 2160))}
+    for size in sorted(sizes):
+        screen = pygame.Surface(size)
+        game.ui.update_positions(*size)
+        buttons = [game.ui.quit_button.rect, game.ui.next_turn_button.rect,
+                   game.ui.diplomacy_button.rect]
+        panel.layout(size, buttons[0].left - 6, buttons[0].bottom)
+        assert screen.get_rect().contains(panel.rect) and screen.get_rect().contains(panel.icon)
+        for rect in (panel.icon, panel.rect):
+            assert rect.collidelist(buttons) == -1
+            assert not rect.colliderect(game.ui._turn_indicator_rect())
+        controls = [*panel.step_rects().values(), panel.mute_button.rect]
+        assert all(panel.rect.contains(rect) for rect in controls)
+        assert all(rect.collidelist(controls[:i]) == -1 for i, rect in enumerate(controls))
+        panel.draw(screen, panel.rect.center)
+        panel.layout(size)  # à l'accueil, dans le coin
+        assert screen.get_rect().contains(panel.rect)
+    plus = panel.step_rects()["music", 1]
+    assert plus.right + 6 + text_width("100 %", HEADING) <= panel.rect.right - 14
+    for title in TITLES.values():
+        assert text_width(title) <= panel.rect.width - 32
+
+
+def sound_button_leaves_room_to_the_panels():
+    """Un grand panneau n'est jamais percé par le bouton du son, que F2 ouvre toujours."""
+    game = _diplomatic_game(met=(1, 2, 3))
+    ui, panel = game.ui, SoundPanel(Audio())
+    size = (888, 500)
+    ui.update_positions(*size)
+    corner = ui.quit_button.rect.left - 6, ui.quit_button.rect.bottom
+    panel.layout(size, *corner, ui.is_covered)
+    assert panel.contains(panel.icon.center)
+    hidden = []
+    for toggle in (ui.toggle_diplomacy_panel, ui.toggle_inventory_panel, ui.toggle_research_panel):
+        toggle()
+        ui.draw(pygame.Surface(size), UnitType.SOLDIER, (0, 0))
+        panel.layout(size, *corner, ui.is_covered)
+        covered = ui.is_covered(panel.icon)
+        hidden.append(covered)
+        assert panel.contains(panel.icon.center) is not covered
+        assert panel.handle_event(_key(pygame.K_F2)[0]) and panel.contains(panel.icon.center)
+        assert panel.handle_event(_key(pygame.K_F2)[0]) and not panel.visible
+        toggle()
+    assert any(hidden)  # dans cette petite fenêtre, l'un d'eux au moins va jusque-là
+
+
+def diplomacy_is_heard():
+    """Les nouvelles diplomatiques ont leur son, et la guerre déclarée appelle son thème."""
+    game = _diplomatic_game(met=(1,))
+    state, ui, player = game.state, game.ui, Audio()
+    heard = []
+    player.play = lambda name, gain=1.0: heard.append(name)
+    ui.audio, ui.notifications.on_push = player, player.announce
+    state.diplomacy.edit(0, 1).status = Status.PEACE
+    ui.diplomacy.ask_war(0, 1)
+    assert not player.at_war and not heard
+    ui.diplomacy.dialog.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+    assert are_hostile(state, 0, 1) and player.at_war and heard == ["danger"]
+    state.turn += gc.WAR_MIN_TURNS
+    game.engine.register_ai(SimpleNamespace(kingdom_id=1, answer=lambda *_: None))
+    ui.toggle_diplomacy_panel()
+    game.click(_diplomatic_action(game, "Proposer la paix"))
+    assert not are_hostile(state, 0, 1) and not player.at_war and heard == ["danger", "research"]
+
+
+def game_runs_without_sound():
+    """Sans mixer, la partie se joue en silence et le réglage le dit."""
+    pygame.mixer.quit()
+    try:
+        ui = _play([Game()], [_key(pygame.K_F2), _key(pygame.K_m), _key(pygame.K_m),
+                              _key(pygame.K_SPACE), _key(pygame.K_SPACE), []])
+    finally:
+        pygame.mixer.init()
+    assert not ui.audio.ready and ui.game_engine.state.turn == 1
+
+
+def every_sound_can_be_loaded():
+    """Chaque nom de son utilisé par le jeu a ses fichiers, tous lisibles."""
+    names = {*audio._WORLD, *audio._INTERFACE, *audio._NEWS.values(), "recruit", "found",
+             "capture", "city_lost", "victory", "defeat"}
+    player = Audio()
+    assert all(player._load(name) for name in names)
+    files = {path.stem.rstrip("0123456789").rstrip("_")
+             for path in (audio.FOLDER / "sounds").iterdir()}
+    assert files == names
 
 
 def changing_the_point_of_view_clears_animations():
@@ -2690,6 +2815,12 @@ SCENARIOS = {
         moving_unit_is_drawn_on_its_way,
         damage_numbers_wait_for_the_blow,
         animations_can_be_turned_off,
+        sound_is_set_through_the_real_loop,
+        sound_panel_fits_every_window,
+        sound_button_leaves_room_to_the_panels,
+        diplomacy_is_heard,
+        game_runs_without_sound,
+        every_sound_can_be_loaded,
         changing_the_point_of_view_clears_animations,
         attack_preview_in_the_tooltip,
         completed_research_is_announced,

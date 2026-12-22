@@ -37,6 +37,8 @@ def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
             "Échap : désélectionner",
             "R : nouvelle carte",
             "F5/F9 : sauver/charger",
+            "F2 : réglage du son",
+            "M : couper le son",
             "F6 : animations",
             "F7/F8 : échelle",
         ]
@@ -50,6 +52,8 @@ def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
         "Échap : désélectionner",
         "R : nouvelle carte",
         "F5/F9 : sauver/charger",
+        "F2 : réglage du son",
+        "M : couper le son",
         "F6 : animations",
         "F7/F8 : échelle",
     ]

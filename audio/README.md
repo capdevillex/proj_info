@@ -17,7 +17,7 @@ Les sons courts de `sounds/` viennent de `tools/music/sounds.py` : bruits synth�
 
 Les morceaux pèsent 15 Mo et ne sont pas dans le dépôt : git ignore `audio/music/*.ogg`. Copiez les fichiers `.ogg` dans `audio/music/`, un dossier à créer s'il manque, ou refaites-les comme expliqué plus bas. Sans eux, le jeu se joue avec les seuls sons courts.
 
-D'autres morceaux peuvent les remplacer ou s'y ajouter, au format OGG Vorbis. Pour convertir un MP3 ou un WAV :
+D'autres morceaux peuvent les remplacer ou s'y ajouter, au format OGG Vorbis. Le jeu passe tous ceux du dossier et tire leur titre du nom du fichier : `mon_morceau.ogg` donne « Mon morceau ». Deux noms ont un rôle, que garde un fichier de remplacement : `imperium_novum.ogg` ouvre la partie et `le_fer_et_la_banniere.ogg` accompagne la guerre. Sans eux, l'ordre est libre. Pour convertir un MP3 ou un WAV :
 
     ffmpeg -i morceau.mp3 -vn -c:a libvorbis -q:a 4 audio/music/mon_morceau.ogg
 

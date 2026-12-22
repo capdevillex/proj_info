@@ -24,10 +24,19 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 - **F6** coupe ou rétablit les animations des unités. Le jeu mémorise le choix.
 - **F7** fait défiler les échelles 100 %, 150 %, 200 % et 300 %. Le jeu mémorise le choix.
 - **F8** rétablit l’échelle automatique selon la hauteur du bureau.
+- **F2**, ou le haut-parleur en bas à droite, ouvre le réglage du son : volume de la musique et des sons. **M** coupe ou rétablit tout. Le jeu mémorise ces choix.
 - **T** ouvre l’arbre des technologies. Survolez une carte pour voir les prérequis et les recherches qu’elle débloque.
 
 La barre latérale affiche le stock et la capacité de collecte du bois, de la pierre et du fer.
 Les prix des unités incluent désormais des matériaux. Une quantité rouge signale une ressource insuffisante.
+
+## Musique et sons
+
+Six morceaux d'orchestre originaux s'enchaînent dans un ordre varié. Le thème de guerre arrive quand une guerre est déclarée par vous ou contre vous, ou si vous échangez plusieurs coups en peu de tours. Les sons accompagnent ce que vous voyez, jamais ce que cache le brouillard, et restent actifs sans les animations (F6). Sans carte son, le jeu se joue en silence.
+
+Les morceaux pèsent 15 Mo et restent hors du dépôt : copiez-les dans `audio/music/`, ou mettez-y les vôtres au format OGG. Sans eux, il reste les sons courts.
+
+Partitions, crédits, licences et façon de refaire les fichiers : [audio/README.md](audio/README.md).
 
 ## Fonder une ville
 
