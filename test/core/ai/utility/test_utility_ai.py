@@ -132,7 +132,7 @@ class TestEconomy:
         assert [c.name for c in map_.tiles[2].constructions] == ["Mine"]
 
     def test_universities_stay_within_budget(self):
-        engine, ai = make_game(science_share=0.5)
+        engine, ai = make_game(science_share=0.5, science_floor=0)
         for center in (0, 5, 40, 45):
             add_city(engine.state, 1, center, [center + 1, center + W])
         engine.state.player_resources[1].update(wood=500, stone=500)
@@ -141,6 +141,17 @@ class TestEconomy:
         built = [c for t in engine.state.map.tiles.values() for c in t.constructions if c.name == "Université"]
         assert 1 <= len(built)
         assert len(built) * University.UPKEEP <= 0.5 * ai.economy.income
+
+    def test_growth_comes_before_science(self):
+        """Sous le revenu plancher, l'or va à la croissance."""
+        for floor, expected in ((0, True), (100, False)):
+            engine, ai = make_game(science_share=1.0, science_floor=floor)
+            for center in (0, 5, 40, 45):
+                add_city(engine.state, 1, center, [center + 1, center + W])
+            engine.state.player_resources[1].update(wood=500, stone=500)
+            engine.end_turn()
+            built = {c.name for t in engine.state.map.tiles.values() for c in t.constructions}
+            assert ("Université" in built) is expected
 
     def test_universities_never_empty_the_treasury(self):
         """Un trésor vide les fermerait toutes, quelle que soit la part voulue pour la science."""

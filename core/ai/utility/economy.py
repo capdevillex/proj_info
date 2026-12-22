@@ -217,7 +217,8 @@ class Economy:
         """
         if self.saving:
             return 0
-        share = self.weights["science_share"] * self.income - built * University.UPKEEP
+        share = self.weights["science_share"] * (self.income - self.weights["science_floor"])
+        share -= built * University.UPKEEP
         margin = self.income - self.upkeep() + self.gold / TREASURY_TURNS
         return max(0, int(min(share, margin) // University.UPKEEP))
 

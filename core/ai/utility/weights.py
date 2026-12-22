@@ -35,7 +35,8 @@ WEIGHTS: Dict[str, Weight] = {
     "tile_bias": Weight(1.0, 0.2, 4.0),  # intérêt d'une tuile face aux autres dépenses
     "material_bias": Weight(1.0, 0.2, 4.0),  # intérêt du bois et de la pierre quand ils manquent
     "food_horizon": Weight(8, 2, 16),  # habitants de marge au-delà desquels la nourriture n'intéresse plus
-    "science_share": Weight(0.5, 0.0, 1.0),  # part des revenus consacrée aux Universités
+    "science_floor": Weight(0, 0, 150, True),  # revenus réservés à la croissance avant toute Université
+    "science_share": Weight(0.5, 0.0, 1.0),  # part du reste des revenus consacrée aux Universités
     # Tours restants avant la victoire par la richesse à partir desquels épargner prime ; 0 : jamais
     "wealth_horizon": Weight(22, 0, 60, True),
     # Armée

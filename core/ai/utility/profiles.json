@@ -5,7 +5,8 @@
     "regle": {
       "material_bias": 3.0,
       "food_horizon": 3.0,
-      "science_share": 0.8
+      "science_share": 1.0,
+      "science_floor": 100
     }
   },
   "agressif": {
@@ -22,16 +23,17 @@
     "regle": {
       "material_bias": 3.0,
       "food_horizon": 3.0,
-      "science_share": 0.8
+      "science_share": 0.15
     }
   },
   "batisseur": {
     "description": "Villes espacées et bien aménagées, gardées, peu belliqueuses ; riche plus que savant.",
     "style": {
       "tile_bias": 2.5,
-      "science_share": 0.3,
+      "science_share": 0.15,
       "garrison": 0.8,
-      "assault_ratio": 3.0
+      "assault_ratio": 3.0,
+      "wealth_horizon": 35
     },
     "regle": {
       "material_bias": 3.0,
@@ -44,7 +46,9 @@
       "science_share": 1.0,
       "assault_ratio": 3.0,
       "raid_turns": 4,
-      "exploration_tech": 0.5
+      "exploration_tech": 0.5,
+      "science_floor": 80,
+      "wealth_horizon": 0
     },
     "regle": {
       "material_bias": 3.0,
