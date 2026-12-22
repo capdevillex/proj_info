@@ -1,6 +1,7 @@
 from world.unit import UnitType, Soldier, Cavalry, Colon, Baby, Archer, Plane
 from world.biome import Biome
 from core.systems.movement import Movement
+from world.technology import kingdom_effect
 
 
 class Combat:
@@ -80,6 +81,10 @@ class Combat:
         # Stats directement depuis les classes d'unités
         attack  = attacker.BASE_ATTACK
         defense = defender.BASE_DEFENSE
+
+        # Bonus technologiques
+        attack  *= kingdom_effect(state, attacker.owner, "attack_bonus", 1.0)
+        defense *= kingdom_effect(state, defender.owner, "defense_bonus", 1.0)
 
         # Modificateur de type (triangle d'or (non))
         type_modifier = self.EFFECTIVENESS.get(attacker.unit_type, {}).get(defender.unit_type, 1.0)

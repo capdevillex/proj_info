@@ -10,6 +10,8 @@ technologies acquises d'un royaume s'additionnent. Clés utilisées :
     city_gold_bonus      or supplémentaire par ville
     growth_bonus         accélération de la croissance des villes (0.5 = +50 %)
     science_bonus        multiplicateur de science (0.25 = +25 %)
+    attack_bonus         multiplicateur d'attaque des unités
+    defense_bonus        multiplicateur de défense des unités
 """
 
 from dataclasses import dataclass, field
@@ -57,6 +59,19 @@ _TECHNOLOGIES = [
     Technology(
         "philosophie", "Philosophie", "Économie", 100, ("ecriture", "monnaie"),
         "+50 % de science", {"science_bonus": 0.5},
+    ),
+    # Militaire
+    Technology(
+        "forge", "Forge", "Militaire", 25, (),
+        "+10 % d'attaque", {"attack_bonus": 0.10},
+    ),
+    Technology(
+        "armures", "Armures", "Militaire", 40, ("forge",),
+        "+15 % de défense", {"defense_bonus": 0.15},
+    ),
+    Technology(
+        "tactique", "Tactique", "Militaire", 90, ("armures", "ecriture"),
+        "+15 % d'attaque", {"attack_bonus": 0.15},
     ),
 ]
 
