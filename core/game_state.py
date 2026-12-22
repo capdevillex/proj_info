@@ -5,6 +5,7 @@ from world.map import Map
 from world.unit import Unit
 from world.city import City
 from world.kingdom import Kingdom
+from world.technology import kingdom_effect
 
 
 class TurnPhase(Enum):
@@ -99,13 +100,23 @@ class GameState:
         return None
 
     # Visibilité
+    def _unit_vision(self, unit: Unit) -> int:
+        """Bitmask vu par une unité, élargi d'un anneau de tuiles par point de "vision_bonus"."""
+        mask = unit.get_visibility_mask(self.map)
+        for _ in range(int(kingdom_effect(self, unit.owner, "vision_bonus"))):
+            seen = [t for tile_id, t in self.map.tiles.items() if mask >> tile_id & 1]
+            for tile in seen:
+                for neighbor_id in tile.neighbors:
+                    mask |= 1 << neighbor_id
+        return mask
+
     def update_fow(self):
         """Met à jour les bitmasks de visibilité pour le joueur humain (current_player).
         Author : Victor"""
         self.visibility = 0
         for unit in self.units:
             if unit.owner == self.current_player:
-                self.visibility |= unit.get_visibility_mask(self.map)
+                self.visibility |= self._unit_vision(unit)
         for city in self.cities:
             if city.owner == self.current_player:
                 self.visibility |= city.get_visibility_mask(self.map)
@@ -126,7 +137,7 @@ class GameState:
         vis = 0
         for unit in self.units:
             if unit.owner == kingdom_id:
-                vis |= unit.get_visibility_mask(self.map)
+                vis |= self._unit_vision(unit)
         for city in self.cities:
             if city.owner == kingdom_id:
                 vis |= city.get_visibility_mask(self.map)

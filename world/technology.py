@@ -13,6 +13,7 @@ technologies acquises d'un royaume s'additionnent. Clés utilisées :
     attack_bonus         multiplicateur d'attaque des unités
     defense_bonus        multiplicateur de défense des unités
     movement_bonus       points de mouvement supplémentaires
+    vision_bonus         tuiles de vision supplémentaires pour les unités
 """
 
 from dataclasses import dataclass, field
@@ -76,7 +77,11 @@ _TECHNOLOGIES = [
     ),
     # Exploration
     Technology(
-        "equitation", "Équitation", "Exploration", 50, (),
+        "cartographie", "Cartographie", "Exploration", 20, (),
+        "+1 tuile de vision pour les unités", {"vision_bonus": 1},
+    ),
+    Technology(
+        "equitation", "Équitation", "Exploration", 50, ("cartographie",),
         "+1 point de mouvement", {"movement_bonus": 1},
     ),
     Technology(

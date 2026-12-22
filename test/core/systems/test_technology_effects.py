@@ -1,6 +1,7 @@
 """Tests des effets technologiques branchés hors de l'économie."""
 import pytest
 
+from core.game_state import GameState
 from core.systems.combat import Combat
 from core.systems.movement import Movement
 from helpers import MockGameState, make_linear_map
@@ -46,3 +47,19 @@ class TestMovement:
         assert 7 not in Movement.get_reachable_tiles(state, plane)
         state.kingdoms[0].researched |= {"equitation", "logistique"}
         assert 7 in Movement.get_reachable_tiles(state, plane)
+
+
+def test_vision_bonus():
+    state = GameState(60, 40, 7, tile_area=35, log=False)
+    tile_id = next(iter(state.map.tiles))
+    state.units = [Soldier(tile_id, owner=0)]
+    near = Movement.get_tiles_in_range(state.map, tile_id, 1) | {tile_id}
+    far = Movement.get_tiles_in_range(state.map, tile_id, 2) | {tile_id}
+    assert near != far
+
+    state.update_fow()
+    assert state.visibility == sum(1 << i for i in near)
+    state.kingdoms[0].researched.add("cartographie")
+    state.update_fow()
+    assert state.visibility == sum(1 << i for i in far)
+    assert state.get_kingdom_visibility(0) == state.visibility
