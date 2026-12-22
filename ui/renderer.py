@@ -41,6 +41,7 @@ _UNKNOWN_OWNER_COLOR = (150, 150, 150)  # propriétaire sans royaume enregistré
 _HOVER = ((255, 255, 255, 60), (255, 255, 255, 190))
 _REACHABLE = ((90, 160, 255, 95), (190, 222, 255, 230))
 _ATTACKABLE = ((255, 70, 60, 105), (255, 170, 150, 240))
+_GUIDE = ((244, 196, 92, 70), (255, 224, 130, 255))  # tuiles que désigne le tutoriel
 
 # Dimensions liées aux unités, en pixels de l'image du monde
 _BASE_SIZE = (16, 7)  # socle à la couleur du royaume
@@ -116,6 +117,7 @@ class RenderPipeline:
         self._view_key = None
         self._still_frames = 0
 
+        self.guide_tiles = frozenset()  # tuiles désignées par le tutoriel
         self._highlights = {}  # usage -> (clé, surface, position)
         self._city_sites = CitySites()  # hachures affichées avec un colon sélectionné
         self._control_marks = ControlMarks()  # zones de contrôle ennemies
@@ -239,6 +241,8 @@ class RenderPipeline:
                 self._control_marks.draw(screen, game_state, self.world.ids, view, unit)
             if unit.unit_type is UnitType.COLON:
                 self._city_sites.draw(screen, game_state, self.world.ids, view, unit.owner)
+        if self.guide_tiles:
+            self._draw_highlight(screen, view, "guide", self.guide_tiles, tiles, _GUIDE)
         if hovered_tile is not None and is_tile_known(game_state, hovered_tile.id):
             self._draw_highlight(
                 screen, view, "hover", frozenset((hovered_tile.id,)), tiles, _HOVER

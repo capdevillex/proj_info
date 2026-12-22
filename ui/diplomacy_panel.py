@@ -234,6 +234,16 @@ class DiplomacyPanel:
         """Emprise d'une zone sensible à l'écran."""
         return self._zones[key].move(self.rect.topleft)
 
+    def action_rect(self, kingdom_id: int, key: str) -> pygame.Rect:
+        """Où cliquer pour une action envers un royaume : d'abord sa ligne, puis le bouton."""
+        if kingdom_id == self.selected:
+            for i, action in enumerate(self._actions):
+                if action.key == key:
+                    return self.zone_rect(("action", i)).clip(
+                        self._views["detail"].move(self.rect.topleft))
+        zone = ("select", kingdom_id)
+        return self.zone_rect(zone) if zone in self._zones else pygame.Rect(0, 0, 0, 0)
+
     def _action(self, key):
         return (self._actions if key[0] == "action" else self._exchanges)[key[1]]
 

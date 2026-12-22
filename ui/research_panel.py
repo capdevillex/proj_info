@@ -266,6 +266,11 @@ class ResearchPanel:
             return card.left, card.right
         return None
 
+    def card_rect(self, tech_id: str) -> pygame.Rect:
+        """Partie visible de la carte d'une technologie, à l'écran ; vide si elle a défilé."""
+        card = self._cards[tech_id].clip(self._viewport)
+        return card.move(self.rect.topleft)
+
     # Zones sensibles, en coordonnées de l'écran
 
     def _local(self, pos) -> tuple[int, int]:

@@ -1,13 +1,13 @@
 """
-Écran de démarrage : choix des joueurs, des royaumes, de la carte et des cités-états.
+Écran de démarrage : choix des joueurs, des royaumes, de la carte et des cités-états, ou tutoriel.
 
 Les réglages (GameSettings) sont modifiés par des fonctions pures, séparées du dessin.
 Utilisation :
-    settings = StartScreen().run(screen, clock)  # None si l'on quitte
+    settings = StartScreen().run(screen, clock)  # TUTORIAL pour le tutoriel, None si l'on quitte
 """
 
 from dataclasses import replace
-from typing import Optional
+from typing import Optional, Union
 
 import pygame
 
@@ -25,7 +25,7 @@ from ui.palette import (
 )
 from ui.widgets import heading, pennant
 
-START, QUIT = "start", "quit"
+START, TUTORIAL, QUIT = "start", "tutorial", "quit"
 
 SEED_ROW = "seed"
 DIFFICULTY_ROW = "difficulty"
@@ -60,8 +60,8 @@ _STEP_SIZE = 30
 _LEVEL_WIDTH = 112
 _VALUE_WIDTH = 44
 _SWATCH = 18
-_BUTTON_SIZE = (244, 42)
-_BUTTON_GAP = 20
+_BUTTON_SIZE = (180, 42)
+_BUTTON_GAP = 10
 
 
 def step(settings: GameSettings, name: str, delta: int) -> GameSettings:
@@ -127,6 +127,7 @@ class StartScreen:
         }
         self.random_button = Button(0, 0, 110, _STEP_SIZE, "Aléatoire")
         self.start_button = Button(0, 0, *_BUTTON_SIZE, "Commencer (Entrée)", HEADING, primary=True)
+        self.tutorial_button = Button(0, 0, *_BUTTON_SIZE, "Tutoriel (T)", HEADING)
         self.quit_button = Button(0, 0, *_BUTTON_SIZE, "Quitter", HEADING)
         self._panel = pygame.Rect((0, 0), _PANEL_SIZE)
 
@@ -134,13 +135,13 @@ class StartScreen:
         levels = self.difficulty_buttons.values() if self.settings.ai_kingdoms else ()
         return [
             *self.step_buttons.values(), *levels, *self.map_size_buttons.values(),
-            self.random_button, self.start_button, self.quit_button,
+            self.random_button, self.start_button, self.tutorial_button, self.quit_button,
         ]
 
     # Entrées
 
     def handle_event(self, event) -> Optional[str]:
-        """Traite une entrée. Retourne START ou QUIT quand l'écran doit se fermer."""
+        """Traite une entrée. Retourne START, TUTORIAL ou QUIT quand l'écran doit se fermer."""
         if event.type == pygame.QUIT:
             return QUIT
         if event.type == pygame.KEYDOWN:
@@ -152,6 +153,8 @@ class StartScreen:
     def _handle_key(self, event) -> Optional[str]:
         if event.key in _START_KEYS:
             return START
+        if event.key == pygame.K_t:
+            return TUTORIAL
         name = ROWS[self.selected_row][0]
         digit = getattr(event, "unicode", "")
         if event.key in _MOVE_KEYS:
@@ -169,6 +172,8 @@ class StartScreen:
     def _handle_click(self, pos) -> Optional[str]:
         if self.start_button.is_clicked(pos):
             return START
+        if self.tutorial_button.is_clicked(pos):
+            return TUTORIAL
         if self.quit_button.is_clicked(pos):
             return QUIT
         for (name, delta), button in self.step_buttons.items():
@@ -223,10 +228,10 @@ class StartScreen:
             else:
                 self.step_buttons[name, -1].set_position(x, y)
                 self.step_buttons[name, 1].set_position(x + _STEP_SIZE + _VALUE_WIDTH, y)
-        x = self._panel.centerx - _BUTTON_SIZE[0] - _BUTTON_GAP // 2
         y = self._panel.bottom - _BUTTON_SIZE[1] - 40
-        self.start_button.set_position(x, y)
-        self.quit_button.set_position(x + _BUTTON_SIZE[0] + _BUTTON_GAP, y)
+        for i, button in enumerate((self.start_button, self.tutorial_button, self.quit_button)):
+            x = self._panel.centerx - _BUTTON_SIZE[0] // 2 + (i - 1) * (_BUTTON_SIZE[0] + _BUTTON_GAP)
+            button.set_position(x, y)
 
     def draw(self, screen, mouse_pos, dt: float = 0.016) -> None:
         """Dessine tout l'écran."""
@@ -292,8 +297,8 @@ class StartScreen:
         draw_panel(screen, box)
         draw_text(screen, "Génération de la carte…", C_TEXT_BRIGHT, HEADING, center=box.center)
 
-    def run(self, screen, clock, display=None, sound=None) -> Optional[GameSettings]:
-        """Affiche l'écran jusqu'au choix. Retourne les réglages, ou None si l'on quitte.
+    def run(self, screen, clock, display=None, sound=None) -> Union[GameSettings, str, None]:
+        """Affiche l'écran jusqu'au choix. Retourne les réglages, TUTORIAL, ou None si l'on quitte.
 
         Args:
             sound: réglage du son (SoundPanel) à proposer, et par lequel l'écran se fait entendre
@@ -312,14 +317,14 @@ class StartScreen:
                     continue
                 before = self.settings
                 action = self.handle_event(event)
-                if sound is not None and (action == START or self.settings != before):
+                if sound is not None and (action in (START, TUTORIAL) or self.settings != before):
                     sound.audio.play("click")
                 if action == QUIT:
                     return None
-                if action == START:
+                if action in (START, TUTORIAL):
                     self.draw_loading(screen)
                     display.flip()
-                    return self.settings
+                    return self.settings if action == START else TUTORIAL
             mouse = display.mouse()
             covered = sound is not None and sound.contains(mouse)
             self.draw(screen, (-1, -1) if covered else mouse, dt)

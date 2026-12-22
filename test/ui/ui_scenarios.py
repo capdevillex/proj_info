@@ -2130,6 +2130,7 @@ def start_screen_with_the_mouse():
     click(start.random_button)
     assert start.settings.seed is None
     assert click(start.start_button) == "start"
+    assert click(start.tutorial_button) == "tutorial"
     assert click(start.quit_button) == "quit"
 
 

@@ -8,6 +8,7 @@ Layout :
   - Inventaires de toutes les villes, par-dessus la carte (touche I)
   - Diplomatie, par-dessus la carte (touche P, ou bouton sous l'indicateur de tour)
   - Aide, par-dessus la carte (touche H, ou bouton « ? »)
+  - Tutoriel, sur la carte (voir ui/tutorial_guide.py)
   - Bouton "Fin du tour" bas droite (grand, bien visible)
   - Indicateur tour / joueur , coin haut droit
 """
@@ -73,6 +74,7 @@ from ui.tooltip_content import (
     missing_resources,
     unit_class_lines,
 )
+from ui.tutorial_guide import TutorialGuide
 from ui.ui_utils import compute_tile_size
 from ui.view_mode import (
     ViewMode,
@@ -219,6 +221,7 @@ class UIManager:
 
         #  Bouton de l'aide, à gauche de celui du son que place la boucle de jeu
         self.help_button = Button(x=0, y=0, width=30, height=26, text="?")
+        self.sound_rect = None  # emprise du réglage du son, que le tutoriel ne doit pas cacher
 
         #  Pulse animation fin de tour
         self._pulse_t = 0.0
@@ -238,6 +241,7 @@ class UIManager:
         self.diplomacy = DiplomacyDesk(self)
         self.handoff = HandoffScreen()
         self.help_panel = HelpPanel()
+        self.tutorial = TutorialGuide(self)
         self.fps_value = 60.0
 
         # --- Surface de fond de la sidebar (statique entre fin de tour et resize) ---
@@ -283,6 +287,7 @@ class UIManager:
         self.inventory_panel.reset()
         self.diplomacy.reset()
         self.help_panel.close()
+        self.tutorial.stop()
         self._enemy_owner = None
         self.notifications.clear()
         self.cancel_end_turn_confirmation()
@@ -296,6 +301,7 @@ class UIManager:
         def show(action):
             animator.play(engine.state, action)
             audio.observe(engine.state, action)
+            self.tutorial.observe(action)
 
         engine.on_action = show
 
@@ -605,6 +611,7 @@ class UIManager:
 
         self.tooltip.update(self._tooltip_key(mouse_pos), dt)
         self.notifications.update(dt)
+        self.tutorial.update(mouse_pos, dt)
 
         # Pulse bouton fin de tour
         self._pulse_t += dt * 2.0
@@ -614,6 +621,7 @@ class UIManager:
         """Author : Victor, completed by Xavier"""
         cw = int(self._sidebar_cur_w)
         sw, sh = self.screen_width, self.screen_height
+        self.tutorial.draw_map(screen)
 
         # --- Sidebar : rebuild uniquement si dirty ou resize ---
         hints = status_hints(self.view_mode, unit_label(selected_unit_type))
@@ -658,11 +666,12 @@ class UIManager:
         self.inventory_panel.draw(screen, self.game_engine.state, mouse_pos, self._draw_cost)
         self.diplomacy.panel.draw(screen, self.game_engine.state, mouse_pos)
         self.help_panel.draw(screen, mouse_pos)
+        self.tutorial.draw(screen)
 
         # Notifications, en haut de la carte, à gauche de l'indicateur de tour
-        self.notifications.draw(
-            screen, (cw + 12, 12, self._turn_indicator_rect().left - 12, sh - gc.STATUS_H - 12)
-        )
+        self.notifications.draw(screen, self.tutorial.message_bounds(
+            (cw + 12, 12, self._turn_indicator_rect().left - 12, sh - gc.STATUS_H - 12)
+        ))
 
         if self.diplomacy.dialog.visible:
             self.diplomacy.dialog.draw(screen)
@@ -923,6 +932,16 @@ class UIManager:
                     y += _CTX_ITEM_H + _CTX_ITEM_GAP
                 y += _CTX_CAT_GAP * 2 + 1
 
+    def menu_rect(self) -> pygame.Rect | None:
+        """Emprise du menu contextuel s'il est ouvert."""
+        return self._get_context_menu_rect() if self._context_menu_visible else None
+
+    def menu_entry_rect(self, is_wanted) -> pygame.Rect | None:
+        """Bouton du menu ouvert pour lequel is_wanted(action, contenu) est vrai, ou None."""
+        entries = self._context_all_btns if self._context_menu_visible else ()
+        return next((btn.rect for btn, action, payload, _ in entries if is_wanted(action, payload)),
+                    None)
+
     def _get_context_menu_rect(self) -> pygame.Rect | None:
         """Author : Victor"""
         if not self._context_categories:
@@ -1161,6 +1180,9 @@ class UIManager:
                 screen, self._end_turn_warning, C_GOLD,
                 max_width=right - x, midleft=(x, middle),
             ).right + 18
+        elif strip := self.tutorial.strip():
+            x = draw_glyph(screen, "target", C_GOLD, midleft=(x, middle)).right + 8
+            x = draw_text(screen, strip, C_GOLD, max_width=right - x, midleft=(x, middle)).right + 18
         elif self.hovered_tile:
             for text, color in tile_segments(self.game_engine.state, self.hovered_tile):
                 if x + text_width(text) > right:
@@ -1496,7 +1518,7 @@ class UIManager:
             return True
         if self.diplomacy_button.rect.collidepoint(mouse_pos):
             return True
-        if self.help_button.rect.collidepoint(mouse_pos):
+        if self.help_button.rect.collidepoint(mouse_pos) or self.tutorial.contains(mouse_pos):
             return True
 
         # Indicateur de tour (haut droite)

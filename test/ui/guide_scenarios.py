@@ -3,18 +3,26 @@
 Lancés par test_guide_scenarios.py. Usage manuel, depuis la racine :
     python test/ui/guide_scenarios.py [nom_du_scenario]
 """
+import os
 import sys
 import traceback
+from collections import defaultdict
+from contextlib import contextmanager
 
-from ui_scenarios import Game, _key, _mouse_event, _play  # prépare aussi l'environnement
+# Prépare aussi l'environnement
+from ui_scenarios import Game, _key, _mouse_event, _play, _tile_pos
 
 import pygame
 
 from config import GameConfig as gc
+from core.tutorial.stage import PLAYER, SETTINGS, capital
+from core.tutorial.steps import STEPS
+from ui import main
 from ui.fonts import text_width
 from ui.help_content import Table, help_pages
 from ui.help_panel import HelpPanel
-from ui.scale import logical_size
+from ui.scale import Display, logical_size, preference_path
+from ui.view_mode import ViewMode
 
 # Plus petite fenêtre, écran courant, puis 4K agrandi trois fois
 SIZES = ((888, 500), (1280, 720), (1920, 1080), logical_size((3840, 2160), 3))
@@ -96,12 +104,177 @@ def help_figures_follow_the_configuration():
     assert "{" not in "".join(p.title for p in help_pages(None))
 
 
+@contextmanager
+def _window(size=(888, 500), scale=1):
+    """Ouvre le jeu dans une fenêtre de cette taille, à cette échelle."""
+    original, path = Display._open, preference_path("scale")
+    Display._open = lambda self, _: pygame.display.set_mode(size)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(str(float(scale)), encoding="utf-8")
+    try:
+        yield
+    finally:
+        Display._open = original
+        path.unlink()
+
+
+@contextmanager
+def _held(*keys):
+    """Ces touches restent enfoncées."""
+    original, pressed = pygame.key.get_pressed, defaultdict(bool, dict.fromkeys(keys, True))
+    pygame.key.get_pressed = lambda: pressed
+    try:
+        yield
+    finally:
+        pygame.key.get_pressed = original
+
+
+class Pupil:
+    """Joueur qui découvre le jeu : il ne fait que ce que les flèches et les cadres lui montrent."""
+
+    def __init__(self):
+        self.ui = None
+        self.seen = []  # étapes affichées, dans l'ordre
+
+    @property
+    def guide(self):
+        return self.ui.tutorial
+
+    @property
+    def step(self):
+        return self.guide.tutorial.step
+
+    @property
+    def state(self):
+        return self.ui.game_engine.state
+
+    def watch(self, ui):
+        """Avant chaque image : note l'étape et vérifie que la carte ne cache rien d'utile."""
+        self.ui = ui
+        guide = ui.tutorial
+        if not guide.active or guide.rect.width == 0:
+            return
+        if not self.seen or self.seen[-1] != self.step.id:
+            self.seen.append(self.step.id)
+        if guide.compact:
+            assert guide.strip() and (guide._open_panel or ui.menu_rect() is not None), self.step.id
+            return
+        area = pygame.Rect(gc.SIDEBAR_WIDTH, 0, ui.screen_width - gc.SIDEBAR_WIDTH,
+                           ui.screen_height - gc.STATUS_H)
+        assert area.contains(guide.rect), (self.step.id, guide.rect)
+        shown = [ui.next_turn_button.rect, ui.quit_button.rect, ui.help_button.rect,
+                 ui.diplomacy_button.rect, ui._turn_indicator_rect(), ui.menu_rect(),
+                 guide.button_rect(), *(p.rect for p in ui.big_panels() if p.visible)]
+        assert guide.rect.collidelist([rect for rect in shown if rect]) == -1, self.step.id
+        for tile_id in guide._pointer.tiles:
+            tile = self.state.map.tiles[tile_id]
+            assert not guide.rect.collidepoint(_tile_pos(ui, tile)), self.step.id
+
+    def click(self, rect, button=1):
+        yield _mouse_event(self.ui, button, rect.center)
+        yield from self.wait()
+
+    def click_tile(self, tile_id, button=1):
+        pos = _tile_pos(self.ui, self.state.map.tiles[tile_id])
+        assert not self.ui.is_mouse_over_ui(pos), (self.step.id, tile_id, pos)
+        yield _mouse_event(self.ui, button, pos)
+        yield from self.wait()
+
+    def press(self, key):
+        yield _key(key)
+        yield from self.wait()
+
+    @staticmethod
+    def wait(frames=3):
+        for _ in range(frames):
+            yield []
+
+    def look_around(self):
+        with _held(pygame.K_d, pygame.K_s):
+            yield from self.wait(4)
+        yield [pygame.event.Event(pygame.MOUSEWHEEL, y=1)]
+        yield from self.wait(40)  # la vue glisse encore
+
+    def act(self):
+        """Un geste, celui que montre l'étape."""
+        guide, step, rect = self.guide, self.step, self.guide.button_rect()
+        pointer = guide._pointer
+        if step.id == "camera":
+            yield from self.look_around()
+        elif guide.compact and not step.goals:
+            yield from self.press(pygame.K_ESCAPE)
+        elif not step.goals:
+            yield from self.click(guide.next_button.rect)
+        elif rect is not None:
+            yield from self.click(rect)
+        elif guide._open_panel:
+            yield from self.press(pygame.K_ESCAPE)
+        else:
+            assert pointer.tiles, (step.id, pointer)
+            yield from self.click_tile(pointer.tiles[0], 3 if step.menu else 1)
+
+    def until(self, step_id):
+        """Joue jusqu'à voir cette étape."""
+        for _ in range(200):
+            if self.step.id == step_id:
+                return
+            if self.guide.tutorial.is_done:  # féliciter dure un moment, Entrée l'abrège
+                yield from self.press(pygame.K_RETURN)
+            else:
+                yield from self.act()
+        raise AssertionError(f"bloqué à l'étape {self.step.id}")
+
+    def skip_to(self, step_id):
+        """Passe les étapes par leur bouton jusqu'à celle-ci."""
+        for _ in STEPS:
+            if self.step.id == step_id:
+                return
+            yield from self.click(self.guide.skip_button.rect)
+        raise AssertionError(step_id)
+
+
+def _tutorial(frames, pupil, size=(888, 500), scale=1):
+    """Lance le tutoriel depuis l'écran d'accueil et y joue ces images."""
+    with _window(size, scale):
+        return _play(None, frames, pupil.watch, start=pygame.K_t)
+
+
+def whole_tutorial_by_following_the_arrows():
+    """Du premier au dernier écran, en ne cliquant que ce qui est montré, puis la partie continue."""
+    pupil = Pupil()
+
+    def frames():
+        yield from pupil.wait()
+        yield from pupil.until("deplacement")
+        yield from pupil.act()  # choisit la tuile bleue ; la suite arrive sans rien presser
+        for _ in range(400):
+            if pupil.step.id == "ville":
+                break
+            yield []
+        yield from pupil.until("fin")
+        yield from pupil.press(pygame.K_ESCAPE)  # l'aide, ouverte à l'étape précédente
+        state = pupil.state
+        assert len(state.get_cities_by_owner(PLAYER)) == 2 and state.turn < 25
+        yield from pupil.press(pygame.K_RETURN)
+        assert not pupil.guide.active and pupil.ui.game_engine.state is state
+        rival = [(u.tile_id, u.unit_type) for u in state.units if u.owner == 1]
+        turn = state.turn
+        for _ in range(12):
+            yield from pupil.press(pygame.K_SPACE)
+        assert state.turn > turn
+        assert [(u.tile_id, u.unit_type) for u in state.units if u.owner == 1] != rival
+
+    _tutorial(frames(), pupil)
+    assert pupil.seen == [step.id for step in STEPS]
+
+
 SCENARIOS = {
     scenario.__name__: scenario
     for scenario in (
         help_fits_every_window,
         help_opens_from_the_keyboard_and_the_button,
         help_figures_follow_the_configuration,
+        whole_tutorial_by_following_the_arrows,
     )
 }
 

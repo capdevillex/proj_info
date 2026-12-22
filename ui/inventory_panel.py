@@ -263,6 +263,13 @@ class InventoryPanel:
                     return key
         return None
 
+    def warehouse_rect(self) -> pygame.Rect:
+        """Bouton d'entrepôt le plus proche du haut, à défaut celui qui les améliore tous."""
+        for key in self._zones:
+            if key[0] == "upgrade" and self._view.contains(self._zones[key]):
+                return self.zone_rect(key)
+        return self.zone_rect(("upgrade_all",))
+
     def zone_rect(self, key) -> pygame.Rect:
         """Emprise d'une zone sensible à l'écran."""
         return self._zones[key].move(self.rect.topleft)

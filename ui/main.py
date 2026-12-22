@@ -8,6 +8,7 @@ from core.game_engine import GameEngine
 from core.new_game import GameSettings, add_kingdoms
 from core.ai.factory import register_controllers
 from core.persistence import save_game, load_game
+from core.tutorial import stage
 from ui.animation import read_enabled, write_enabled
 from ui.audio import Audio
 from ui.camera import Camera
@@ -15,12 +16,12 @@ from ui.end_screen import INPUT_EVENTS, EndScreen, end_summary
 from ui.labels import unit_label
 from ui.renderer import RenderPipeline
 from ui import fonts
-from ui.start_screen import StartScreen
+from ui.start_screen import TUTORIAL, StartScreen
 from ui.scale import Display, preference_path
 from ui.sound_panel import SoundPanel
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
-from ui.view_mode import visible_tile_ids
+from ui.view_mode import ViewMode, visible_tile_ids
 from utils.console import tolerate_unencodable_output
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.selector import UnitSelector
@@ -57,6 +58,22 @@ def _setup_game(
     return gs, engine
 
 
+def _new_game(settings: GameSettings | str) -> tuple[GameState, GameEngine]:
+    """Crée la partie choisie sur l'écran de départ : une partie ordinaire, ou TUTORIAL."""
+    if settings == TUTORIAL:
+        engine = stage.create_game()
+        return engine.state, engine
+    return _setup_game(settings.draw_seed(), settings)
+
+
+def _start_tutorial(ui_manager: UIManager, window_w: int, window_h: int) -> None:
+    """Guide la partie que l'on vient d'ouvrir, vue de près et en mode Joueur."""
+    if ui_manager.view_mode is not ViewMode.PLAYER:
+        ui_manager.set_view_mode(ViewMode.PLAYER)
+    ui_manager.center_on_kingdom(window_w, window_h)
+    ui_manager.tutorial.start()
+
+
 def _open_game(engine: GameEngine, ui_manager: UIManager, unit_selector: UnitSelector) -> None:
     """Affiche une partie neuve ou chargée, sans rien garder de la précédente."""
     unit_selector.deselect_unit()
@@ -77,6 +94,9 @@ def _open_game(engine: GameEngine, ui_manager: UIManager, unit_selector: UnitSel
 
 def _toggle_view_mode(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
     """Bascule entre les modes Joueur et Admin."""
+    if ui_manager.tutorial.active:
+        ui_manager.tutorial.refuse("Le mode Admin attendra la fin du tutoriel")
+        return
     # L'unité sélectionnée peut ne plus être contrôlable dans l'autre mode
     unit_selector.deselect_unit()
     ui_manager.set_view_mode(ui_manager.view_mode.toggled())
@@ -227,11 +247,13 @@ def main():
 
     audio = Audio(preference_path("audio"))
     sound_panel = SoundPanel(audio)
-    settings = StartScreen().run(display.screen, clock, display, sound_panel)
+    start_screen = StartScreen()
+    # Réglages des prochaines parties, ou TUTORIAL
+    settings = start_screen.run(display.screen, clock, display, sound_panel)
     if settings is None:
         pygame.quit()
         return
-    gs, game_engine = _setup_game(settings.draw_seed(), settings)
+    gs, game_engine = _new_game(settings)
 
     camera = Camera()
     renderer = RenderPipeline(font, gc.BIOME_COLORS)
@@ -240,6 +262,8 @@ def main():
     unit_selector = UnitSelector()
     end_screen = EndScreen()
     _open_game(game_engine, ui_manager, unit_selector)
+    if settings == TUTORIAL:
+        _start_tutorial(ui_manager, *display.screen.get_size())
 
     # Type d'unité à placer par défaut
     selected_unit_type = UnitType.SOLDIER
@@ -283,16 +307,24 @@ def main():
             if ui_manager.diplomacy.dialog.handle_event(event):
                 continue
 
+            if ui_manager.tutorial.handle_event(event):
+                ui_manager.cancel_end_turn_confirmation()
+                continue
+
             # Touches non-verrouillées (toujours actives)
             if event.type == pygame.KEYDOWN:
                 if event.key != pygame.K_SPACE:
                     ui_manager.cancel_end_turn_confirmation()
                 if event.key == pygame.K_r:
                     print(" --- Regenerating map --- ")
-                    gs, game_engine = _setup_game(settings.draw_seed(), settings)
+                    if settings == TUTORIAL and not ui_manager.tutorial.active:
+                        settings = GameSettings.from_state(gs)  # il est fini, on joue pour de bon
+                    gs, game_engine = _new_game(settings)
                     game_map = gs.map
                     tile_size = compute_tile_size(window_w, window_h, game_map)
                     _open_game(game_engine, ui_manager, unit_selector)
+                    if settings == TUTORIAL:
+                        _start_tutorial(ui_manager, window_w, window_h)
 
                 if event.key == pygame.K_c:
                     renderer.show_centers = not renderer.show_centers
@@ -300,7 +332,10 @@ def main():
                 if event.key == pygame.K_F6:
                     _toggle_animations(ui_manager)
 
-                if event.key == pygame.K_F5:
+                if event.key == pygame.K_F5 and ui_manager.tutorial.active:
+                    # Une sauvegarde ne retient pas les étapes, et l'ancienne vaut mieux
+                    ui_manager.tutorial.refuse("Le tutoriel ne se sauvegarde pas")
+                elif event.key == pygame.K_F5:
                     try:
                         save_path.parent.mkdir(parents=True, exist_ok=True)
                         save_game(gs, str(save_path))
@@ -321,6 +356,8 @@ def main():
                         print(f" --- Partie chargée : {save_path} --- ")
                     except FileNotFoundError:
                         print(f" --- Aucune sauvegarde trouvée : {save_path} --- ")
+                        if ui_manager.tutorial.active:
+                            ui_manager.tutorial.refuse("Aucune sauvegarde à charger")
                     except Exception as e:
                         print(f" --- Erreur de chargement : {e} --- ")
 
@@ -471,11 +508,26 @@ def main():
                     if hovered_tile:
                         ui_manager.open_construction_menu(hovered_tile)
 
+        if ui_manager.tutorial.pop_home():
+            ui_manager.tutorial.stop()
+            settings = start_screen.run(display.screen, clock, display, sound_panel)
+            if settings is None:
+                break
+            gs, game_engine = _new_game(settings)
+            game_map = gs.map
+            camera.reset()
+            _open_game(game_engine, ui_manager, unit_selector)
+            window_w, window_h = display.screen.get_size()
+            if settings == TUTORIAL:
+                _start_tutorial(ui_manager, window_w, window_h)
+            continue
+
         ui_manager.update_positions(window_w, window_h)
         quit_rect = ui_manager.quit_button.rect
         sound_panel.layout(
             (window_w, window_h), quit_rect.left - 6, quit_rect.bottom, ui_manager.is_covered
         )
+        ui_manager.sound_rect = sound_panel.rect if sound_panel.visible else sound_panel.icon
 
         # Entre deux joueurs humains, rien de la partie n'est mis à jour ni dessiné
         if ui_manager.handoff.visible:
