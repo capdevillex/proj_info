@@ -192,7 +192,7 @@ class Actor:
 
 def unit_shift(tile, is_city: bool) -> tuple:
     """Décalage des unités d'une tuile, pour laisser voir la ville ou le bâtiment."""
-    if is_city or any(c.name != "Route" for c in tile.constructions):
+    if is_city or tile.building is not None:
         return GARRISON_SHIFT
     return 0, 0
 

@@ -34,7 +34,7 @@ class Tile:
         self.biome = biome
         self.resource = resource
         self.units: List[Unit] = []
-        self.constructions: list = []  # liste de Construction (au plus une route + un bâtiment)
+        self.constructions: list = []  # liste de Construction (au plus une route, un port et un bâtiment)
 
     def _compute_center(self):
         """
@@ -52,6 +52,11 @@ class Tile:
         return self.biome in {
             Biome.WATER,
         }
+
+    @property
+    def building(self):
+        """Bâtiment de la tuile, ou None : ni une route ni un port n'en sont un."""
+        return next((c for c in self.constructions if c.IS_BUILDING), None)
 
     # ========== MÉTHODES POUR GÉRER LES UNITÉS ==========
 

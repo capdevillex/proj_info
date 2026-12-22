@@ -13,7 +13,6 @@ from ui.roads import draw_roads, road_segments
 from ui.sprites import load_image, team_image
 from ui.terrain import PIXELS_PER_CELL, Terrain
 from ui.view_mode import is_tile_known
-from world.construction import Road
 from world.resources import Resource
 
 # Images des bâtiments, par nom de construction. Un nom absent reçoit un repli générique.
@@ -251,7 +250,7 @@ class WorldImage:
         centers = {city.center_tile_id: city for city in state.cities}
         objects = []
         for tile in state.map.tiles.values():
-            building = next((c for c in tile.constructions if not isinstance(c, Road)), None)
+            building = tile.building
             city = centers.get(tile.id)
             has_resource = tile.resource and tile.resource != Resource.NONE
             if not (building or city or has_resource) or not is_tile_known(state, tile.id):

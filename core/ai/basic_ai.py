@@ -184,7 +184,7 @@ class BasicAI(BaseAI):
 
         Une tuile sans ressource ne produit rien, même bâtie : elle est ignorée.
         """
-        if tile.resource == Resource.NONE or any(c.name != "Route" for c in tile.constructions):
+        if tile.resource == Resource.NONE or tile.building is not None:
             return None
         kind = tile.resource.name[:-1]
         if kind == "FOOD":

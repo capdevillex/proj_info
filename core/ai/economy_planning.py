@@ -173,8 +173,8 @@ class EconomyMixin:
 
     @staticmethod
     def _is_vacant(tile) -> bool:
-        """Tuile sans bâtiment (une route n'en est pas un)."""
-        return all(c.name == "Route" for c in tile.constructions)
+        """Tuile sans bâtiment (ni une route ni un port n'en sont un)."""
+        return tile.building is None
 
     # ---------- Achats ----------
 

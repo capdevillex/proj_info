@@ -192,9 +192,8 @@ class Economy:
             hunger = self.food_need(city)
             for tile_id in sorted(city.tile_ids):
                 tile = view.tiles[tile_id]
-                built = [c for c in tile.constructions if c.name != "Route"]
-                if built:
-                    universities += isinstance(built[0], University)
+                if tile.building is not None:
+                    universities += isinstance(tile.building, University)
                     continue
                 kind, level = resource_kind(tile), resource_level(tile)
                 if kind == "GOLD":

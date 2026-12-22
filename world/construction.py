@@ -6,6 +6,7 @@ from world.tile import Tile
 
 class Construction:
     UPKEEP = 0  # or prélevé chaque tour au royaume dont une ville contrôle la tuile
+    IS_BUILDING = True  # occupe l'unique emplacement de bâtiment de la tuile
 
     def __init__(self, name, cost, tile: Tile):
         self.name = name
@@ -80,6 +81,7 @@ class Scierie(Construction):
 
 class Road(Construction):
     COST = {"stone": 1, "wood": 1}
+    IS_BUILDING = False
 
     def __init__(self, tile: Tile):
         super().__init__("Route", Road.COST, tile)
@@ -143,7 +145,7 @@ def available_constructions(tile: Tile, owning_city) -> list[type]:
     options = []
     if not any(isinstance(c, Road) for c in tile.constructions):
         options.append(Road)
-    if owning_city is None or any(not isinstance(c, Road) for c in tile.constructions):
+    if owning_city is None or tile.building is not None:
         return options
 
     if tile.biome in (Biome.PLAIN, Biome.FOREST):
