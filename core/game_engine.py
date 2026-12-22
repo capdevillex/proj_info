@@ -185,6 +185,71 @@ class GameEngine:
 
         return result
 
+    # ========== ACHATS ==========
+
+    @staticmethod
+    def unit_cost(unit_type: UnitType) -> Dict[str, int]:
+        """Coût d'achat d'une unité, par ressource (source unique pour l'UI et les IA)."""
+        return {"gold": UNIT_CLASS_MAP[unit_type].BASE_COST}
+
+    def can_afford(self, owner: int, cost: Dict[str, int]) -> bool:
+        """Indique si le royaume possède au moins les ressources demandées."""
+        resources = self.state.player_resources.get(owner, {})
+        return all(resources.get(res, 0) >= amount for res, amount in cost.items())
+
+    def _pay(self, owner: int, cost: Dict[str, int]) -> None:
+        """Débite un coût déjà validé par can_afford()."""
+        resources = self.state.player_resources[owner]
+        for res, amount in cost.items():
+            resources[res] -= amount
+
+    def buy_unit(self, unit_type: UnitType, tile_id: int, owner: int) -> Optional[Unit]:
+        """Achète une unité et la place sur une tuile du territoire d'une ville du royaume.
+
+        Returns:
+            L'unité créée, ou None si l'achat est refusé (rien n'est alors débité).
+        """
+        if not any(tile_id in city.tile_ids for city in self.state.get_cities_by_owner(owner)):
+            return None
+        cost = self.unit_cost(unit_type)
+        if not self.can_afford(owner, cost):
+            return None
+
+        unit = self.spawn_unit(unit_type, tile_id, owner)
+        if unit is not None:
+            self._pay(owner, cost)
+        return unit
+
+    def can_buy_tile(self, tile_id: int, city: City, owner: int) -> bool:
+        """Vérifie qu'une ville peut annexer une tuile, ressources comprises.
+
+        La tuile doit être terrestre, libre de toute ville, adjacente au territoire
+        et à CITY_EXTENSION_RADIUS tuiles au plus du centre.
+        """
+        tile = self.state.map.tiles.get(tile_id)
+        if city.owner != owner or tile is None or tile.is_water():
+            return False
+        if not tile.neighbors & city.tile_ids:
+            return False
+        if any(tile_id in other.tile_ids for other in self.state.cities):
+            return False
+        if not self.can_afford(owner, gc.TILE_BUY_COST):
+            return False
+        return self.state.map.dist(city.center_tile_id, tile_id) <= gc.CITY_EXTENSION_RADIUS
+
+    def buy_tile(self, tile_id: int, city: City, owner: int) -> bool:
+        """Annexe une tuile au territoire d'une ville du royaume.
+
+        Returns:
+            True si la tuile a été achetée, False si l'achat est refusé (rien n'est débité).
+        """
+        if not self.can_buy_tile(tile_id, city, owner):
+            return False
+        self._pay(owner, gc.TILE_BUY_COST)
+        city.tile_ids.add(tile_id)
+        self.visibility.update(self.state)
+        return True
+
     # ========== GESTION DES TOURS ==========
 
     def end_turn(self):

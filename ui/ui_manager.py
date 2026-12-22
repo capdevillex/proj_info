@@ -77,13 +77,13 @@ _CAT_UNITS_COLOR = (180, 35, 45)  # vert        : unités
 _CAT_TERRITORY_COLOR = (200, 160, 70)  # or     : territoire
 
 _UNIT_BUY_OPTIONS = [
-    (UnitType.SOLDIER, "Soldat", {"gold": Soldier.BASE_COST}),
-    (UnitType.ARCHER, "Archer", {"gold": Archer.BASE_COST}),
-    (UnitType.CAVALRY, "Cavalerie", {"gold": Cavalry.BASE_COST}),
-    (UnitType.COLON, "Colon", {"gold": Colon.BASE_COST}),
-    (UnitType.PLANE, "Avion", {"gold": UNIT_CLASS_MAP[UnitType.PLANE].BASE_COST}),
+    (UnitType.SOLDIER, "Soldat", GameEngine.unit_cost(UnitType.SOLDIER)),
+    (UnitType.ARCHER, "Archer", GameEngine.unit_cost(UnitType.ARCHER)),
+    (UnitType.CAVALRY, "Cavalerie", GameEngine.unit_cost(UnitType.CAVALRY)),
+    (UnitType.COLON, "Colon", GameEngine.unit_cost(UnitType.COLON)),
+    (UnitType.PLANE, "Avion", GameEngine.unit_cost(UnitType.PLANE)),
 ]
-_TILE_BUY_COST = {"gold": 10}
+_TILE_BUY_COST = gc.TILE_BUY_COST
 
 # --- Boutons de la sidebar ---
 _SIDE_BTN_X = 12

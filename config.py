@@ -58,6 +58,7 @@ class GameConfig:
 
     CITY_MIN_TURN_EXTENTION_AVAILABLE = [3, 5, 8, 13, 21, 34, 53, 89]
     CITY_EXTENSION_RADIUS = 3  # max de distance entre la province fondatrice et la nouvelle province pour pouvoir l'étendre
+    TILE_BUY_COST = {"gold": 10}  # annexion d'une tuile par une ville
 
     # Population des villes
     CITY_FOOD_PER_INHABITANT = 1  # nourriture consommée par habitant et par tour
