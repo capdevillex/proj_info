@@ -14,16 +14,18 @@ from core.ai.tactics import power
 from core.placement import hop_distances
 from core.systems.combat import Combat
 from core.systems.logistics import Logistics
-from world.unit import UnitType
+from world.unit import Archer, Soldier, UnitType
 
 # Assaut
 STAGING_DISTANCE = 5  # distance à la ville visée où l'armée se regroupe
 GATHER_RADIUS = 3
-POWER_PER_STEP = 10  # puissance défensive équivalant à un point de trajet de plus
+# Puissance d'une unité ordinaire en bonne santé (voir tactics.power)
+UNIT_POWER = (Soldier.BASE_ATTACK + Soldier.BASE_DEFENSE + Archer.BASE_ATTACK + Archer.BASE_DEFENSE) / 2
+POWER_PER_STEP = 0.7 * UNIT_POWER  # puissance défensive équivalant à un point de trajet de plus
 OBJECTIVE_LOYALTY = 0.7  # évite de changer de cible pour un léger avantage
 DANGER_AVERSION = 0.3  # points de trajet acceptés pour éviter un or de pertes
 DEFENDER_RADIUS = 3  # les ennemis à cette distance d'une ville la défendent
-MIN_ASSAULT_POWER = 55  # environ quatre unités en bonne santé
+MIN_ASSAULT_POWER = 4 * UNIT_POWER
 FORT_POWER_FACTOR = 1.4
 HOLD_ASSAULT_FACTOR = 0.5  # un assaut lancé n'est abandonné qu'en nette infériorité
 INTERCEPT_DISTANCE = 10  # trajet maximal pour secourir une ville menacée

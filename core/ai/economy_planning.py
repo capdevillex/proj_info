@@ -20,7 +20,8 @@ from world.technology import kingdom_effect
 from world.unit import UNIT_CLASS_MAP, UnitType
 
 # Finances et constructions
-GOLD_PER_FOOD = 0.4  # or d'impôt que rapporte, à terme, une nourriture par tour
+# Or d'impôt que rapporte, à terme, une nourriture par tour
+GOLD_PER_FOOD = 1 / (gc.CITY_INHABITANTS_PER_TAX_GOLD * (1 + gc.CITY_GROWTH_SURPLUS_THRESHOLD))
 MATERIAL_VALUE = 0.05  # valeur en or du bois, de la pierre et du fer, vite excédentaires
 SCARCE_VALUE = 0.6  # valeur du bois et de la pierre tant qu'ils freinent les constructions
 COMFORT_STOCK = 40  # stock de bois ou de pierre qui met à l'abri de la pénurie
@@ -31,7 +32,7 @@ YIELD_CONFIDENCE = 0.7  # une nourriture met plusieurs tours à devenir de l'imp
 MIN_SAVINGS = 0.5  # épargne supposée par tour d'un royaume dont le budget est à l'équilibre
 GOOD_TILE_YIELD = 2.0  # rendement (or par tour) à partir duquel une tuile passe avant tout
 # Part des revenus bruts consacrée aux Universités
-SCIENCE_SHARE = {Phase.EARLY: 0.15, Phase.MID: 0.3, Phase.LATE: 0.2}
+SCIENCE_SHARE = {Phase.EARLY: 0.0, Phase.MID: 0.15, Phase.LATE: 0.3}
 # Part des revenus bruts consacrée à l'entretien de l'armée, avant pondération
 ARMY_SHARE = {Phase.EARLY: 0.2, Phase.MID: 0.35, Phase.LATE: 0.7}
 MAX_ARMY = 60  # borne le temps de calcul du tour
