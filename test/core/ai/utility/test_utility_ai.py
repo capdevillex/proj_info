@@ -176,7 +176,7 @@ class TestArmy:
         engine, ai = make_game()
         city = add_city(engine.state, 1, 0, [1, 2])
         engine.spawn_unit(UnitType.SOLDIER, 3, owner=0)
-        set_gold(engine, 8)
+        set_gold(engine, engine.unit_cost(UnitType.SOLDIER)["gold"])
         engine.end_turn()
         [guard] = engine.state.map.tiles[city.center_tile_id].units
         assert guard.owner == 1

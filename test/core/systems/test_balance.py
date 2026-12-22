@@ -131,7 +131,7 @@ def test_duel_between_equals_lasts_4_to_10_attacks(unit_type):
     assert 4 <= attacks_to_death(*make_duel(unit_type, unit_type, biome)) <= 10
 
 
-@pytest.mark.parametrize("winner, loser", [(S, C), (A, S)])
+@pytest.mark.parametrize("winner, loser", [(S, C), (C, A), (A, S)])
 def test_triangle_at_equal_cost(winner, loser):
     assert win_rate(winner, loser) >= 0.75
 

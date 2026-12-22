@@ -148,7 +148,7 @@ class Soldier(Unit):
     BASE_DEFENSE = 8
     BASE_HP      = 100
     SIZE         = 4
-    BASE_COST    = 8
+    BASE_COST    = 20
     UPKEEP_COST  = 1
 
 class Cavalry(Unit):
@@ -160,7 +160,7 @@ class Cavalry(Unit):
     BASE_HP      = 80
     SIZE         = 4
     UPKEEP_COST  = 1
-    BASE_COST    = 150
+    BASE_COST    = 30
     DASH         = True
     ESCAPE       = True
 
@@ -173,7 +173,7 @@ class Archer(Unit):
     BASE_HP      = 60
     SIZE         = 4
     UPKEEP_COST  = 1
-    BASE_COST    = 10
+    BASE_COST    = 24
     SCOUT        = True
 
 class Colon(Unit):
@@ -185,7 +185,7 @@ class Colon(Unit):
     BASE_HP        = 100
     WATER_AFFINITY = True
     SIZE           = 4
-    BASE_COST      = 15
+    BASE_COST      = 25
     UPKEEP_COST    = 10
 
 class Plane(Unit):
@@ -197,7 +197,7 @@ class Plane(Unit):
     BASE_HP        = 50
     WATER_AFFINITY = True
     SIZE           = 4
-    BASE_COST      = 500
+    BASE_COST      = 200
     UPKEEP_COST    = 10
     FLY            = True
     SCOUT          = True
@@ -212,7 +212,7 @@ class Baby(Unit):
     BASE_HP        = 50
     SIZE           = 4
     UPKEEP_COST    = 1
-    BASE_COST      = 50
+    BASE_COST      = 30
 
 class Boat(Unit):
     UNIT_TYPE      = UnitType.BOAT
@@ -223,7 +223,7 @@ class Boat(Unit):
     BASE_HP        = 120
     SIZE           = 4
     UPKEEP_COST    = 1
-    BASE_COST      = 100
+    BASE_COST      = 40
     WATER_AFFINITY = True
     LAND_AFFINITY  = False
 
@@ -236,8 +236,8 @@ class Artillery(Unit):
     BASE_DEFENSE   = 2
     BASE_HP        = 50
     SIZE           = 4
-    UPKEEP_COST    = 3
-    BASE_COST      = 200
+    UPKEEP_COST    = 2
+    BASE_COST      = 60
     SIEGE          = True
     SPLASH_RADIUS  = 1
 
