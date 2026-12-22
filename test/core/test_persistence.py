@@ -1,0 +1,137 @@
+"""Tests d'aller-retour de la sauvegarde sur une vraie petite carte."""
+import json
+
+import pytest
+
+from core.game_engine import GameEngine
+from core.game_state import GameState, TurnPhase
+from core.persistence import save_game, load_game
+from world.city import City
+from world.construction import Farm, Road
+from world.kingdom import Kingdom
+from world.unit import Unit, UnitType
+
+
+def land_tiles(state):
+    return [t for t in state.map.tiles.values() if not t.is_water()]
+
+
+@pytest.fixture
+def game():
+    """Partie à deux royaumes : villes, unités, bâtiments et quelques tours joués."""
+    state = GameState(60, 40, 7, tile_area=35, log=False)
+    state.add_kingdom(
+        Kingdom(1, "Barbares", (190, 70, 60), is_ai=True, ai_params={"aggression": 0.8})
+    )
+    engine = GameEngine(state)
+    engine.setup_start_units()
+    # Les coins de la carte pouvant être en mer, les villes sont fondées sur la terre ferme
+    free = [t for t in land_tiles(state) if not t.has_units()]
+    for owner, tile in ((0, free[0]), (1, free[-1])):
+        engine.found_city(engine.spawn_unit(UnitType.COLON, tile.id, owner))
+    free[0].constructions += [Road(free[0]), Farm(free[0])]
+    soldier = engine.spawn_unit(UnitType.SOLDIER, free[1].id, 0)
+    for _ in range(4):
+        engine.end_turn()
+    soldier.hp = 42.5
+    soldier.has_moved = True
+    return engine
+
+
+@pytest.fixture
+def path(tmp_path):
+    return str(tmp_path / "partie.json")
+
+
+def edit_save(path, edit):
+    """Modifie une sauvegarde sur disque, pour simuler un ancien format."""
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    edit(data)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+
+
+class TestRoundTrip:
+    def test_saving_a_loaded_game_is_identical(self, game, path, tmp_path):
+        saved = save_game(game.state, path)
+        assert save_game(load_game(path), str(tmp_path / "bis.json")) == saved
+
+    def test_map_is_regenerated(self, game, path):
+        save_game(game.state, path)
+        loaded = load_game(path)
+
+        def describe(state):
+            return {
+                i: (t.biome, t.resource, t.center, t.neighbors) for i, t in state.map.tiles.items()
+            }
+
+        assert describe(loaded) == describe(game.state)
+
+    def test_global_state(self, game, path):
+        game.state.phase = TurnPhase.AI_TURN
+        game.state.use_fow = True
+        save_game(game.state, path)
+        loaded = load_game(path)
+        assert loaded.turn == 4
+        assert loaded.phase == TurnPhase.AI_TURN
+        assert loaded.turn_order == [0, 1]
+        assert (loaded.use_fow, loaded.use_ti) == (True, False)
+        assert loaded.discovered == game.state.discovered != 0
+        assert loaded.visibility == game.state.visibility
+        assert loaded.player_resources == game.state.player_resources
+        assert loaded.kingdoms == game.state.kingdoms
+
+    def test_units(self, game, path):
+        save_game(game.state, path)
+        loaded = load_game(path)
+        assert [vars(u) for u in loaded.units] == [vars(u) for u in game.state.units]
+        for unit in loaded.units:
+            assert loaded.map.tiles[unit.tile_id].units == [unit]
+
+    def test_cities(self, game, path):
+        save_game(game.state, path)
+        loaded = load_game(path)
+
+        def describe(city):
+            return {k: v for k, v in vars(city).items() if k != "state"}
+
+        assert [describe(c) for c in loaded.cities] == [describe(c) for c in game.state.cities]
+        assert all(c.state is loaded for c in loaded.cities)
+
+    def test_constructions(self, game, path):
+        save_game(game.state, path)
+        loaded = load_game(path)
+        tile_id = game.state.cities[0].center_tile_id
+        built = loaded.map.tiles[tile_id].constructions
+        assert [type(c) for c in built] == [Road, Farm]
+        assert all(c.tile is loaded.map.tiles[tile_id] for c in built)
+
+    def test_new_ids_do_not_collide(self, game, path):
+        save_game(game.state, path)
+        Unit._unit_counter = 0
+        City._next_id = 0
+        loaded = load_game(path)
+        free = next(t for t in land_tiles(loaded) if not t.has_units())
+        used = {u.id for u in loaded.units}
+        assert GameEngine(loaded).spawn_unit(UnitType.SOLDIER, free.id).id not in used
+        assert City("X", 0, free.id, loaded).id not in {c.id for c in loaded.cities}
+
+    def test_loaded_game_can_be_resumed(self, game, path):
+        save_game(game.state, path)
+        engine = GameEngine(load_game(path))
+        engine.end_turn()
+        assert engine.state.turn == 5
+
+
+class TestCompatibility:
+    def test_unknown_version_is_rejected(self, game, path):
+        save_game(game.state, path)
+        edit_save(path, lambda data: data.update(version=999))
+        with pytest.raises(ValueError):
+            load_game(path)
+
+    def test_old_save_without_upkeep_cost(self, game, path):
+        save_game(game.state, path)
+        edit_save(path, lambda data: [u.pop("upkeep_cost") for u in data["units"]])
+        assert all(u.upkeep_cost == u.UPKEEP_COST for u in load_game(path).units)
