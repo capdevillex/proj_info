@@ -214,6 +214,30 @@ class Bench:
 
         return self.measure(step, frames=10)
 
+    def animations(self, zoom):
+        """Toutes les unités de la carte se déplacent ou frappent sans cesse."""
+        from core.actions import UnitAttacked, UnitMoved
+
+        self.look(zoom)
+        state, animator = self.state, self.renderer.animator
+        tiles = state.map.tiles
+
+        def step(i):
+            if i % 30:
+                return
+            for unit in state.units:
+                origin = min(tiles[unit.tile_id].neighbors)
+                animator.play(state, UnitMoved(unit, origin))
+                target = next((u for n in sorted(tiles[unit.tile_id].neighbors)
+                               for u in tiles[n].units if u.owner != unit.owner), None)
+                if target is not None:
+                    animator.play(state, UnitAttacked(unit, target, 10, 5, []))
+
+        try:
+            return self.measure(step)
+        finally:
+            animator.clear()
+
     def scenarios(self) -> dict:
         """Nom -> scénario, à jouer avec puis sans brouillard."""
         return {
@@ -225,6 +249,9 @@ class Bench:
             "pan_zoom10": lambda: self.pan(10),
             "zoom": self.zoom_sweep,
             "selection_zoom3": lambda: self.selection(3),
+            "animations_zoom1": lambda: self.animations(1),
+            "animations_zoom3": lambda: self.animations(3),
+            "animations_zoom10": lambda: self.animations(10),
             "apres_action": lambda: self.after_action(3),
         }
 
