@@ -1,10 +1,6 @@
 -----------EN COURS------------
 
-Économie (agent externe, branche todo/entrepots)
-    Inventaire par ville (20 par ressource, 100 or) et entrepôts à trois niveaux
-    Bonus par niveau de +10/+20/+35 par ressource et +25/+50/+75 or
-    Conversion en or selon la population et les réserves minimales choisies
-    Transferts automatiques par marchand et constructions payées par la ville la plus proche
+(rien)
 
 -----------A FAIRE-------------
 
@@ -12,12 +8,22 @@ Vérifier en jeu la lisibilité à faible zoom et autour des villes denses
 Vérifier la mise à l’échelle de l’interface sur un écran 4K sous Wayland
 
 Équilibrage à vérifier après la refonte de l’économie
-    Mesurer la fréquence des victoires par richesse entre IA
+    Jouer les 20 premiers tours en partie humaine (stock de 20 par ressource, moment du premier entrepôt)
+    Réduire la part des victoires par richesse entre IA (62 % sur 40 parties, contre 25 % par technologie et 12 % par domination)
     Vérifier les dépenses de matériaux en partie humaine (départs sans fer et débouchés du bois et de la pierre en fin de partie)
     Mesurer l’efficacité de l’artillerie au regard de son coût
     Évaluer le profil d’IA scientifique
 
 ----------FAIT-----------------
+
+Économie par ville
+    Inventaire propre à chaque ville (20 par ressource, 100 or)
+    Entrepôts à trois niveaux (+10/+20/+35 par ressource, +25/+50/+75 or)
+    Conversion des surplus en or selon la population et les réserves minimales choisies
+    Marchand qui équilibre automatiquement les inventaires des villes
+    Constructions et unités payées par la ville la plus proche
+    Panneau de gestion des villes et prise en compte par les IA
+Mesure des victoires entre IA avec la nouvelle économie
 
 Sprite du marchand et recoloration selon le royaume
 Navigation, Astronomie et Intendance avec effets en jeu et évaluation par les IA
