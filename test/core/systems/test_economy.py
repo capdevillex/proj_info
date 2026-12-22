@@ -25,6 +25,8 @@ def make_city_mock(owner=0, production=None):
     city.production = production or {"food": 1, "wood": 0, "stone": 0, "iron": 0, "gold": 1}
     city.calculate_production = MagicMock()
     city.get_constructions_upkeep.return_value = 0
+    city.food_consumption = 0
+    city.update_population.return_value = 0
     return city
 
 
@@ -142,3 +144,46 @@ class TestEconomyUpdate:
         state.player_resources[0]["gold"] = 5
         econ.update(state)
         assert state.player_resources[0]["gold"] == 0
+
+
+class TestProcessPopulation:
+    """Villes réelles sans tuile : 1 nourriture produite par tour et par ville."""
+
+    def _make_state(self, *populations, food=0):
+        state = MockGameState(MockMap())
+        for population in populations:
+            city = City("X", 0, 0, state)
+            city.population = population
+            state.cities.append(city)
+        state.player_resources[0]["food"] = food
+        return state
+
+    def test_new_city_is_self_sufficient(self):
+        state = self._make_state(1)
+        for _ in range(30):
+            Economy().update(state)
+        assert state.cities[0].population == 1
+        assert state.player_resources[0]["food"] == 0
+
+    def test_stock_covers_deficit(self):
+        state = self._make_state(4, food=10)
+        Economy().update(state)
+        assert state.player_resources[0]["food"] == 10 + 1 - 4
+        assert state.cities[0].population == 4
+
+    def test_famine_empties_stock_and_kills(self):
+        state = self._make_state(4, food=1)
+        Economy().update(state)
+        assert state.player_resources[0]["food"] == 0
+        assert state.cities[0].population == 3
+
+    def test_famine_spares_self_sufficient_cities(self):
+        state = self._make_state(4, 1)
+        Economy().update(state)
+        assert [c.population for c in state.cities] == [3, 1]
+
+    def test_famine_stops_at_one_inhabitant(self):
+        state = self._make_state(4)
+        for _ in range(10):
+            Economy().update(state)
+        assert state.cities[0].population == 1

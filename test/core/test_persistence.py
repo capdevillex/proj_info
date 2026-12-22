@@ -131,6 +131,11 @@ class TestCompatibility:
         with pytest.raises(ValueError):
             load_game(path)
 
+    def test_old_save_without_growth(self, game, path):
+        save_game(game.state, path)
+        edit_save(path, lambda data: [c.pop("growth") for c in data["cities"]])
+        assert all(c.growth == 0 for c in load_game(path).cities)
+
     def test_old_save_without_upkeep_cost(self, game, path):
         save_game(game.state, path)
         edit_save(path, lambda data: [u.pop("upkeep_cost") for u in data["units"]])

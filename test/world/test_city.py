@@ -1,6 +1,7 @@
 """Tests unitaires pour world/city.py"""
 import pytest
 from unittest.mock import MagicMock
+from config import GameConfig as gc
 from world.biome import Biome
 from world.resources import Resource
 from world.city import City
@@ -192,6 +193,49 @@ class TestCityCalculateProduction:
         c.calculate_production(state.map)
         c.calculate_production(state.map)
         assert c.production["gold"] == 2  # pas d'accumulation double
+
+
+class TestCityPopulation:
+    def _make_city(self, population=1, food=1):
+        c = City("X", owner=0, center_tile_id=0, state=make_mock_state())
+        c.population = population
+        c.production["food"] = food
+        return c
+
+    def test_grows_after_enough_surplus_turns(self):
+        c = self._make_city(food=3)
+        changes = [c.update_population(famine=False) for _ in range(gc.CITY_GROWTH_TURNS)]
+        assert changes == [0] * (gc.CITY_GROWTH_TURNS - 1) + [1]
+        assert c.population == 2
+        assert c.growth == 0
+
+    def test_no_growth_at_threshold(self):
+        c = self._make_city(population=4, food=5)  # excédent / population = 0.25
+        for _ in range(10):
+            c.update_population(famine=False)
+        assert c.population == 4
+
+    def test_growth_converges(self):
+        c = self._make_city(food=10)
+        for _ in range(200):
+            c.update_population(famine=False)
+        assert c.population == 8  # 10 / 8 = 1.25 nourriture par habitant
+
+    def test_no_growth_during_famine(self):
+        c = self._make_city(food=10)
+        for _ in range(10):
+            c.update_population(famine=True)
+        assert c.population == 1
+
+    def test_population_raises_taxes_and_materials_but_not_food(self):
+        tiles = {0: make_tile(0, resource=Resource.WOOD3), 1: make_tile(1, resource=Resource.FOOD3)}
+        c = City("X", owner=0, center_tile_id=0, state=make_mock_state(tiles))
+        c.tile_ids.add(1)
+        c.population = 5
+        c.calculate_production(c.state.map)
+        assert c.production["gold"] == 1 + 2
+        assert c.production["wood"] == 3 + 1
+        assert c.production["food"] == 1 + 3
 
 
 class TestCityVisibilityMask:

@@ -58,6 +58,12 @@ class GameConfig:
 
     CITY_MIN_TURN_EXTENTION_AVAILABLE = [3, 5, 8, 13, 21, 34, 53, 89]
     CITY_EXTENSION_RADIUS = 3  # max de distance entre la province fondatrice et la nouvelle province pour pouvoir l'étendre
-    CITY_EXTENSION_FOOD_POP_MIN_RATION = (
-        1.25  # ration minimum de nourriture par habitant pour pouvoir étendre une ville
-    )
+
+    # Population des villes
+    CITY_FOOD_PER_INHABITANT = 1  # nourriture consommée par habitant et par tour
+    # Une ville croît si (production - consommation) / population dépasse ce seuil,
+    # c'est-à-dire si elle produit plus de 1.25 nourriture par habitant.
+    CITY_GROWTH_SURPLUS_THRESHOLD = 0.25
+    CITY_GROWTH_TURNS = 3  # tours d'excédent nécessaires pour gagner un habitant
+    CITY_INHABITANTS_PER_TAX_GOLD = 2  # nombre d'habitants supplémentaires par or d'impôt
+    CITY_MATERIALS_PER_INHABITANT = 0.1  # bonus de bois/pierre/fer par habitant supplémentaire

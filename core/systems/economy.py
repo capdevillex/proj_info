@@ -11,8 +11,31 @@ class Economy:
         # Calculer les ressources générées par les villes
         self.process_city_production(game_state)
 
+        # Nourrir les habitants, puis faire évoluer la population
+        self.process_population(game_state)
+
         # Prélever l'entretien de tous les royaumes
         self.process_upkeep(game_state)
+
+    def process_population(self, game_state: GameState):
+        """
+        Prélève la nourriture consommée par les villes et met à jour leur population.
+
+        Le stock est commun au royaume : une ville déficitaire est nourrie par les
+        autres. Il y a famine quand la production et le stock n'y suffisent plus ;
+        le stock est alors vidé (jamais négatif).
+        """
+        cities_by_owner = {}
+        for city in game_state.cities:
+            cities_by_owner.setdefault(city.owner, []).append(city)
+
+        for owner, cities in cities_by_owner.items():
+            resources = game_state.player_resources[owner]
+            food = resources["food"] - sum(city.food_consumption for city in cities)
+            resources["food"] = max(0, food)
+            for city in cities:
+                if city.update_population(famine=food < 0) < 0:
+                    print(f"Famine : la ville '{city.name}' perd un habitant ({city.population})")
 
     def process_upkeep(self, game_state: GameState):
         """

@@ -96,6 +96,7 @@ def save_game(state: GameState, path: str) -> dict:
                 "center_tile_id": c.center_tile_id,
                 "tile_ids": sorted(c.tile_ids),
                 "population": c.population,
+                "growth": c.growth,
                 "age": c.age,
                 "production": c.production,
             }
@@ -199,6 +200,7 @@ def load_game(path: str) -> GameState:
         c.id = cd["id"]
         c.tile_ids = set(cd["tile_ids"])
         c.population = cd["population"]
+        c.growth = cd.get("growth", 0.0)
         c.age = cd["age"]
         c.production = cd["production"]
         state.cities.append(c)

@@ -45,6 +45,7 @@ class City:
         self.constructions = (
             set()
         )  # constructions présentes dans la ville (ex: "farm", "mine", etc.)
+        self.growth = 0.0  # tours d'excédent alimentaire accumulés vers le prochain habitant
         self.age = 0  # nombre de tours depuis la fondation de la ville
 
         # Production de ressources par tour
@@ -130,7 +131,10 @@ class City:
         """
         Calcule la production de ressources de la ville en fonction des tuiles qu'elle contrôle.
 
-        La production dépend des ressources présentes sur chaque tuile.
+        La production dépend des ressources présentes sur chaque tuile, puis de la
+        population : au-delà du premier, les habitants rapportent de l'or (impôts) et
+        augmentent la récolte de matériaux. La nourriture n'en dépend pas, sans quoi la
+        croissance s'entretiendrait elle-même sans limite.
 
         Args:
             game_map (Map): La carte du jeu pour accéder aux tuiles
@@ -177,6 +181,50 @@ class City:
                         # "movement" et "science" ne sont pas des ressources stockées
                         if rss in self.production:
                             self.production[rss] += boost
+
+        extra_inhabitants = self.population - 1
+        self.production["gold"] += extra_inhabitants // gc.CITY_INHABITANTS_PER_TAX_GOLD
+        for rss in ("wood", "stone", "iron"):
+            self.production[rss] += int(
+                self.production[rss] * extra_inhabitants * gc.CITY_MATERIALS_PER_INHABITANT
+            )
+
+    @property
+    def food_consumption(self) -> int:
+        """Nourriture consommée par la ville à chaque tour."""
+        return self.population * gc.CITY_FOOD_PER_INHABITANT
+
+    def update_population(self, famine: bool) -> int:
+        """
+        Fait évoluer la population selon l'excédent alimentaire du tour.
+
+        Args:
+            famine: True si le royaume n'a pas pu nourrir toutes ses villes. Les villes
+                déficitaires perdent alors un habitant (jamais le dernier) et aucune
+                ville ne croît.
+
+        Returns:
+            int: variation de population (-1, 0 ou 1)
+        """
+        surplus = self.production["food"] - self.food_consumption
+
+        if famine:
+            self.growth = 0.0
+            if surplus < 0 and self.population > 1:
+                self.population -= 1
+                return -1
+            return 0
+
+        if surplus / self.population <= gc.CITY_GROWTH_SURPLUS_THRESHOLD:
+            self.growth = 0.0
+            return 0
+
+        self.growth += 1
+        if self.growth < gc.CITY_GROWTH_TURNS:
+            return 0
+        self.growth = 0.0
+        self.population += 1
+        return 1
 
     def get_constructions(self, game_map) -> list:
         """Retourne toutes les constructions bâties sur le territoire de la ville."""
