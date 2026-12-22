@@ -75,6 +75,32 @@ def _select_unit(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector)
     unit_selector.attackable_tiles = visible_tile_ids(state, unit_selector.attackable_tiles)
 
 
+def _attack_tile(
+    ui_manager: UIManager, unit_selector: UnitSelector, tile_id: int, tile_size: int
+) -> None:
+    """Attaque la tuile avec l'unité sélectionnée et affiche tous les dégâts échangés."""
+    engine, state = ui_manager.game_engine, ui_manager.game_engine.state
+    attacker = unit_selector.selected_unit
+    # Relevées avant l'attaque : les morts sont retirés du jeu et la vision change avec eux
+    attacker_tile_id = attacker.tile_id
+    visible_ids = visible_tile_ids(state, state.map.tiles)
+
+    result = engine.attack_unit(attacker, tile_id)
+    damages = [(tile_id, result["damage"]), (attacker_tile_id, result["counter_damage"])]
+    damages += [
+        (unit.tile_id, damage)
+        for unit, damage, _ in result["splash"]
+        if unit.tile_id in visible_ids  # ne pas trahir une victime cachée par le brouillard
+    ]
+    for damaged_tile_id, damage in damages:
+        if damage > 0:
+            ui_manager.renderer.add_damage_number(
+                damaged_tile_id, damage, state.map, tile_size, ui_manager.camera.zoom
+            )
+    if result["defender_killed"] or result["attacker_killed"]:
+        unit_selector.deselect_unit()
+
+
 def main():
     """
     Author : Victor and Xavier (modified back and forth at different places)
@@ -259,16 +285,9 @@ def main():
                                 unit_selector.deselect_unit()
                             # Vérifier si on attaque une unité ennemie (tuile rouge)
                             elif unit_selector.is_tile_attackable(hovered_tile.id):
-                                atk_result = game_engine.attack_unit(
-                                    unit_selector.selected_unit, hovered_tile.id
+                                _attack_tile(
+                                    ui_manager, unit_selector, hovered_tile.id, tile_size
                                 )
-                                if atk_result["success"] and atk_result["damage"] > 0:
-                                    renderer.add_damage_number(
-                                        hovered_tile.id, atk_result["damage"],
-                                        gs.map, tile_size, camera.zoom
-                                    )
-                                if atk_result["defender_killed"]:
-                                    unit_selector.deselect_unit()
                             # Sinon, essayer de se déplacer (tuile bleue)
                             else:
                                 if game_engine.move_unit(

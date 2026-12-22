@@ -525,7 +525,9 @@ class RenderPipeline:
         font_size = max(10, int(16 * cam_zoom))
         if font_size not in self._dmg_font_cache:
             self._dmg_font_cache[font_size] = pygame.font.SysFont(None, font_size)
-        surf = self._dmg_font_cache[font_size].render(f"-{int(damage)}", True, (255, 50, 50))
+        surf = self._dmg_font_cache[font_size].render(
+            f"-{max(1, round(damage))}", True, (255, 50, 50)  # une riposte peut valoir moins de 1
+        )
 
         self.damage_numbers.append({
             "world_x": cx * tile_size,

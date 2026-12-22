@@ -21,6 +21,7 @@ from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import GameState
 from core.systems.logistics import Logistics
+from ui import main
 from ui.camera import Camera
 from ui.end_screen import EndScreen
 from ui.renderer import RenderPipeline
@@ -29,6 +30,7 @@ from ui.ui_manager import UIManager
 from ui.view_mode import ViewMode
 from world.biome import Biome
 from world.construction import Construction
+from world.selector import UnitSelector
 from world.unit import UnitType
 
 SCREEN_SIZE = (1280, 720)
@@ -306,6 +308,55 @@ def menu_offers_what_the_engine_accepts():
         assert game.engine.build_construction(tile, name, 0), name
 
 
+def _duel(game, attacker_type, tile_ids):
+    """Place un attaquant du joueur puis un soldat ennemi par tuile, et sélectionne l'attaquant."""
+    game.ui.set_view_mode(ViewMode.ADMIN)
+    attacker = game.engine.spawn_unit(attacker_type, tile_ids[0], 0)
+    enemies = [game.engine.spawn_unit(UnitType.SOLDIER, i, 1) for i in tile_ids[1:]]
+    selector = UnitSelector()
+    selector.select_unit(attacker, game.state)
+    return attacker, enemies, selector
+
+
+def _land_neighbours(game):
+    """Trois tuiles de terre libres : la deuxième est voisine des deux autres."""
+    free = {t.id: t for t in game.free_land_tiles()}
+    for tile in free.values():
+        around = [i for i in sorted(tile.neighbors) if i in free]
+        if len(around) >= 2:
+            return [around[0], tile.id, around[1]]
+    raise AssertionError("carte sans terre")
+
+
+def attacker_killed_by_the_counter_is_deselected():
+    """Une unité tuée par la riposte n'est plus sélectionnée, et la riposte s'affiche."""
+    game = Game()
+    tiles = _land_neighbours(game)[:2]
+    attacker, _, selector = _duel(game, UnitType.SOLDIER, tiles)
+    attacker.hp = 0.1
+    main._attack_tile(game.ui, selector, tiles[1], 2)
+    assert attacker not in game.state.units
+    assert not selector.is_unit_selected()
+    assert len(game.renderer.damage_numbers) == 2
+
+
+def splash_damage_is_displayed():
+    """Les dégâts de zone s'affichent, sauf sur une unité cachée par le brouillard."""
+    for hidden in (False, True):
+        game = Game()
+        tiles = _land_neighbours(game)
+        _, _, selector = _duel(game, UnitType.ARTILLERY, tiles)
+        if hidden:
+            game.state.use_fow = True
+            game.state.visibility = (1 << tiles[0]) | (1 << tiles[1])
+        victims = [t for t in tiles[1:] if not (hidden and t == tiles[2])]
+        main._attack_tile(game.ui, selector, tiles[1], 2)
+        shown = {(n["world_x"], n["world_y"]) for n in game.renderer.damage_numbers}
+        centers = [game.state.map.tiles[t].center for t in tiles]
+        points = dict(zip(tiles, ((x * 2, y * 2) for x, y in centers)))
+        assert {t for t in tiles[1:] if points[t] in shown} == set(victims)
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -325,6 +376,8 @@ SCENARIOS = {
         supply_is_computed_once_per_action,
         menu_fits_in_the_default_window,
         menu_offers_what_the_engine_accepts,
+        attacker_killed_by_the_counter_is_deselected,
+        splash_damage_is_displayed,
     )
 }
 
