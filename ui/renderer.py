@@ -6,6 +6,7 @@ from pygame import base
 
 from core.game_state import GameState
 from ui.camera import world_to_screen
+from ui.sprites import crop_alpha, load_sprite, resize
 from world.construction import Farm, Mine, Road, Scierie
 from world.map import Map
 from world.resources import Resource
@@ -26,10 +27,16 @@ resource_scaling = {
 }
 
 
-def crop_alpha(surface):
-    """Recadre une surface SRCALPHA à son contenu non-transparent."""
-    rect = surface.get_bounding_rect()
-    return surface.subsurface(rect).copy()
+# Images des unités, par nom de UnitType. Un type absent reçoit un repli générique.
+UNIT_SPRITE_FILES = {
+    "SOLDIER": "soldat.png",
+    "ARCHER": "archer.png",
+    "CAVALRY": "cavalier.png",
+    "COLON": "colon.png",
+    "BABY": "baby.png",
+    "PLANE": "plane.png",
+    "BOAT": "boat.png",
+}
 
 
 class RenderPipeline:
@@ -55,17 +62,10 @@ class RenderPipeline:
 
         self.fps = 60
 
-        # dico avec les chemins des images des unités
-        self.unit_images = {
-            UnitType.SOLDIER: pygame.image.load(img_path / "soldat.png").convert_alpha(),
-            UnitType.ARCHER: pygame.image.load(img_path / "archer.png").convert_alpha(),
-            UnitType.CAVALRY: pygame.image.load(img_path / "cavalier.png").convert_alpha(),
-            UnitType.COLON: pygame.image.load(img_path / "colon.png").convert_alpha(),
-            UnitType.BABY: pygame.image.load(img_path / "baby.png").convert_alpha(),
-            UnitType.PLANE: pygame.image.load(img_path / "plane.png").convert_alpha(),
-            UnitType.BOAT:  pygame.image.load(img_path / "boat.png").convert_alpha(),
-        }
-        self.default_image = pygame.image.load(img_path / "soldat.png").convert_alpha()
+        # sprites des unités, tous à la même emprise
+        self._unit_sprites = {}
+        for unit_type in UnitType:
+            self.get_unit_sprite(unit_type)
         self.unit_cache = {}
         self.damage_numbers = []   # [{world_x, world_y, damage, ttl, max_ttl}]
         self._dmg_font_cache = {}
@@ -132,6 +132,14 @@ class RenderPipeline:
         tinted.blit(red_layer, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
         return tinted
 
+    def get_unit_sprite(self, unit_type):
+        """Retourne le sprite d'un type d'unité, ou un repli s'il n'a pas d'image."""
+        if unit_type not in self._unit_sprites:
+            file_name = UNIT_SPRITE_FILES.get(unit_type.name)
+            path = img_path / file_name if file_name else None
+            self._unit_sprites[unit_type] = load_sprite(path, unit_type.name)
+        return self._unit_sprites[unit_type]
+
     def get_unit_image(self, unit, size, red_tint=False):
         """
         Retourne l'image redimensionnée pour une unité donnée.
@@ -139,8 +147,7 @@ class RenderPipeline:
         """
         key = (unit.unit_type, size, red_tint)
         if key not in self.unit_cache:
-            base_image = self.unit_images.get(unit.unit_type, self.default_image)
-            scaled_img = pygame.transform.scale(base_image, (size, size))
+            scaled_img = resize(self.get_unit_sprite(unit.unit_type), (size, size))
             if red_tint:
                 scaled_img = self._apply_red_tint(scaled_img)
             self.unit_cache[key] = scaled_img
@@ -506,9 +513,9 @@ class RenderPipeline:
         Author : Victor
         """
         hp_ratio = max(0.0, unit.hp / unit.BASE_HP)
+        bar_y = cy + bar_w // 2 + 2  # sous le sprite, quelle que soit la longueur de la barre
         bar_w *= unit.BASE_HP / 75
         bar_h = max(3, bar_w // 8)
-        bar_y = cy + bar_w // 2 + 2
 
         is_enemy = unit.owner != 0
 
@@ -558,19 +565,16 @@ class RenderPipeline:
             for unit in tile.units:
                 if unit.owner != 0 and (tile_hidden_fow or tile_hidden_ti):
                     continue
-                # 1. Récupérer l'image associée au type de cette unité
-                base_image = self.unit_images.get(unit.unit_type, self.default_image)
-
-                # 2. Calculer la taille souhaitée
+                # 1. Calculer la taille souhaitée
                 base_diameter = unit.SIZE * 2
                 # quantization pour améliorer les performances du cache et éviter les tailles d'image trop petites
                 scaled_size = (base_diameter * cam.zoom // 4) * 4
-                scaled_size = max(1, scaled_size)
+                scaled_size = max(1, int(scaled_size))
 
-                # 3. Redimensionner LA bonne image
+                # 2. Récupérer l'image du type à cette taille
                 scaled_img = self.get_unit_image(unit, scaled_size, red_tint=unit.owner != 0)
 
-                # 4. Centrer et afficher
+                # 3. Centrer et afficher
                 img_rect = scaled_img.get_rect(center=(screen_x, screen_y))
 
                 # Pas de numéro ici, gestion de l'opacité
@@ -579,7 +583,7 @@ class RenderPipeline:
                 scaled_img.set_alpha(alpha)
                 screen.blit(scaled_img, img_rect)
 
-                # 5. Barre d'HP sous l'unité
+                # 4. Barre d'HP sous l'unité
                 self._draw_hp_bar(screen, screen_x, screen_y, unit, scaled_size)
 
     def render_cities(self, screen, game_state, cam, tile_size):

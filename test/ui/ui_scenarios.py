@@ -6,6 +6,7 @@ dans un processus séparé par test_ui_scenarios.py. Usage manuel, depuis la rac
 """
 import os
 import sys
+from enum import Enum
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
@@ -21,6 +22,7 @@ from core.game_engine import GameEngine
 from core.game_state import GameState
 from ui.camera import Camera
 from ui.renderer import RenderPipeline
+from ui.sprites import SPRITE_SIZE
 from ui.ui_manager import UIManager
 from world.biome import Biome
 from world.unit import UnitType
@@ -83,11 +85,29 @@ def draw_smoke():
     game.draw(tile)
 
 
+def units_share_the_same_footprint():
+    """Tous les sprites remplissent le même carré, sans marge sur leur grand côté."""
+    game = Game()
+    for unit_type in UnitType:
+        sprite = game.renderer.get_unit_sprite(unit_type)
+        assert sprite.get_size() == (SPRITE_SIZE, SPRITE_SIZE), unit_type
+        assert max(sprite.get_bounding_rect().size) >= SPRITE_SIZE * 0.98, unit_type
+
+
+def unit_without_image_gets_a_placeholder():
+    """Un type d'unité inconnu du rendu s'affiche avec un repli, sans exception."""
+    game = Game()
+    game.state.units[0].unit_type = Enum("FutureType", ["CATAPULT"]).CATAPULT
+    game.draw()
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
         menu_background_click_is_consumed,
         draw_smoke,
+        units_share_the_same_footprint,
+        unit_without_image_gets_a_placeholder,
     )
 }
 
