@@ -119,7 +119,7 @@ class TestEconomicEffects:
 
         before = turns_to_grow()
         kingdom.researched.add("irrigation")
-        assert (before, turns_to_grow()) == (3, 2)
+        assert (before, turns_to_grow()) == (4, 3)
 
     def test_get_effect(self, kingdom):
         kingdom.researched.add("monnaie")

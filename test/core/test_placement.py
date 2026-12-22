@@ -63,6 +63,16 @@ def test_crowded_start_units_stay_as_far_apart_as_possible():
     assert sorted(u.tile_id for u in state.units) == [0, 4, 8]
 
 
+def test_only_great_kingdoms_get_the_starting_stock(continent_map):
+    state = make_state(continent_map, ai_kingdoms=1)
+    engine = GameEngine(state)
+    engine.setup_start_units()
+    [city_state] = engine.setup_city_states(1)
+    for kingdom_id in (0, 1):
+        assert gc.START_RESOURCES.items() <= state.player_resources[kingdom_id].items()
+    assert set(state.player_resources[city_state.kingdom_id].values()) == {0}
+
+
 def test_start_units_on_cramped_map():
     state = make_state(make_grid_map(3, 1), ai_kingdoms=1)
     GameEngine(state).setup_start_units()

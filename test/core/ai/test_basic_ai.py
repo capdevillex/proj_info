@@ -4,6 +4,7 @@ import random
 import pytest
 
 from ai_helpers import add_city, make_grid_map, make_state
+from config import GameConfig as gc
 from core.ai.basic_ai import CITY_SPACING, BasicAI
 from core.game_engine import GameEngine
 from world.resources import Resource
@@ -169,7 +170,7 @@ class TestPurchases:
         engine, ai = make_game(expansion=1.0, aggression=0.0, defense=0.0)
         engine.state.map.tiles[1].resource = Resource.GOLD1
         city = add_city(engine.state, 1, 0)
-        set_gold(engine, 10)
+        set_gold(engine, gc.TILE_BUY_COST["gold"])
         play(engine, ai)
         assert 1 in city.tile_ids
 

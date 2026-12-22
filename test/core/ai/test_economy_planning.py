@@ -2,6 +2,7 @@
 import pytest
 
 from ai_helpers import add_city, discover_all, make_advanced_game, make_grid_map
+from config import GameConfig as gc
 from core.systems.economy import Economy
 from world.biome import Biome
 from world.resources import Resource
@@ -91,7 +92,7 @@ def test_invests_in_a_tile_to_afford_a_colon_sooner(game):
     engine, ai = game
     discover_all(engine)
     engine.state.map.tiles[CENTER + 2].resource = Resource.GOLD1
-    engine.state.player_resources[1]["gold"] = 10
+    engine.state.player_resources[1]["gold"] = gc.TILE_BUY_COST["gold"]
     play(engine, ai)
     assert CENTER + 2 in engine.state.cities[0].tile_ids
 

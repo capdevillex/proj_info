@@ -599,7 +599,7 @@ class GameEngine:
         return None
 
     def setup_start_units(self) -> None:
-        """Fait spawner un colon de départ pour chaque royaume enregistré.
+        """Donne à chaque grand royaume son stock (START_RESOURCES) et son colon de départ.
 
         L'ordre des coins suit l'ordre dans turn_order :
           index 0 → top_left, 1 → bottom_right, 2 → top_right, 3 → bottom_left, ...
@@ -625,6 +625,7 @@ class GameEngine:
             if tile_id is not None:
                 unit = self.spawn_unit(UnitType.COLON, tile_id, owner=kingdom_id)
                 starts.append(tile_id)
+                self.state.player_resources[kingdom_id].update(gc.START_RESOURCES)
                 if unit:
                     unit.upkeep_cost = 0  # colon de départ : entretien offert
             else:

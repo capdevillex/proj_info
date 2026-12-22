@@ -31,7 +31,7 @@ def _make_map():
 
 @pytest.fixture
 def engine():
-    """Une ville pour le joueur (or 4, nourriture 4, bois 3) et une pour l'IA 1."""
+    """Une ville pour le joueur (or 6, nourriture 4, bois 3) et une pour l'IA 1."""
     engine = GameEngine(make_state(_make_map(), ai_kingdoms=1), random.Random(0))
     add_city(engine.state, 0, 0, tiles=(FOREST, 6))
     add_city(engine.state, 1, 35)
@@ -116,8 +116,8 @@ def test_golden_age_is_applied_then_removed(engine, never):
     event = engine.events.trigger(engine.state, "golden_age", 0)
     assert event.level == "success"
     turns = gc.EVENT_DURATIONS["golden_age"]
-    boosted = 4 * gc.EVENT_GOLDEN_AGE_FACTOR
-    assert _productions(engine, "gold", turns + 1) == [boosted] * turns + [4]
+    boosted = 6 * gc.EVENT_GOLDEN_AGE_FACTOR
+    assert _productions(engine, "gold", turns + 1) == [boosted] * turns + [6]
     assert engine.state.active_events == []
 
 
@@ -125,13 +125,13 @@ def test_famine_only_reduces_food(engine, never):
     engine.events.trigger(engine.state, "famine", 0)
     engine.end_turn()
     assert engine.state.cities[0].production["food"] == 4 * gc.EVENT_FAMINE_FOOD_FACTOR
-    assert engine.state.cities[0].production["gold"] == 4
+    assert engine.state.cities[0].production["gold"] == 6
 
 
 def test_golden_age_does_not_leak_to_other_kingdoms(engine, never):
     engine.events.trigger(engine.state, "golden_age", 0)
     engine.end_turn()
-    assert engine.state.cities[1].production["gold"] == 1
+    assert engine.state.cities[1].production["gold"] == 3
 
 
 def test_revolt_strikes_one_city(engine, never):
@@ -159,7 +159,7 @@ def test_revolt_ends_when_the_city_is_captured(engine, never):
     engine.events.trigger(engine.state, "revolt", 0)
     engine.capture_city(engine.state.cities[0], 1)
     engine.end_turn()
-    assert engine.state.cities[0].production["gold"] == 4
+    assert engine.state.cities[0].production["gold"] == 6
     assert engine.state.active_events == [] and engine.last_events == []
 
 
@@ -253,7 +253,7 @@ def test_active_events_survive_reload(engine, never, tmp_path):
         loaded = load_game(str(path))
     assert loaded.active_events == engine.state.active_events
     reloaded = GameEngine(loaded)
-    assert _productions(reloaded, "gold", 4) == _productions(engine, "gold", 4) == [0, 0, 0, 4]
+    assert _productions(reloaded, "gold", 4) == _productions(engine, "gold", 4) == [0, 0, 0, 6]
     assert "active_events" in data
 
 

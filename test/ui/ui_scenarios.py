@@ -34,6 +34,7 @@ from ui.ui_manager import UIManager
 from ui.ui_utils import compute_tile_size
 from ui.view_mode import ViewMode
 from world.biome import Biome
+from world.city import City
 from world.construction import Construction
 from world.kingdom import Kingdom
 from world.selector import UnitSelector
@@ -658,12 +659,9 @@ def _hotseat_game():
     tiles = sorted(
         game.free_land_tiles(), key=lambda t: game.state.map.dist(first.center_tile_id, t.id)
     )
-    colon = game.engine.spawn_unit(UnitType.COLON, tiles[-1].id, 1)
-    assert game.engine.found_city(colon)
-    # Entre les deux, à l'écart qu'impose la fondation
-    between = next(t for t in tiles[len(tiles) // 2:] if game.engine.can_found_city(t.id))
-    colon = game.engine.spawn_unit(UnitType.COLON, between.id, 2)
-    assert game.engine.found_city(colon)
+    # Sans passer par des colons : la carte est trop petite pour l'écart imposé entre villes
+    for owner, tile in ((1, tiles[-1]), (2, tiles[len(tiles) // 2])):
+        game.state.add_city(City(f"Ville {owner}", owner, tile.id, game.state))
     game.state.settled_kingdoms = {0, 1, 2}
     return game
 

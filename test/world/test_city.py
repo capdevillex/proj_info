@@ -61,7 +61,7 @@ class TestCityInit:
         state = make_mock_state()
         c = City("X", owner=0, center_tile_id=0, state=state)
         assert c.production["food"] == 1
-        assert c.production["gold"] == 1
+        assert c.production["gold"] == 3
         assert c.production["wood"] == 0
         assert c.production["stone"] == 0
         assert c.production["iron"] == 0
@@ -103,7 +103,7 @@ class TestCityCalculateProduction:
         c = City("X", owner=0, center_tile_id=0, state=state)
         c.calculate_production(state.map)
         assert c.production["food"] == 1
-        assert c.production["gold"] == 1
+        assert c.production["gold"] == 3
         assert c.production["wood"] == 0
 
     def test_food1_tile_adds_1_food(self):
@@ -132,7 +132,7 @@ class TestCityCalculateProduction:
         state = self._make_state_with_tiles({0: t})
         c = City("X", owner=0, center_tile_id=0, state=state)
         c.calculate_production(state.map)
-        assert c.production["gold"] == 3  # base 1 + GOLD2 level 2
+        assert c.production["gold"] == 5  # base 3 + GOLD2 level 2
 
     def test_iron3_tile_adds_iron(self):
         t = make_tile(0, resource=Resource.IRON3)
@@ -192,7 +192,7 @@ class TestCityCalculateProduction:
         c = City("X", owner=0, center_tile_id=0, state=state)
         c.calculate_production(state.map)
         c.calculate_production(state.map)
-        assert c.production["gold"] == 2  # pas d'accumulation double
+        assert c.production["gold"] == 4  # pas d'accumulation double
 
 
 class TestCityPopulation:
@@ -233,7 +233,7 @@ class TestCityPopulation:
         c.tile_ids.add(1)
         c.population = 5
         c.calculate_production(c.state.map)
-        assert c.production["gold"] == 1 + 2
+        assert c.production["gold"] == 3 + 1  # base, puis 1 or pour 4 habitants de plus
         assert c.production["wood"] == 3 + 1
         assert c.production["food"] == 1 + 3
 

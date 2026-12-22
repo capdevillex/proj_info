@@ -57,13 +57,7 @@ class City:
         self.age = 0  # nombre de tours depuis la fondation de la ville
 
         # Production de ressources par tour
-        self.production: Dict[str, int] = {
-            "food": 1,
-            "wood": 0,
-            "stone": 0,
-            "iron": 0,
-            "gold": 1,
-        }
+        self.production: Dict[str, int] = dict(gc.CITY_BASE_PRODUCTION)
 
     def _add_tile(self, tile_id: int):
         """
@@ -148,13 +142,7 @@ class City:
             game_map (Map): La carte du jeu pour accéder aux tuiles
         """
         # Réinitialiser la production
-        self.production = {
-            "food": 1,
-            "wood": 0,
-            "stone": 0,
-            "iron": 0,
-            "gold": 1,
-        }
+        self.production = dict(gc.CITY_BASE_PRODUCTION)
 
         # Calculer la production pour chaque tuile
         for tile_id in self.tile_ids:

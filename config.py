@@ -60,16 +60,22 @@ class GameConfig:
     CITY_EXTENSION_RADIUS = 3  # max de distance entre la province fondatrice et la nouvelle province pour pouvoir l'étendre
     # Distance minimale, en tuiles, entre les centres de deux villes. Sans elle, aligner des
     # villes collées (or de base, tuiles gratuites) rapporte plus que toute autre dépense.
-    CITY_MIN_SPACING = 4
-    TILE_BUY_COST = {"gold": 10}  # annexion d'une tuile par une ville
+    CITY_MIN_SPACING = 5
+    TILE_BUY_COST = {"gold": 15}  # annexion d'une tuile par une ville
+
+    # Production d'une ville avant ses tuiles. L'or doit payer un premier soldat ou une tuile
+    # en quelques tours, même quand le site de départ est pauvre.
+    CITY_BASE_PRODUCTION = {"food": 1, "wood": 0, "stone": 0, "iron": 0, "gold": 3}
+    # Stock de départ d'un grand royaume : de quoi bâtir et acheter dès la première ville
+    START_RESOURCES = {"wood": 15, "stone": 5, "gold": 30}
 
     # Population des villes
     CITY_FOOD_PER_INHABITANT = 1  # nourriture consommée par habitant et par tour
     # Une ville croît si (production - consommation) / population dépasse ce seuil,
     # c'est-à-dire si elle produit plus de 1.25 nourriture par habitant.
     CITY_GROWTH_SURPLUS_THRESHOLD = 0.25
-    CITY_GROWTH_TURNS = 3  # tours d'excédent nécessaires pour gagner un habitant
-    CITY_INHABITANTS_PER_TAX_GOLD = 2  # nombre d'habitants supplémentaires par or d'impôt
+    CITY_GROWTH_TURNS = 4  # tours d'excédent nécessaires pour gagner un habitant
+    CITY_INHABITANTS_PER_TAX_GOLD = 4  # nombre d'habitants supplémentaires par or d'impôt
     CITY_MATERIALS_PER_INHABITANT = 0.1  # bonus de bois/pierre/fer par habitant supplémentaire
 
     # Conditions de victoire (voir core/systems/victory.py)
