@@ -74,3 +74,15 @@ class GameConfig:
     START_LAND_RADIUS = 2  # rayon autour du départ dans lequel on compte les terres
     START_MIN_LAND_AROUND = 12  # nombre minimal de tuiles terrestres dans ce rayon
     START_MIN_SPACING = 12  # distance minimale souhaitée entre deux départs
+    CITY_STATE_MIN_DISTANCE = 10  # distance visée entre une cité-état et tout autre royaume
+
+    # Cités-états : noms et couleurs piochés dans l'ordre
+    CITY_STATE_IDENTITIES = [
+        ("Raguse", (200, 160, 60)),
+        ("Samarcande", (150, 90, 190)),
+        ("Tyr", (70, 170, 180)),
+        ("Lhassa", (210, 120, 60)),
+        ("Zanzibar", (160, 160, 80)),
+        ("Novgorod", (120, 130, 160)),
+    ]
+    CITY_STATE_AI_PARAMS = {"aggression": 0.3, "exploration": 0.0, "expansion": 0.0, "defense": 1.0}

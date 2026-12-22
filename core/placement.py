@@ -9,6 +9,7 @@ from collections import deque
 from typing import Callable, Dict, Iterable, List, Optional, Set
 
 from config import GameConfig as gc
+from world.resources import Resource
 
 
 def hop_distances(
@@ -76,3 +77,26 @@ def viable_start_tiles(map_) -> List[int]:
             if len(around) >= gc.START_MIN_LAND_AROUND:
                 viable.append(tile_id)
     return viable or list(masses[0])
+
+
+def resource_level(tile) -> int:
+    """Niveau (0 à 3) de la ressource d'une tuile."""
+    return 0 if tile.resource == Resource.NONE else int(tile.resource.name[-1])
+
+
+def pick_city_state_tile(map_, candidates: Iterable[int], occupied: Iterable[int]) -> Optional[int]:
+    """Choisit l'emplacement d'une cité-état, loin des tuiles déjà occupées.
+
+    Au-delà de CITY_STATE_MIN_DISTANCE tuiles, l'éloignement ne compte plus et c'est
+    la richesse des alentours qui départage les emplacements.
+    """
+    distances = hop_distances(map_, occupied)
+
+    def score(tile_id):
+        tile = map_.tiles[tile_id]
+        wealth = resource_level(tile) + sum(resource_level(map_.tiles[n]) for n in tile.neighbors)
+        far = min(distances.get(tile_id, gc.CITY_STATE_MIN_DISTANCE), gc.CITY_STATE_MIN_DISTANCE)
+        return far, wealth, -tile_id
+
+    free = [t for t in candidates if distances.get(t) != 0]
+    return max(free, key=score, default=None)

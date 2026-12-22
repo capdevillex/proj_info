@@ -60,3 +60,35 @@ def test_start_units_on_cramped_map():
     state = make_state(make_grid_map(3, 1), ai_kingdoms=1)
     GameEngine(state).setup_start_units()
     assert len({u.tile_id for u in state.units}) == 2
+
+
+def test_city_states_are_founded_far_from_starts(continent_map):
+    state = make_state(continent_map, ai_kingdoms=1)
+    engine = GameEngine(state)
+    engine.setup_start_units()
+    starts = [u.tile_id for u in state.units]
+    created = engine.setup_city_states(2)
+
+    assert [k.kingdom_id for k in created] == [2, 3]
+    for kingdom in created:
+        assert kingdom.is_ai and kingdom.is_city_state
+        (city,) = state.get_cities_by_owner(kingdom.kingdom_id)
+        assert city.name == kingdom.name
+        garrison = state.map.tiles[city.center_tile_id].units
+        assert [u.owner for u in garrison] == [kingdom.kingdom_id]
+        assert all(
+            continent_map.dist(city.center_tile_id, s) >= gc.CITY_STATE_MIN_DISTANCE for s in starts
+        )
+
+
+def test_city_states_get_no_start_colon(continent_map):
+    state = make_state(continent_map)
+    engine = GameEngine(state)
+    engine.setup_city_states(1)
+    engine.setup_start_units()
+    assert [u.owner for u in state.units if u.unit_type == UnitType.COLON] == [0]
+
+
+def test_city_states_stop_when_map_is_full():
+    engine = GameEngine(make_state(make_grid_map(2, 1)))
+    assert len(engine.setup_city_states(5)) == 2

@@ -1,13 +1,14 @@
-from typing import Dict, Iterable, Optional
+from typing import Dict, Iterable, List, Optional
 
 from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics
 from core.ai.base_ai import BaseAI
-from core.placement import hop_distances, viable_start_tiles
+from core.placement import hop_distances, pick_city_state_tile, viable_start_tiles
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.construction import CONSTRUCTION_CLASSES, available_constructions
 from world.city import City
 from world.biome import Biome
+from world.kingdom import Kingdom
 from config import GameConfig as gc
 import random
 import traceback
@@ -518,7 +519,10 @@ class GameEngine:
         corners = ["top_left", "bottom_right", "top_right", "bottom_left"]
         viable = viable_start_tiles(self.state.map)
         starts = []
-        for i, kingdom_id in enumerate(self.state.turn_order):
+        kingdom_ids = [
+            kid for kid in self.state.turn_order if not self.state.get_kingdom(kid).is_city_state
+        ]
+        for i, kingdom_id in enumerate(kingdom_ids):
             corner = corners[i % len(corners)]
             too_close = hop_distances(self.state.map, starts, limit=gc.START_MIN_SPACING - 1)
             spaced = [t for t in viable if t not in too_close]
@@ -535,6 +539,38 @@ class GameEngine:
         """Choisit la recherche en cours d'un royaume. Retourne False si elle est impossible."""
         kingdom = self.state.get_kingdom(kingdom_id)
         return kingdom is not None and self.research.start(kingdom, tech_id)
+
+    def setup_city_states(self, count: int) -> List[Kingdom]:
+        """Crée des cités-états : royaumes IA dont l'unique ville est déjà fondée et gardée.
+
+        À appeler après setup_start_units(), car elles sont placées loin des unités et
+        des villes existantes. Les contrôleurs sont enregistrés à part.
+
+        Returns:
+            Les royaumes créés, moins de count si la carte ou les identités manquent.
+        """
+        viable = viable_start_tiles(self.state.map)
+        created = []
+        for name, color in gc.CITY_STATE_IDENTITIES[:count]:
+            occupied = [u.tile_id for u in self.state.units]
+            occupied += [tile_id for city in self.state.cities for tile_id in city.tile_ids]
+            tile_id = pick_city_state_tile(self.state.map, viable, occupied)
+            if tile_id is None:
+                break
+
+            kingdom = Kingdom(
+                kingdom_id=max(k.kingdom_id for k in self.state.kingdoms) + 1,
+                name=name,
+                color=color,
+                is_ai=True,
+                is_city_state=True,
+                ai_params=dict(gc.CITY_STATE_AI_PARAMS),
+            )
+            self.state.add_kingdom(kingdom)
+            self.found_city(self.spawn_unit(UnitType.COLON, tile_id, kingdom.kingdom_id), name)
+            self.spawn_unit(UnitType.SOLDIER, tile_id, kingdom.kingdom_id)
+            created.append(kingdom)
+        return created
 
     def build_construction(self, tile, construction_name: str, player: int) -> bool:
         """Construit un bâtiment sur la tuile si le joueur a les ressources nécessaires.
