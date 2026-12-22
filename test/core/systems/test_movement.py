@@ -1,15 +1,6 @@
-"""Tests unitaires pour core/systems/movement.py
-
-NOTE sur le bug détecté (movement.py lignes ~234-239) :
-    Le contrôle d'affinité à l'eau (`if not unit.water_affinity and tile.is_water()`)
-    est indenté à l'intérieur du bloc `if not unit.land_affinity` (code mort après un
-    `continue`). En conséquence, les unités terrestres sans water_affinity peuvent
-    actuellement se déplacer sur des tuiles d'eau — ce qui est un bug.
-    Les tests marqués `xfail` reflètent le comportement ATTENDU et échoueront jusqu'à
-    la correction du bug.
-"""
+"""Tests unitaires pour core/systems/movement.py"""
 import pytest
-from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Boat, Plane
+from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby, Boat, Plane
 from world.biome import Biome
 from core.systems.movement import Movement
 from helpers import make_tile, make_linear_map, MockMap, MockGameState
@@ -327,3 +318,38 @@ class TestNoDebugOutput:
 
     def test_get_reachable_tiles_has_docstring(self):
         assert Movement.get_reachable_tiles.__doc__
+
+
+#  Affinité terre / eau
+
+def make_chain(*biomes):
+    """État dont les tuiles 0 ↔ 1 ↔ … portent les biomes donnés."""
+    map_ = make_linear_map(len(biomes))
+    for tile_id, biome in enumerate(biomes):
+        map_.tiles[tile_id].biome = biome
+    return MockGameState(map_)
+
+
+class TestTerrainAffinity:
+    def test_unit_without_water_affinity_cannot_stop_on_water(self, monkeypatch):
+        """Même si l'eau a un coût fini pour elle, l'affinité doit la bloquer."""
+        monkeypatch.setitem(Movement.UNIT_TERRAIN_MODIFIERS, UnitType.SOLDIER, {Biome.WATER: 1})
+        state = make_chain(Biome.PLAIN, Biome.WATER)
+        assert Movement.get_reachable_tiles(state, Soldier(tile_id=0)) == set()
+
+    def test_baby_cannot_cross_water(self):
+        state = make_chain(Biome.PLAIN, Biome.WATER, Biome.PLAIN)
+        assert Movement.get_reachable_tiles(state, Baby(tile_id=0)) == set()
+
+    def test_boat_sails_on_water_only(self):
+        state = make_chain(Biome.WATER, Biome.WATER, Biome.PLAIN)
+        assert Movement.get_reachable_tiles(state, Boat(tile_id=0)) == {1}
+
+    @pytest.mark.parametrize("land", [b for b in Biome if b != Biome.WATER])
+    def test_boat_cannot_cross_land(self, land):
+        state = make_chain(Biome.WATER, land, Biome.WATER)
+        assert Movement.get_reachable_tiles(state, Boat(tile_id=0)) == set()
+
+    def test_plane_ignores_terrain(self):
+        state = make_chain(Biome.PLAIN, Biome.WATER, Biome.MOUNTAIN)
+        assert Movement.get_reachable_tiles(state, Plane(tile_id=0)) == {1, 2}

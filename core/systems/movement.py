@@ -55,18 +55,21 @@ class Movement:
             Biome.WATER: 1,
             Biome.DESERT: 1,
         },
-        UnitType.BABY: {Biome.WATER: 2
-        },  # Pareil que soldat
+        UnitType.BABY: {},  # Pareil que soldat
         UnitType.PLANE: {
             Biome.MOUNTAIN: 1,
             Biome.FOREST: 1,
             Biome.WATER: 1,
             Biome.DESERT: 1,},
 
-    UnitType.BOAT: {Biome.MOUNTAIN: 1,
-            Biome.FOREST: 1,
+        UnitType.BOAT: {  # Le bateau ne traverse que l'eau
             Biome.WATER: 1,
-            Biome.DESERT: 1,}
+            Biome.BLANK: float("inf"),
+            Biome.PLAIN: float("inf"),
+            Biome.FOREST: float("inf"),
+            Biome.MOUNTAIN: float("inf"),
+            Biome.DESERT: float("inf"),
+        },
 
             }
     @staticmethod
@@ -240,11 +243,11 @@ class Movement:
                 if tile.has_units():
                     continue
 
+                # On respecte l'affinité avec la terre et avec l'eau
                 if not unit.land_affinity and not tile.is_water():
                     continue
-                # On respecte l'affinité avec l'eau
-                    if not unit.water_affinity and tile.is_water():
-                        continue
+                if not unit.water_affinity and tile.is_water():
+                    continue
 
                 reachable.add(tile_id)
 
