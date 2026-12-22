@@ -28,6 +28,7 @@ Les prix des unités incluent désormais des matériaux. Une quantité rouge sig
 
 ## Économie
 
+- **I**, ou le bouton de la barre latérale, ouvre les inventaires de toutes vos villes : stocks et variation par tour, minimum à garder avant conversion en or (par inventaire ou partout à la fois), entrepôts à améliorer. Les pénuries à venir, les surplus perdus et les villes isolées y sont signalés.
 - Les villes d'un royaume reliées par une route continue partagent un même inventaire de nourriture, de bois, de pierre et de fer, dont la capacité est la somme des leurs. La route doit entrer dans le territoire de chacune, sans traverser celui d'un autre royaume.
 - L'or est commun à tout le royaume, même sans route.
 - Une dépense est payée par l'inventaire de la ville la plus proche, donc celui de son réseau, et par l'or du royaume.

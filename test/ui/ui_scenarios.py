@@ -589,6 +589,232 @@ def city_panel_manages_the_inventory():
     assert not panel.visible
 
 
+def _kingdom_of(game, count, linked=False):
+    """Donne au joueur `count` villes d'un même continent, toutes reliées ou toutes isolées."""
+    tiles = game.state.map.tiles
+    best = []
+    for start in tiles:
+        found, queue = {start}, [start]
+        while queue and not tiles[start].is_water():
+            for n in sorted(tiles[queue.pop()].neighbors - found):
+                if not tiles[n].is_water():
+                    found.add(n)
+                    queue.append(n)
+        best = max(best, sorted(found), key=len)
+    for i, tile_id in enumerate(best[:count]):
+        game.state.add_city(City(f"Ville {i + 1}", 0, tile_id, game.state))
+    if linked:
+        for tile_id in best:
+            tiles[tile_id].constructions.append(Road(tiles[tile_id]))
+    return game.state.get_cities_by_owner(0)
+
+
+def _inventory_zone(game, *key):
+    """Centre, à l'écran, d'une zone sensible du panneau des inventaires."""
+    return game.ui.inventory_panel.zone_rect(key).center
+
+
+def inventory_panel_manages_every_city():
+    """Minimums et entrepôts se règlent par inventaire ou partout, sans toucher aux rivaux."""
+    game = Game()
+    first, second = _kingdom_of(game, 2)
+    rival = City("Rivale", 1, max(game.state.map.tiles), game.state)
+    game.state.add_city(rival)
+    panel = game.ui.inventory_panel
+    assert game.click(game.ui.inventory_button.rect.center) == "inventory_panel" and panel.visible
+    assert list(panel._cities) == [first.id, second.id]
+    game.draw()
+
+    assert game.click(_inventory_zone(game, "step", second.id, "wood", -1)) == "inventory_panel"
+    assert (first.reserve("wood"), second.reserve("wood")) == (20, 15)
+    game.click(_inventory_zone(game, "keep", "wood", 0.5))
+    assert (first.reserve("wood"), second.reserve("wood")) == (10, 10)
+    game.click(_inventory_zone(game, "keep", "wood", 1))
+    assert first.reserves == second.reserves == rival.reserves == {}
+
+    first.stock.update(wood=20, stone=20)
+    game.draw()
+    game.click(_inventory_zone(game, "upgrade", second.id))
+    assert second.warehouse == 0  # trop cher
+    game.click(_inventory_zone(game, "upgrade_all"))
+    assert (first.warehouse, second.warehouse, first.stock["wood"]) == (1, 0, 5)
+    second.stock.update(wood=20, stone=20)
+    game.draw()
+    game.click(_inventory_zone(game, "upgrade", second.id))
+    assert second.warehouse == 1 and rival.warehouse == 0
+
+    game.click(_inventory_zone(game, "manage", second.id))
+    assert game.ui.city_panel.city is second and not panel.visible
+    game.ui.toggle_inventory_panel()
+    assert not game.ui.city_panel.visible
+    game.click(_inventory_zone(game, "center", second.id))
+    x, y = game.state.map.tiles[second.center_tile_id].center
+    size = compute_tile_size(*SCREEN_SIZE)
+    camera = game.camera
+    pos = world_to_screen(x * size, y * size, camera.x, camera.y, camera.zoom)
+    assert not panel.visible and pygame.Rect((0, 0), SCREEN_SIZE).collidepoint(pos)
+
+
+def inventory_panel_fits_every_window():
+    """À toutes les échelles, chaque zone est dans le panneau, à part des autres, et répond."""
+    sizes = sorted({logical_size(window, scale) for scale in SCALES
+                    for window in ((888, 500), (1366, 768), (1920, 1080), (3840, 2160))})
+    for count, linked in ((0, False), (1, False), (15, False), (30, True)):
+        game = Game()
+        cities = _kingdom_of(game, count, linked)
+        for i, city in enumerate(cities):
+            city.warehouse = i % 4
+            city.stock.update(food=0, wood=city.capacity("wood"), gold=100)
+            city.production["wood"], city.population = 40, 1 + i % 5
+        ui, panel = game.ui, game.ui.inventory_panel
+        ui.toggle_inventory_panel()
+        assert len(panel._networks) == (1 if linked else count)
+        for size in sizes:
+            screen = pygame.Surface(size)
+            ui.update_positions(*size)
+            area = pygame.Rect(
+                gc.SIDEBAR_WIDTH, 0, size[0] - gc.SIDEBAR_WIDTH, size[1] - gc.STATUS_H)
+            for expanded in (set(), set(panel._networks)):
+                panel._expanded = expanded
+                panel._layout()
+                for notches in (100, -3, -100):
+                    panel.scroll(notches)
+                    ui.draw(screen, UnitType.SOLDIER, (0, 0))
+                    assert area.contains(panel.rect), (size, panel.rect)
+                    fixed = pygame.Rect((0, 0), panel.rect.size)
+                    seen = []
+                    for key, zone in panel._zones.items():
+                        scrolls = key[0] in ("unfold", "step", "stock", "manage", "center", "upgrade")
+                        visible = zone.clip(panel._view) if scrolls else zone
+                        assert fixed.contains(visible), (size, key)
+                        if visible.width and visible.height:
+                            assert visible.collidelist(seen) == -1, (size, key)
+                            seen.append(visible)
+                            assert panel.zone_at(visible.move(panel.rect.topleft).center) == key
+                            panel.tooltip(visible.move(panel.rect.topleft).center)
+                if expanded and count:  # la dernière ville est atteinte en bas du défilement
+                    assert ("manage", cities[-1].id) in panel._zones
+
+
+def inventory_panel_texts_stay_in_their_place():
+    """Même avec de grands nombres et de longs noms, aucun texte n'en recouvre un autre."""
+    import ui.inventory_panel as module
+    game = Game()
+    for city in _kingdom_of(game, 30, linked=True):
+        city.name = "Saint-Germain-les-Congères"
+        city.warehouse = 2
+        city.population = 12
+        city.production.update(food=0, wood=60, stone=60, iron=60)
+        city.stock.update(food=20, wood=40, stone=40, iron=40, gold=149)
+    written, original = [], module.draw_text
+
+    def spy(*args, **kwargs):
+        written.append(original(*args, **kwargs))
+        return written[-1]
+
+    module.draw_text = spy
+    try:
+        game.ui.toggle_inventory_panel()
+        panel = game.ui.inventory_panel
+        for size in ((888, 500), (1366, 768), (1920, 1080)):
+            game.ui.update_positions(*size)
+            written.clear()
+            game.ui.draw(pygame.Surface(size), UnitType.SOLDIER, (0, 0))
+            inside = pygame.Rect((0, 0), panel.rect.size)
+            assert written and all(inside.contains(r) for r in written)
+            for i, rect in enumerate(written):
+                rows = [r for r in written[:i] if abs(r.centery - rect.centery) < 4]
+                assert rect.collidelist(rows) == -1, (size, rect)
+    finally:
+        module.draw_text = original
+
+
+def inventory_panel_reports_problems():
+    """Famine, surplus perdu et ville isolée sont comptés, et un clic y mène."""
+    game = Game()
+    cities = _kingdom_of(game, 15)
+    for city in cities:
+        city.stock["food"] = 10
+    cities[-1].population, cities[-1].stock["food"] = 5, 4
+    cities[7].stock["wood"], cities[7].production["wood"] = 20, 9
+    game.ui.update_positions(888, 500)
+    game.ui.toggle_inventory_panel()
+    panel = game.ui.inventory_panel
+    assert [panel._issue_count(issue) for issue in ("famine", "lost", "isolated")] == [1, 1, 15]
+    assert ("unfold", cities[-1].id) not in panel._zones
+    game.click(_inventory_zone(game, "jump", "famine"))
+    assert ("unfold", cities[-1].id) in panel._zones
+    pos = _inventory_zone(game, "stock", cities[-1].id, "food")
+    game.hover(pos)
+    assert game.ui.tooltip.visible
+    game.ui.draw(pygame.Surface((888, 500)), UnitType.SOLDIER, pos)
+    [section] = panel.tooltip(pos)
+    assert "Famine dans 2 tours" in [text for text, _ in section.lines]
+
+
+def inventory_panel_blocks_the_map():
+    """Aucun clic ne traverse le panneau ; un clic à côté, la croix ou l'autre panneau le ferment."""
+    game = Game()
+    _kingdom_of(game, 3)
+    ui, panel = game.ui, game.ui.inventory_panel
+    ui.update_positions(1920, 1080)
+    outside = (gc.SIDEBAR_WIDTH + 5, 700)
+    assert not ui.is_mouse_over_ui(outside)
+    ui.toggle_inventory_panel()
+    assert ui.is_mouse_over_ui(outside)
+    assert game.click((panel.rect.x + 2, panel.rect.bottom - 3)) == "inventory_panel"
+    assert panel.visible
+    assert game.click(outside) == "inventory_panel" and not panel.visible
+    ui.toggle_inventory_panel()
+    game.click(_inventory_zone(game, "close"))
+    assert not panel.visible
+    ui.toggle_inventory_panel()
+    ui.toggle_research_panel()
+    assert ui.research_panel.visible and not panel.visible
+    ui.toggle_inventory_panel()
+    assert panel.visible and not ui.research_panel.visible
+
+
+def inventory_panel_is_redrawn_only_when_it_changes():
+    game = Game()
+    first, _ = _kingdom_of(game, 2)
+    game.ui.toggle_inventory_panel()
+    game.draw()
+    panel = game.ui.inventory_panel
+    picture = panel._surface
+    game.draw()
+    assert panel._surface is picture
+    first.stock["wood"] += 3
+    game.draw()
+    assert panel._surface is not picture
+
+
+def inventory_shortcuts():
+    """I ouvre et ferme, Échap ferme, et la molette défile sans zoomer la carte."""
+    game = Game()
+    _kingdom_of(game, 15)
+    seen = []
+
+    def wheel(notches):
+        return [pygame.event.Event(pygame.MOUSEWHEEL, y=notches)]
+
+    def watch(ui):
+        panel = ui.inventory_panel
+        seen.append((panel.visible, panel._offset > 0, ui.camera.zoom > 1))
+
+    key, escape = _key(pygame.K_i), _key(pygame.K_ESCAPE)
+    _play([game], [key, wheel(-5), wheel(1), key, key, escape, wheel(1)], watch)
+    assert [visible for visible, _, _ in seen] == [
+        False, True, True, True, False, True, False, False]
+    assert [scrolled for _, scrolled, _ in seen[:4]] == [False, False, True, True]
+    assert [zoomed for _, _, zoomed in seen] == [False] * 7 + [True]
+
+    games = [Game(), Game()]
+    _kingdom_of(games[0], 2)
+    ui = _play(games, [_key(pygame.K_i), _key(pygame.K_r)])
+    assert not ui.inventory_panel.visible
+
+
 def _link_a_second_city(game, city):
     """Fonde une ville à quelques tuiles et la relie : (ville, route sans ses deux bouts)."""
     tiles = game.state.map.tiles
@@ -1417,6 +1643,7 @@ def handing_over_leaves_nothing_of_the_previous_player():
     assert ui.tooltip.visible
     ui.open_construction_menu(tile)
     ui.research_panel.toggle()
+    ui.inventory_panel.toggle(state)
     ui.notifications.push("secret")
     game.renderer.add_damage_number(tile.id, 5, state.map, 2)
 
@@ -1426,6 +1653,7 @@ def handing_over_leaves_nothing_of_the_previous_player():
     assert not selector.is_unit_selected()
     assert ui.view_mode is ViewMode.PLAYER and state.use_fow and state.use_ti
     assert not (ui._context_menu_visible or ui.research_panel.visible or ui.tooltip.visible)
+    assert not ui.inventory_panel.visible
     assert not (ui.notifications.messages or game.renderer.damage_numbers)
     assert ui.hovered_tile is None and ui.selected_unit is None
     assert not state.discovered >> tile.id & 1
@@ -1567,6 +1795,13 @@ SCENARIOS = {
         shop_only_offers_units_the_engine_accepts,
         city_panel_manages_the_inventory,
         city_panel_shows_the_shared_inventory,
+        inventory_panel_manages_every_city,
+        inventory_panel_fits_every_window,
+        inventory_panel_texts_stay_in_their_place,
+        inventory_panel_reports_problems,
+        inventory_panel_blocks_the_map,
+        inventory_panel_is_redrawn_only_when_it_changes,
+        inventory_shortcuts,
         prices_follow_the_network_that_pays,
         attacker_killed_by_the_counter_is_deselected,
         splash_damage_is_displayed,

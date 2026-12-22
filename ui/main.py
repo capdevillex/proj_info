@@ -264,7 +264,7 @@ def main():
 
             if event.type == pygame.MOUSEWHEEL:
                 ui_manager.cancel_end_turn_confirmation()
-                if not ui_manager.research_panel.visible:
+                if not ui_manager.scroll_panel(event.y):
                     camera.apply_zoom(display.mouse(), event.y)
 
             # Entrées joueur verrouillées pendant le tour IA
@@ -289,15 +289,13 @@ def main():
                 if event.key in (pygame.K_8, pygame.K_KP8):
                     selected_unit_type = UnitType.MERCHANT
                 if event.key == pygame.K_ESCAPE:
-                    if ui_manager.research_panel.visible:
-                        ui_manager.research_panel.close()
-                    elif ui_manager.city_panel.visible:
-                        ui_manager.city_panel.close()
-                    else:
+                    if not ui_manager.close_panel():
                         unit_selector.deselect_unit()
                         ui_manager.close_construction_menu()
                 if event.key == pygame.K_t:
                     ui_manager.toggle_research_panel()
+                if event.key == pygame.K_i:
+                    ui_manager.toggle_inventory_panel()
                 if event.key == pygame.K_F1:
                     _toggle_view_mode(ui_manager, unit_selector)
 

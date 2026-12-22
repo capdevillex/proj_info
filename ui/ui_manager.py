@@ -5,6 +5,7 @@ Layout :
   - Sidebar gauche : bannière du royaume, ressources, recherche, mode, raccourcis
   - Barre de statut en bas, infos tuile survolée
   - Arbre des technologies, par-dessus la carte (touche T)
+  - Inventaires de toutes les villes, par-dessus la carte (touche I)
   - Bouton "Fin du tour" bas droite (grand, bien visible)
   - Indicateur tour / joueur , coin haut droit
 """
@@ -27,6 +28,7 @@ from ui.camera import Camera, world_to_screen
 from ui.city_panel import CityPanel
 from ui.glyphs import draw_glyph, glyph
 from ui.handoff_screen import HandoffScreen
+from ui.inventory_panel import InventoryPanel
 from ui.labels import resource_label, unit_label
 from ui.notifications import Notifications
 from ui.palette import (
@@ -116,8 +118,9 @@ _SIDE_BTN_PITCH = 28
 _RESEARCH_BTN_H = 62  # bouton de recherche : deux lignes et une jauge
 _SIDE_BTN_GAP = 6  # espace entre deux boutons d'une même rangée
 _BANNER_H = 54
-_RESOURCES_Y = 80  # première ressource, sous la bannière et l'intitulé
-_RESOURCE_PITCH = 32
+_INVENTORY_BTN_Y = 64  # bouton des inventaires, qui sert d'intitulé aux ressources
+_RESOURCES_Y = 91  # première ressource, sous ce bouton
+_RESOURCE_PITCH = 31
 _HINT_PITCH = 22
 
 _KINGDOM_ZOOM = 3.0  # zoom de la caméra centrée sur un royaume
@@ -161,6 +164,7 @@ class UIManager:
         half_w = (_SIDE_BTN_W - _SIDE_BTN_GAP) // 2
         self.research_button = sidebar_button("", is_toggleable=False)
         self.research_button.set_size(_SIDE_BTN_W, _RESEARCH_BTN_H)
+        self.inventory_button = sidebar_button("Inventaires (I)", is_toggleable=False)
         self.view_mode_button = sidebar_button("", is_toggleable=False)
         self.placement_button = sidebar_button("Placer un allié")
         self.placement_button_enn = sidebar_button("Placer un ennemi")
@@ -210,6 +214,7 @@ class UIManager:
         self.tooltip = Tooltip()
         self.notifications = Notifications()
         self.research_panel = ResearchPanel()
+        self.inventory_panel = InventoryPanel()
         self.city_panel = CityPanel()
         self.handoff = HandoffScreen()
         self.fps_value = 60.0
@@ -254,6 +259,7 @@ class UIManager:
         self._game_engine = engine
         self._listen()
         self.close_construction_menu()
+        self.inventory_panel.reset()
         self._enemy_owner = None
         self.notifications.clear()
         self.cancel_end_turn_confirmation()
@@ -287,6 +293,7 @@ class UIManager:
         state = self.game_engine.state
         self.set_view_mode(ViewMode.PLAYER)  # ferme aussi le menu et vide les caches du rendu
         self.research_panel.close()
+        self.inventory_panel.reset()
         self.notifications.clear()
         self.renderer.clear_effects()
         self.tooltip.update(None, 0)
@@ -304,11 +311,15 @@ class UIManager:
         tile_ids = [city.center_tile_id for city in state.get_cities_by_owner(player)]
         tile_ids += [unit.tile_id for unit in state.units if unit.owner == player]
         if tile_ids:
-            x, y = state.map.tiles[tile_ids[0]].center
-            tile_size = compute_tile_size(window_w, window_h)
-            self.camera.center_on(
-                x * tile_size, y * tile_size, window_w, window_h, _KINGDOM_ZOOM
-            )
+            self.screen_width, self.screen_height = window_w, window_h
+            self._center_on_tile(tile_ids[0], _KINGDOM_ZOOM)
+
+    def _center_on_tile(self, tile_id: int, zoom: float) -> None:
+        """Place une tuile au centre de la zone de carte."""
+        size = self.screen_width, self.screen_height
+        tile_size = compute_tile_size(*size)
+        x, y = self.game_engine.state.map.tiles[tile_id].center
+        self.camera.center_on(x * tile_size, y * tile_size, *size, zoom)
 
     def notify_round(self) -> None:
         """Annonce au joueur courant ce que le dernier round lui a apporté."""
@@ -439,9 +450,8 @@ class UIManager:
 
     def _sidebar_buttons(self) -> list:
         """Boutons de la sidebar disponibles dans le mode courant."""
-        if self.view_mode is ViewMode.ADMIN:
-            return [self.research_button, self.view_mode_button, *self._admin_buttons]
-        return [self.research_button, self.view_mode_button]
+        buttons = [self.inventory_button, self.research_button, self.view_mode_button]
+        return buttons + self._admin_buttons if self.view_mode is ViewMode.ADMIN else buttons
 
     def load_resource_images(self):
         """
@@ -472,6 +482,7 @@ class UIManager:
 
         # Boutons dans la sidebar
         btn_x = _SIDE_BTN_X
+        self.inventory_button.set_position(btn_x, _INVENTORY_BTN_Y)
         self.research_button.set_position(btn_x, self._resource_section_end() + 8)
         self.view_mode_button.set_position(btn_x, self._sidebar_action_y(0))
         self.placement_button.set_position(btn_x, self._sidebar_action_y(1))
@@ -483,6 +494,7 @@ class UIManager:
         )
 
         self.research_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
+        self.inventory_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.city_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
 
         # Fin du tour, bas droite
@@ -594,6 +606,7 @@ class UIManager:
 
         # Arbre des technologies, par-dessus la carte et ses boutons
         self.research_panel.draw(screen, self.game_engine.state, mouse_pos)
+        self.inventory_panel.draw(screen, self.game_engine.state, mouse_pos, self._draw_cost)
 
         # Notifications, en haut de la carte, à gauche de l'indicateur de tour
         self.notifications.draw(
@@ -625,6 +638,9 @@ class UIManager:
         tech_id = self.research_panel.tech_at(mouse_pos)
         if tech_id is not None:
             return ("tech", tech_id)
+        zone = self.inventory_panel.zone_at(mouse_pos)
+        if zone is not None:
+            return ("inventory", zone)
         # Ne pas masquer le menu ouvert avec l'infobulle des tuiles voisines
         if self._context_menu_visible or self.is_mouse_over_ui(mouse_pos):
             return None
@@ -659,6 +675,8 @@ class UIManager:
         if tech_id is not None:
             kingdom = state.get_kingdom(state.current_player)
             return [technology_section(state, kingdom, TECH_TREE[tech_id])]
+        if self.inventory_panel.contains(mouse_pos):
+            return self.inventory_panel.tooltip(mouse_pos)
         if self.hovered_tile is None:
             return []
         sections = hover_sections(
@@ -970,7 +988,6 @@ class UIManager:
     def _draw_resource_section(self, screen, cw):
         """Author : Victor"""
         right = cw - RAIL - _SIDE_BTN_X
-        heading(screen, "Ressources", _SIDE_BTN_X, _RESOURCES_Y - 9, right)
         y = _RESOURCES_Y
         for name, amount in self._get_resources().items():
             self._draw_resource_row(screen, right, name, amount, y)
@@ -1128,6 +1145,10 @@ class UIManager:
             self._click_research_panel(mouse_pos)
             return "research_panel"
 
+        if self.inventory_panel.contains(mouse_pos):
+            self._click_inventory_panel(mouse_pos)
+            return "inventory_panel"
+
         if self.city_panel.visible:
             if self.city_panel.contains(mouse_pos):
                 self._click_city_panel(mouse_pos)
@@ -1165,6 +1186,10 @@ class UIManager:
             self.toggle_research_panel()
             return "research_panel"
 
+        if self.inventory_button.is_clicked(mouse_pos):
+            self.toggle_inventory_panel()
+            return "inventory_panel"
+
         # Bouton de point de vue Joueur / Admin
         if self.view_mode_button.is_clicked(mouse_pos):
             return "toggle_view_mode"
@@ -1185,10 +1210,39 @@ class UIManager:
             self.research_panel.close()
             return "research_panel"
 
+        if self.inventory_panel.visible and not self._is_over_fixed_ui(mouse_pos):
+            self.inventory_panel.close()
+            return "inventory_panel"
+
         return None
+
+    def toggle_inventory_panel(self) -> None:
+        """Ouvre ou ferme les inventaires du royaume."""
+        self.research_panel.close()
+        self.city_panel.close()
+        self.close_construction_menu()
+        self.cancel_end_turn_confirmation()
+        self.update_positions(self.screen_width, self.screen_height)
+        self.inventory_panel.toggle(self.game_engine.state)
+
+    def close_panel(self) -> bool:
+        """Ferme le panneau ouvert sur la carte ; False s'il n'y en a pas."""
+        for panel in (self.research_panel, self.inventory_panel, self.city_panel):
+            if panel.visible:
+                panel.close()
+                return True
+        return False
+
+    def scroll_panel(self, notches: float) -> bool:
+        """Fait défiler le panneau ouvert. True si la molette ne doit pas zoomer la carte."""
+        if self.inventory_panel.visible:
+            self.inventory_panel.scroll(notches)
+            return True
+        return self.research_panel.visible
 
     def toggle_research_panel(self) -> None:
         """Ouvre ou ferme l'arbre des technologies."""
+        self.inventory_panel.close()
         self.city_panel.close()
         self.close_construction_menu()
         self.cancel_end_turn_confirmation()
@@ -1206,6 +1260,29 @@ class UIManager:
         elif action is not None:
             _, resource, amount = action
             self.game_engine.set_reserve(city, resource, amount, player)
+
+    def _click_inventory_panel(self, mouse_pos) -> None:
+        """Transmet au moteur ce que demande un clic dans le panneau des inventaires."""
+        engine, player = self.game_engine, self.game_engine.state.current_player
+        action, *args = self.inventory_panel.click(mouse_pos) or (None,)
+        if action == "close":
+            self.inventory_panel.close()
+        elif action == "reserve":
+            engine.set_reserve(*args, player)
+        elif action == "keep":
+            engine.set_all_reserves(*args, player)
+        elif action == "upgrade":
+            if engine.upgrade_warehouse(*args, player):
+                self.mark_dirty()
+        elif action == "upgrade_all":
+            if engine.upgrade_all_warehouses(player):
+                self.mark_dirty()
+        elif action == "manage":
+            self.inventory_panel.close()
+            self.city_panel.open(*args)
+        elif action == "center":
+            self.inventory_panel.close()
+            self._center_on_tile(args[0].center_tile_id, max(_KINGDOM_ZOOM, self.camera.zoom))
 
     def _click_research_panel(self, mouse_pos) -> None:
         """Lance la recherche cliquée si elle est disponible, ou ferme le panneau."""
@@ -1249,13 +1326,14 @@ class UIManager:
     def is_mouse_over_ui(self, mouse_pos):
         """
         Retourne True si la souris est sur un élément d'interface, ou si l'arbre des
-        technologies est ouvert : il bloque toute la carte.
+        technologies ou les inventaires sont ouverts : ils bloquent toute la carte.
         Author : Victor
         """
-        return self.research_panel.visible or self._is_over_fixed_ui(mouse_pos)
+        blocked = self.research_panel.visible or self.inventory_panel.visible
+        return blocked or self._is_over_fixed_ui(mouse_pos)
 
     def _is_over_fixed_ui(self, mouse_pos):
-        """Comme is_mouse_over_ui, sans tenir compte de l'arbre des technologies."""
+        """Comme is_mouse_over_ui, sans tenir compte des grands panneaux."""
         cw = int(self._sidebar_cur_w)
         sh = self.screen_height
 
