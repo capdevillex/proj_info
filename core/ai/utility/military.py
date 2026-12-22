@@ -264,6 +264,8 @@ class Military:
         targets = sorted((from_home[c], c) for c in view.foreign_cities if c in from_home)
         self.sieges &= {c for _, c in targets}
         for _, center in targets[:MAX_FRONTS]:
+            if center not in view.foreign_cities:
+                continue  # prise en chemin par le siège précédent
             if self.front is None:
                 self.front = center
                 self._pave_way(center, homes)

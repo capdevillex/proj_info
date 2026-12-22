@@ -7,6 +7,7 @@ from ai_helpers import add_city, make_grid_map, make_state
 from config import GameConfig as gc
 from core.ai.factory import create_ai
 from core.ai.utility import UtilityAI
+from core.ai.utility.world_view import CityMemory
 from core.game_engine import GameEngine
 from world.construction import University
 from world.kingdom import Kingdom
@@ -229,6 +230,30 @@ class TestArmy:
             engine.end_turn()
             assert bool(ai.military.sieges) is besieging
 
+
+    def test_a_city_taken_on_the_way_is_not_besieged(self, monkeypatch):
+        engine, ai = make_game(garrison=0.0, scouts=0, raid_turns=0)
+        add_city(engine.state, 1, 0)
+        near, far = add_city(engine.state, 0, 4), add_city(engine.state, 0, 9)
+        for tile_id in (4, 9):
+            engine.spawn_unit(UnitType.SOLDIER, tile_id, owner=0)
+        for tile_id in (1, 8):
+            engine.spawn_unit(UnitType.SOLDIER, tile_id, owner=1)
+        besieged = []
+
+        def take_both(center, free):
+            besieged.append(center)
+            for city in (near, far):
+                engine.capture_city(city, 1)
+            ai.view.refresh()
+
+        monkeypatch.setattr(ai.military, "_besiege", take_both)
+        ai.view.begin_turn(engine.state, engine)
+        ai.view.known.update(engine.state.map.tiles)
+        ai.view.foreign_cities.update({4: CityMemory(0, True), 9: CityMemory(0, True)})
+        ai.military.assess()
+        ai.military._campaign({u.id: u for u in ai.view.army()})
+        assert besieged == [4]
 
     @staticmethod
     def wanted(foes=(), army=(), **shares):
