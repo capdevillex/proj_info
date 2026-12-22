@@ -70,6 +70,7 @@ from ui.view_mode import (
     ensure_enemy_kingdom,
     is_tile_known,
     next_enemy_id,
+    visible_units,
 )
 from ui.widgets import banner, gauge, heading, keycap, keycap_width, pennant
 from ui.world_image import BUILDING_SPRITES
@@ -615,6 +616,10 @@ class UIManager:
                     CONSTRUCTION_CLASSES[payload],
                     self._context_menu_tile,
                 )
+            if action_type == "found_city":
+                _, error = payload
+                text, color = (error, C_RED) if error else ("Le colon devient une ville", C_TEXT)
+                return [TooltipSection(btn.text, ((text, color),))]
             if not cost:
                 return [TooltipSection(btn.text, (("Inventaire, conversion en or et entrepôt", C_TEXT),))]
             stock = self._paying_stock(action_type, payload)
@@ -666,6 +671,10 @@ class UIManager:
         owned_by_nobody = owning_city is None
 
         raw_cats = []  # [(name, [(action, payload, cost, label)])]
+        colon = self.colon_at(tile)
+        if colon is not None:
+            error = self.game_engine.found_city_error(tile.id)
+            raw_cats.append(("Colon", [("found_city", (colon, error), None, "Fonder une ville")]))
         if owned_by_player:
             label = f"Gérer {owning_city.name}"
             raw_cats.append(("Ville", [("manage_city", owning_city, None, label)]))
@@ -673,7 +682,8 @@ class UIManager:
             opts = self._construction_options(tile)
             if opts:
                 raw_cats.append(("Construction", opts))
-        if self.game_engine.can_recruit_at(tile.id, player):
+        # Une tuile occupée n'accueille pas de recrue (une unité cachée n'est pas trahie)
+        if not visible_units(state, tile) and self.game_engine.can_recruit_at(tile.id, player):
             opts = self._buy_unit_options(tile)
             if opts:
                 raw_cats.append(("Unités", opts))
@@ -708,6 +718,14 @@ class UIManager:
                 self._context_all_btns.append(entry)
             self._context_categories.append([cat_name, (0, 0), btns])
         self._layout_context_menu()
+
+    def colon_at(self, tile: Tile) -> Unit | None:
+        """Colon de la tuile que l'on peut faire agir, de préférence celui qui est sélectionné."""
+        colons = [
+            unit for unit in visible_units(self.game_engine.state, tile)
+            if unit.unit_type == UnitType.COLON and self.can_control(unit.owner)
+        ]
+        return self.selected_unit if self.selected_unit in colons else next(iter(colons), None)
 
     def _get_city_owning_tile(self, tile_id: int):
         """Retourne la ville dont tile_id fait partie du territoire, ou None."""
@@ -849,7 +867,8 @@ class UIManager:
             # Items : illustration à gauche, nom et prix à droite
             for btn, action_type, payload, cost in btns:
                 stock = self._paying_stock(action_type, payload) if cost else {}
-                btn.muted = bool(cost and missing_resources(cost, stock))
+                btn.muted = (payload[1] is not None if action_type == "found_city"
+                             else bool(cost and missing_resources(cost, stock)))
                 face, color = btn.draw_face(screen)
                 icon = self._menu_icon(action_type, payload)
                 screen.blit(icon, icon.get_rect(center=(face.x + _CTX_ICON_W // 2, face.centery)))
@@ -861,9 +880,10 @@ class UIManager:
                     self._draw_cost(screen, area, cost, stock, centered=False)
 
     def _menu_icon(self, action_type, payload):
-        """Illustration d'une entrée du menu, à la couleur du joueur courant."""
+        """Illustration d'une entrée du menu, à la couleur du royaume qui agit."""
         state = self.game_engine.state
-        color = tuple(state.get_kingdom(state.current_player).color)
+        owner = payload[0].owner if action_type == "found_city" else state.current_player
+        color = tuple(self.renderer.get_owner_color(state, owner))
         if action_type == "buy_tile":
             return glyph("flag", color, 2)
         if action_type == "build" and payload not in BUILDING_SPRITES:
@@ -1102,6 +1122,8 @@ class UIManager:
             if menu_rect and menu_rect.collidepoint(mouse_pos):
                 for btn, action_type, payload, cost in self._context_all_btns:
                     if btn.is_clicked(mouse_pos):
+                        if action_type == "found_city" and payload[1] is not None:
+                            return None  # indisponible : le menu reste, l'infobulle dit pourquoi
                         self._context_menu_visible = False
                         if action_type == "build":
                             return ("build", payload, self._context_menu_tile)
@@ -1110,6 +1132,8 @@ class UIManager:
                         elif action_type == "buy_tile":
                             tile_id, city = payload
                             return ("buy_tile", tile_id, city, cost)
+                        elif action_type == "found_city":
+                            return ("found_city", payload[0])
                         elif action_type == "manage_city":
                             self.city_panel.open(payload)
                             return "city_panel"

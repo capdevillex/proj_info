@@ -85,6 +85,7 @@ def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
         return
     state = ui_manager.game_engine.state
     player = state.current_player
+    ui_manager.close_construction_menu()  # ce qu'il propose peut disparaître pendant le round
     ui_manager.game_engine.end_turn()
     unit_selector.deselect_unit()
     if state.current_player != player:
@@ -148,6 +149,7 @@ def _found_city(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector) 
         if unit_selector.selected_unit is unit:
             unit_selector.deselect_unit()
         ui_manager.renderer.clear_cache()
+        ui_manager.mark_dirty()
 
 
 def main():
@@ -327,6 +329,8 @@ def main():
                             if game_engine.buy_tile(tile_id, city, gs.current_player):
                                 renderer.clear_cache()
                                 ui_manager.mark_dirty()
+                        elif isinstance(action, tuple) and action[0] == "found_city":
+                            _found_city(action[1], ui_manager, unit_selector)
                         # On arrête le traitement ici pour ne pas cliquer "à travers" le bouton
                         continue
 
@@ -374,17 +378,10 @@ def main():
                     ui_manager.close_construction_menu()
                     hovered_tile = get_hovered_tile(game_map, camera, tile_size, mouse_pos)
 
-                    # clic droit sur une tuile ayant une unité
-                    units = visible_units(gs, hovered_tile) if hovered_tile else []
-                    if units:
-                        # Récupérer l'unité sur la tuile
-                        unit = units[0]
-
-                        # Si c'est un colon, fonder une ville
-                        if unit.unit_type == UnitType.COLON and ui_manager.can_control(unit.owner):
-                            _found_city(unit, ui_manager, unit_selector)
-                    # si n'a pas d'unité sur la case, ouverture du menu de construction
-                    elif hovered_tile:
+                    # Menu d'une tuile libre, ou portant un colon à faire agir
+                    if hovered_tile and (
+                        not visible_units(gs, hovered_tile) or ui_manager.colon_at(hovered_tile)
+                    ):
                         ui_manager.open_construction_menu(hovered_tile)
 
         # Entre deux joueurs humains, rien de la partie n'est mis à jour ni dessiné

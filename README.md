@@ -20,6 +20,10 @@ Lancer le jeu avec `python run_project.py`.
 La barre latérale affiche le stock et la capacité de collecte du bois, de la pierre et du fer.
 Les prix des unités incluent désormais des matériaux. Une quantité rouge signale une ressource insuffisante.
 
+## Fonder une ville
+
+- Un clic droit sur la tuile d'un colon ouvre son menu, dont le bouton « Fonder une ville » est le seul moyen de fonder. Il est grisé si l'emplacement est interdit, et son infobulle dit pourquoi.
+
 ## Économie
 
 - Les villes d'un royaume reliées par une route continue partagent un même inventaire de nourriture, de bois, de pierre et de fer, dont la capacité est la somme des leurs. La route doit entrer dans le territoire de chacune, sans traverser celui d'un autre royaume.

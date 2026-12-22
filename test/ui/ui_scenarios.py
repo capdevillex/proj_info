@@ -1011,6 +1011,107 @@ def refused_city_is_explained():
     assert [level for _, level in game.ui.notifications.messages] == ["danger"]
 
 
+def _found_entry(ui):
+    """Entrée « Fonder une ville » du menu ouvert, ou None."""
+    if not ui._context_menu_visible:
+        return None
+    return next((entry for entry in ui._context_all_btns if entry[1] == "found_city"), None)
+
+
+def _mouse_event(ui, button, pos):
+    """Clic à une position de l'interface, convertie en position dans la fenêtre."""
+    size = pygame.display.get_window_size()
+    pos = [round((p + 0.5) * w / n) for p, w, n in zip(pos, size, (ui.screen_width, ui.screen_height))]
+    return [pygame.event.Event(pygame.MOUSEBUTTONUP, button=button, pos=pos)]
+
+
+def _tile_pos(ui, tile):
+    size = compute_tile_size(ui.screen_width, ui.screen_height)
+    camera = ui.camera
+    return world_to_screen(
+        tile.center[0] * size, tile.center[1] * size, camera.x, camera.y, camera.zoom
+    )
+
+
+def cities_are_founded_from_the_menu():
+    """Dans la vraie boucle : le clic droit ouvre le menu, seul son bouton fonde la ville."""
+    game = Game()
+    state, colon = game.state, game.state.units[0]
+    tile = state.map.tiles[colon.tile_id]
+    colon.has_moved = True  # un colon fonde encore après son déplacement
+    managers, seen = [], []
+
+    def watch(ui):
+        managers[:] = [ui]
+        seen.append((len(state.cities), _found_entry(ui) is not None))
+
+    def right_click():
+        return _mouse_event(managers[0], 3, _tile_pos(managers[0], tile))
+
+    def click_entry():
+        return _mouse_event(managers[0], 1, _found_entry(managers[0])[0].rect.center)
+
+    _play([game], [right_click, [], click_entry, right_click], watch)
+    assert seen == [(0, False), (0, True), (0, True), (1, False), (1, False)]
+    assert colon not in state.units and state.cities[0].center_tile_id == tile.id
+    assert managers[0]._context_menu_visible  # menu de la ville, sans colon
+
+
+def refused_foundation_stays_in_the_menu():
+    """Indisponible, le bouton reste visible, sans effet, et l'infobulle dit pourquoi."""
+    game = Game()
+    city, ui = game.found_player_city(), game.ui
+    tile = game.state.map.tiles[city.center_tile_id]
+    ui.open_construction_menu(tile)
+    assert _found_entry(ui) is None
+    game.engine.spawn_unit(UnitType.COLON, tile.id, 0)
+    ui.open_construction_menu(tile)
+    game.draw(tile)
+    button = _found_entry(ui)[0]
+    assert button.muted
+    assert not [entry for entry in ui._context_all_btns if entry[1] == "buy_unit"]  # tuile prise
+    assert game.click(button.rect.center) is None and ui._context_menu_visible
+    game.hover(button.rect.center)
+    lines = [text for section in ui._tooltip_sections(button.rect.center) for text, _ in section.lines]
+    assert ui.tooltip.visible and lines == [game.engine.found_city_error(tile.id)]
+    # Rien ne dépasse de la plus petite fenêtre
+    ui.update_positions(888, 500)
+    ui.open_construction_menu(tile)
+    area = pygame.Rect(gc.SIDEBAR_WIDTH, 0, 888 - gc.SIDEBAR_WIDTH, 500 - gc.STATUS_H)
+    assert area.contains(ui._get_context_menu_rect())
+
+
+def the_menu_finds_the_colon_of_a_stack():
+    """Pile d'unités, colon sélectionné, royaume voisin en mode Admin."""
+    game = Game()
+    state, ui = game.state, game.ui
+    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    first = state.units[0]
+    tile = state.map.tiles[first.tile_id]
+    others = [
+        game.engine.spawn_unit(unit_type, free.id, 0)
+        for unit_type, free in zip((UnitType.SOLDIER, UnitType.COLON), game.free_land_tiles())
+    ]
+    for unit in others:  # le moteur n'empile pas les unités de lui-même
+        state.map.tiles[unit.tile_id].remove_unit(unit)
+        tile.add_unit(unit)
+    soldier, second = others
+    tile.units[:] = [soldier, first, second]
+    assert ui.colon_at(tile) is first
+    ui.selected_unit = second
+    assert ui.colon_at(tile) is second
+
+    first.owner = second.owner = 1
+    assert ui.colon_at(tile) is None  # le colon d'un autre ne se commande pas
+    ui.set_view_mode(ViewMode.ADMIN)
+    ui.open_construction_menu(tile)
+    game.draw()
+    action = game.click(_found_entry(ui)[0].rect.center)
+    assert action == ("found_city", second)
+    main._found_city(second, ui, UnitSelector())
+    assert [city.owner for city in state.cities] == [1]
+
+
 def research_shortcuts():
     """T ouvre le panneau, Échap ne ferme que lui, à travers la vraie boucle de jeu."""
     seen = []
@@ -1300,6 +1401,9 @@ SCENARIOS = {
         research_panel_fits_every_window,
         research_shortcuts,
         refused_city_is_explained,
+        cities_are_founded_from_the_menu,
+        refused_foundation_stays_in_the_menu,
+        the_menu_finds_the_colon_of_a_stack,
         new_game_deselects_the_unit,
         start_screen_with_the_mouse,
         start_screen_with_the_keyboard,
