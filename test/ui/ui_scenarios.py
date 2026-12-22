@@ -99,6 +99,19 @@ def draw_smoke():
     game.draw(tile)
 
 
+def kingdoms_are_drawn_in_their_own_color():
+    """La bordure et la teinte d'une ville ont la couleur de son royaume, quel que soit son id."""
+    game = Game()
+    city = game.found_player_city()
+    game.state.add_kingdom(Kingdom(7, "Nomades", (150, 240, 50), is_ai=True))
+    for owner, color in ((0, game.state.kingdoms[0].color), (7, (150, 240, 50))):
+        city.owner = owner
+        borders = game.renderer.build_city_border_sf(game.state.map, game.state, 2)
+        colors = {borders.get_at((x, y))[:3] for x in range(160) for y in range(120)}
+        assert color in colors
+    assert game.renderer.get_owner_color(game.state, 42)  # propriétaire non enregistré
+
+
 def units_share_the_same_footprint():
     """Tous les sprites remplissent le même carré, sans marge sur leur grand côté."""
     game = Game()
@@ -522,6 +535,7 @@ SCENARIOS = {
     for f in (
         menu_background_click_is_consumed,
         draw_smoke,
+        kingdoms_are_drawn_in_their_own_color,
         units_share_the_same_footprint,
         unit_without_image_gets_a_placeholder,
         building_without_image_gets_a_placeholder,

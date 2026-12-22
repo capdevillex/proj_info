@@ -802,15 +802,8 @@ class UIManager:
         turn = state.turn
 
         # Bande colorée joueur — opaque, pas besoin de SRCALPHA
-        player_colors = [
-            (60, 110, 190),
-            (190, 70, 60),
-            (60, 170, 90),
-            (190, 160, 50),
-            (150, 60, 180),
-        ]
-        pc = player_colors[player % len(player_colors)]
-        pygame.draw.rect(screen, pc, (0, 8, 4, 44))
+        kingdom = state.get_kingdom(player)
+        pygame.draw.rect(screen, kingdom.color if kingdom else C_BORDER_LIT, (0, 8, 4, 44))
         title = self._fnt_title.render(f"JOUEUR  {player + 1}", True, C_TEXT_BRIGHT)
         screen.blit(title, (14, 12))
         sub = self._fnt_tiny.render(f"Tour {turn}", True, C_TEXT_DIM)

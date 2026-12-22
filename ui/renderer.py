@@ -56,6 +56,8 @@ BUILDING_SIZE = 2.6  # côté d'un bâtiment, en cellules de la carte (une tuile
 _SUPPLY_ICON_RATIO = 0.45  # taille par rapport à celle de l'unité
 _SUPPLY_ICON_MIN = 8  # pixels : lisible de loin sans masquer l'unité
 
+_UNKNOWN_OWNER_COLOR = (150, 150, 150)  # propriétaire sans royaume enregistré
+
 
 class RenderPipeline:
     def __init__(self, font, biome_colors):
@@ -107,16 +109,6 @@ class RenderPipeline:
         self._building_tiles = []  # [(tuile, nom du bâtiment)]
         self.building_dirty = True
 
-        # Couleurs pour les différents propriétaires de villes
-        self.owner_colors = [
-            (100, 150, 255),  # Bleu pour joueur 0
-            (255, 100, 100),  # Rouge pour joueur 1
-            (100, 255, 100),  # Vert pour joueur 2
-            (255, 255, 100),  # Jaune pour joueur 3
-            (255, 100, 255),  # Magenta pour joueur 4
-            (100, 255, 255),  # Cyan pour joueur 5
-        ]
-
     def clear_cache(self):
         """
         Vide les surfaces mises en cache pour forcer un recalcul total.
@@ -136,12 +128,13 @@ class RenderPipeline:
         self.city_overlay_sf = None
         self.city_border_sf = None
 
-    def get_owner_color(self, owner_id):
+    def get_owner_color(self, game_state, owner_id):
         """
-        Retourne la couleur associée à un propriétaire.
+        Retourne la couleur associée à un propriétaire : celle de son royaume.
         Author : Victor
         """
-        return self.owner_colors[owner_id % len(self.owner_colors)]
+        kingdom = game_state.get_kingdom(owner_id)
+        return kingdom.color if kingdom else _UNKNOWN_OWNER_COLOR
 
     def _apply_red_tint(self, surface, strength=0.50):
         tinted = surface.copy()
@@ -319,7 +312,7 @@ class RenderPipeline:
 
         # Pour chaque ville, teinter ses tuiles
         for city in game_state.cities:
-            owner_color = self.get_owner_color(city.owner)
+            owner_color = self.get_owner_color(game_state, city.owner)
 
             # Créer une couleur semi-transparente pour la teinte
             tint_color = (*owner_color, 60)  # Alpha à 60 pour une teinte légère
@@ -354,7 +347,7 @@ class RenderPipeline:
 
         # Pour chaque ville, dessiner les contours de ses tuiles
         for city in game_state.cities:
-            owner_color = self.get_owner_color(city.owner)
+            owner_color = self.get_owner_color(game_state, city.owner)
 
             # Créer un set des tuiles de la ville pour vérification rapide
             city_tile_ids = city.tile_ids
