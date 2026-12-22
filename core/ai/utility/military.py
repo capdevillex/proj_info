@@ -70,6 +70,17 @@ class Military:
             return len(self.threatened)
         return max(len(self.threatened), math.ceil(self.weights["garrison"] * len(self.view.cities)))
 
+    def fortify(self) -> None:
+        """Bâtit un fort sous la garnison des villes menacées ou proches de l'ennemi."""
+        view, radius = self.view, self.weights["fort_radius"]
+        if not radius:
+            return
+        exposed = self.threatened.union(view.hops(view.targets(), radius))
+        for city in view.cities:
+            tile = view.tiles[city.center_tile_id]
+            if tile.id in exposed and tile.units and tile.building is None:
+                view.engine.build_construction(tile, "Fort", view.kingdom_id)
+
     # ---------- Recrutement ----------
 
     def emergency_garrisons(self) -> None:

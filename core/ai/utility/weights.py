@@ -43,6 +43,8 @@ WEIGHTS: Dict[str, Weight] = {
     "army_share": Weight(0.3, 0.0, 0.9),  # part des revenus consacrée à l'entretien des troupes
     "army_urgency": Weight(0.15, 0.02, 0.8),  # intérêt d'une recrue quand l'armée est vide
     "garrison": Weight(0.5, 0.0, 1.0),  # part des villes gardées une fois un rival rencontré
+    # Distance, en tuiles, d'une ville ennemie connue sous laquelle fortifier une ville gardée ; 0 : jamais
+    "fort_radius": Weight(8, 0, 14, True),
     "scouts": Weight(1, 0, 4, True),  # unités en exploration
     "archer_share": Weight(0.6, 0.0, 1.0),  # part d'archers dans l'armée de campagne
     "cavalry_share": Weight(0.0, 0.0, 1.0),

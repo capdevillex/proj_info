@@ -252,6 +252,20 @@ class TestArmy:
             engine.end_turn()
             assert bool(ai.military.sieges) is besieging
 
+    @pytest.mark.parametrize("radius, garrison, fort", [(8, True, True), (8, False, False), (0, True, False)])
+    def test_fortifies_a_garrisoned_city_near_the_enemy(self, radius, garrison, fort):
+        engine, ai = make_game(fort_radius=radius)
+        for center in (0, W * (H - 1)):  # la seconde est trop loin de l'ennemi
+            add_city(engine.state, 1, center).stock.update(wood=20, stone=20)
+        if garrison:
+            engine.spawn_unit(UnitType.SOLDIER, 0, owner=1)
+        engine.spawn_unit(UnitType.SOLDIER, W * (H - 1), owner=1)
+        ai.view.begin_turn(engine.state, engine)
+        ai.view.foreign_cities[6] = CityMemory(0, True)
+        ai.military.assess()
+        ai.military.fortify()
+        forts = [t for t, tile in engine.state.map.tiles.items() if tile.building is not None]
+        assert forts == ([0] if fort else [])
 
     def test_a_city_taken_on_the_way_is_not_besieged(self, monkeypatch):
         engine, ai = make_game(garrison=0.0, scouts=0, raid_turns=0)

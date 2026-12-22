@@ -41,6 +41,7 @@ class UtilityAI(BaseAI):
         idle = self.economy.play_colons()
         self.economy.spend(self.military.recruit)
         self.economy.plan_buildings()  # met en valeur les tuiles tout juste acquises
+        self.military.fortify()
         self.military.play()
         for colon in idle:
             self.military.explore(colon)
