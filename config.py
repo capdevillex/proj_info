@@ -95,10 +95,12 @@ class GameConfig:
     EVENT_STORM_MIN_HP = 1  # une tempête ne tue pas
 
     # Placement initial des royaumes
-    START_MIN_LANDMASS = 60  # taille minimale (en tuiles) de la masse terrestre de départ
+    # Taille minimale, en tuiles, de la masse terrestre de départ. Assez grande pour que des
+    # royaumes partagent un continent : sur des îles séparées, il n'y a ni guerre ni Domination.
+    START_MIN_LANDMASS = 300
     START_LAND_RADIUS = 2  # rayon autour du départ dans lequel on compte les terres
     START_MIN_LAND_AROUND = 12  # nombre minimal de tuiles terrestres dans ce rayon
-    START_MIN_SPACING = 12  # distance minimale souhaitée entre deux départs
+    START_MIN_SPACING = 20  # distance minimale souhaitée entre deux départs
     CITY_STATE_MIN_DISTANCE = 10  # distance visée entre une cité-état et tout autre royaume
 
     # Couleurs des royaumes : source unique de l'affichage, toutes bien distinctes entre

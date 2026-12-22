@@ -10,16 +10,20 @@ from world.unit import UnitType
 SIZE = 24
 
 
-@pytest.fixture
-def continent_map():
+def make_continent(size):
     """Continent carré bordé d'eau, avec un îlot isolé dans le coin haut gauche."""
     water = {
-        y * SIZE + x
-        for y in range(SIZE)
-        for x in range(SIZE)
-        if not (3 <= x < SIZE - 3 and 3 <= y < SIZE - 3)
+        y * size + x
+        for y in range(size)
+        for x in range(size)
+        if not (3 <= x < size - 3 and 3 <= y < size - 3)
     } - {0}
-    return make_grid_map(SIZE, SIZE, water=water)
+    return make_grid_map(size, size, water=water)
+
+
+@pytest.fixture
+def continent_map():
+    return make_continent(SIZE)
 
 
 def test_hop_distances_multi_source_and_limit():
@@ -42,7 +46,8 @@ def test_viable_tiles_fall_back_on_largest_mass():
     assert set(viable_start_tiles(make_grid_map(4, 1, water={1}))) == {2, 3}
 
 
-def test_start_units_on_viable_spaced_land(continent_map):
+def test_start_units_on_viable_spaced_land():
+    continent_map = make_continent(gc.START_MIN_SPACING + 12)
     state = make_state(continent_map, ai_kingdoms=3)
     GameEngine(state).setup_start_units()
     assert [u.owner for u in state.units] == [0, 1, 2, 3]
@@ -54,6 +59,21 @@ def test_start_units_on_viable_spaced_land(continent_map):
         for other in state.units:
             if other is not unit:
                 assert continent_map.dist(unit.tile_id, other.tile_id) >= gc.START_MIN_SPACING
+
+
+def test_starts_share_a_continent_rather_than_an_island():
+    """Une île viable mais petite n'isole pas un royaume dès le premier tour."""
+    size = 40
+    channel = {y * size + 30 for y in range(size)}
+    map_ = make_grid_map(size, size, water=channel)
+    island, continent = sorted(land_masses(map_), key=len)
+    assert len(continent) >= gc.START_MIN_LANDMASS
+    small = {t for t in island if t // size >= 20}
+    map_ = make_grid_map(size, size, water=channel | small)
+    assert len(land_masses(map_)[1]) < gc.START_MIN_LANDMASS
+    state = make_state(map_, ai_kingdoms=2)
+    GameEngine(state).setup_start_units()
+    assert {u.tile_id for u in state.units} <= continent
 
 
 def test_crowded_start_units_stay_as_far_apart_as_possible():
