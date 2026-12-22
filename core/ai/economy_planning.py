@@ -25,7 +25,7 @@ from world.unit import UNIT_CLASS_MAP, UnitType
 GOLD_PER_FOOD = 1 / (gc.CITY_INHABITANTS_PER_TAX_GOLD * (1 + gc.CITY_GROWTH_SURPLUS_THRESHOLD))
 MATERIAL_VALUE = 0.05  # valeur en or du bois, de la pierre et du fer, vite excédentaires
 SCARCE_VALUE = 0.6  # valeur du bois et de la pierre tant qu'ils freinent les constructions
-COMFORT_STOCK = 40  # stock de bois ou de pierre qui met à l'abri de la pénurie
+COMFORT_FILL = 0.75  # part de la capacité de stockage qui met à l'abri de la pénurie
 COMFORT_INCOME = 4  # production par tour qui met à l'abri de la pénurie
 MAX_BUILDS = 10
 MAX_PURCHASES = 12
@@ -139,7 +139,8 @@ class EconomyMixin:
     def _is_scarce(self, resource: str) -> bool:
         """Matériau dont le manque freine les constructions."""
         income = sum(c.production.get(resource, 0) for c in self.get_own_cities(self.state))
-        return self._stock(resource) < COMFORT_STOCK and income < COMFORT_INCOME
+        capacity = self.state.player_resources[self.kingdom_id].capacity(resource)
+        return self._stock(resource) < COMFORT_FILL * capacity and income < COMFORT_INCOME
 
     def _build_forts(self) -> None:
         """Fortifie le centre des villes menacées ou frontalières, là où se tient la garnison."""

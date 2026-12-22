@@ -10,7 +10,7 @@ import math
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set
 
 from config import GameConfig as gc
-from core.ai.local_economy import recruit, solvent_cities
+from core.ai.local_economy import hire_merchant, recruit, solvent_cities, upgrade_warehouses
 from core.ai.utility.foresight import UNKNOWN_YIELD, city_outlook, tile_yield
 from core.ai.utility.world_view import WorldView
 from core.placement import resource_level
@@ -32,7 +32,7 @@ MIN_TILE_VALUE = 0.3  # une tuile annexée doit au moins rembourser son prix en 
 
 # Matériaux
 MATERIAL_BASE_INCOME = 2  # revenu visé, plus un par ville
-MATERIAL_STOCK = 60  # au-delà, le royaume n'en manque plus
+MATERIAL_FILL = 0.75  # part de la capacité au-delà de laquelle le royaume n'en manque plus
 
 # Colonisation
 SITE_RADIUS = 2
@@ -98,7 +98,8 @@ class Economy:
         self.shortage = {}
         for name in ("wood", "stone", "iron"):
             income = sum(c.production.get(name, 0) for c in cities)
-            self.shortage[name] = 0.0 if stock[name] >= MATERIAL_STOCK else max(0.0, 1 - income / wanted)
+            enough = cities and stock[name] >= MATERIAL_FILL * stock.capacity(name)
+            self.shortage[name] = 0.0 if enough else max(0.0, 1 - income / wanted)
 
     def _material_value(self, name: str, amount: float) -> float:
         """Équivalent en or de `amount` unités d'un matériau, nul s'il n'en manque pas."""
@@ -118,9 +119,11 @@ class Economy:
         """
         goal = getattr(gc, "VICTORY_WEALTH_GOLD", None)
         net = self.income - self.upkeep()
+        view = self.view
         if goal is None or net <= 0:
             return False
-        view = self.view
+        if view.state.player_resources[view.kingdom_id].capacity("gold") < goal:
+            return False  # les villes ne pourraient pas garder un tel trésor
         kingdom = view.state.get_kingdom(view.kingdom_id)
         missing = sum(t.cost for t in TECH_TREE.values() if t.id not in kingdom.researched)
         science = Research.science_per_turn(view.state, view.kingdom_id)
@@ -213,6 +216,13 @@ class Economy:
         ]
         for _, tile_id, name in sorted(options, key=lambda o: (-o[0], o[1])):
             view.engine.build_construction(view.tiles[tile_id], name, view.kingdom_id)
+
+    def plan_trade(self) -> None:
+        """Agrandit les entrepôts et entretient quelques marchands."""
+        engine, owner = self.view.engine, self.view.kingdom_id
+        upgrade_warehouses(engine, owner)
+        if hire_merchant(engine, owner, self.income - self.upkeep()) is not None:
+            self.view.refresh()
 
     def _affordable_universities(self, built: int) -> int:
         """Universités à ajouter sans dépasser la part de la science ni vider le trésor.

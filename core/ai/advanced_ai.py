@@ -79,6 +79,7 @@ class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
         self.manage_roads()
         self.manage_purchases()
         self.manage_constructions()
+        self.manage_trade()
         self.manage_units()
 
     def _begin_turn(self) -> None:

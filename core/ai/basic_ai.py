@@ -19,7 +19,7 @@ from typing import Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Option
 
 from config import GameConfig as gc
 from core.ai.base_ai import BaseAI
-from core.ai.local_economy import recruit, solvent_cities
+from core.ai.local_economy import hire_merchant, recruit, solvent_cities, upgrade_warehouses
 from core.placement import hop_distances, resource_level
 from core.systems.combat import Combat
 from core.systems.movement import Movement
@@ -116,6 +116,7 @@ class BasicAI(BaseAI):
         self._wealth.clear()
         self.observe()
         self.manage_constructions()
+        self.manage_trade()
         self.manage_purchases()
         self.manage_units()
 
@@ -191,6 +192,13 @@ class BasicAI(BaseAI):
         if kind == "WOOD":
             return "Scierie" if tile.biome == Biome.FOREST else None
         return "Mine"
+
+    def manage_trade(self) -> None:
+        """Agrandit les entrepôts et entretient quelques marchands."""
+        upgrade_warehouses(self.engine, self.kingdom_id)
+        income = sum(c.production.get("gold", 0) for c in self.get_own_cities(self.state))
+        upkeep = sum(u.upkeep_cost for u in self.get_own_units(self.state))
+        hire_merchant(self.engine, self.kingdom_id, income - upkeep)
 
     # ---------- Achats ----------
 

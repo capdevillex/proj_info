@@ -33,6 +33,7 @@ class UtilityAI(BaseAI):
         self.economy.plan_buildings()
         self.military.assess()
         self.military.emergency_garrisons()
+        self.economy.plan_trade()
         idle = self.economy.play_colons()
         self.economy.spend(self.military.recruit)
         self.economy.plan_buildings()  # met en valeur les tuiles tout juste acquises

@@ -10,6 +10,9 @@ from typing import List, Optional
 from core.placement import hop_distances
 from world.unit import Unit, UnitType
 
+CITIES_PER_MERCHANT = 3
+MERCHANT_MIN_BUDGET = 3  # or par tour disponible avant d'engager un marchand
+
 
 def solvent_cities(cities: list, cost: dict) -> list:
     """Villes qui peuvent payer un coût ; toutes s'il n'y en a aucune, pour choisir où épargner."""
@@ -38,3 +41,28 @@ def _nearest_solvent_tile(engine, owner: int, cost: dict, wanted: int) -> Option
         return None
     distances = hop_distances(engine.state.map, [wanted])
     return min(free, key=lambda t: (distances.get(t, len(tiles)), t))
+
+
+def upgrade_warehouses(engine, owner: int) -> None:
+    """Agrandit les entrepôts des villes qui en ont les moyens.
+
+    À appeler après les autres constructions : l'entrepôt absorbe ce qu'elles laissent.
+    """
+    for city in engine.state.get_cities_by_owner(owner):
+        engine.upgrade_warehouse(city, owner)
+
+
+def hire_merchant(engine, owner: int, budget: float) -> Optional[Unit]:
+    """Engage un marchand par tour, jusqu'à un pour CITIES_PER_MERCHANT villes.
+
+    Args:
+        budget: or par tour qui reste une fois l'entretien payé.
+    """
+    cities = engine.state.get_cities_by_owner(owner)
+    merchants = sum(
+        u.owner == owner and u.unit_type == UnitType.MERCHANT for u in engine.state.units
+    )
+    if merchants >= len(cities) // CITIES_PER_MERCHANT or budget < MERCHANT_MIN_BUDGET:
+        return None
+    richest = max(cities, key=lambda c: (c.stock["gold"], -c.id))
+    return recruit(engine, owner, UnitType.MERCHANT, richest.center_tile_id)
