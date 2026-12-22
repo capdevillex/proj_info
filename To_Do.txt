@@ -9,10 +9,14 @@ Vérifier la mise à l’échelle de l’interface sur un écran 4K sous Wayland
 
 Équilibrage à vérifier après la refonte de l’économie
     Jouer les 20 premiers tours en partie humaine (stock de 20 par ressource, moment du premier entrepôt)
-    Réduire la part des victoires par richesse entre IA (62 % sur 40 parties, contre 25 % par technologie et 12 % par domination)
+    Rendre la domination plus fréquente entre IA (2 victoires sur 40, contre 16 par richesse et 22 par technologie, sur la grande carte)
     Vérifier les dépenses de matériaux en partie humaine (départs sans fer et débouchés du bois et de la pierre en fin de partie)
     Mesurer l’efficacité de l’artillerie au regard de son coût
     Évaluer le profil d’IA scientifique
+
+Interface
+    Éviter que la durée ou « sans science » touche le titre sur le bouton de recherche
+    Ouvrir le menu contextuel sur une tuile occupée par une autre unité
 
 ----------FAIT-----------------
 
@@ -21,16 +25,24 @@ Avertissement avant de finir un tour sans recherche si des technologies restent 
 Les villes indiquent leur propriétaire sur la carte et son profil dans l’infobulle.
 Les colons sont exemptés de l’attrition et des alertes de ravitaillement.
 
-Économie par ville
-    Inventaire propre à chaque ville (20 par ressource, 100 or)
+Économie des villes
+    Capacité de base par ville (20 par ressource, 100 or)
+    Inventaire partagé entre les villes reliées par route ou par mer, or commun à tout le royaume
     Entrepôts à trois niveaux (+10/+20/+35 par ressource, +25/+50/+75 or)
     Conversion des surplus en or selon la population et les réserves minimales choisies
-    Marchand qui équilibre automatiquement les inventaires des villes
-    Constructions et unités payées par la ville la plus proche
+    Constructions et unités payées par l’inventaire de la ville la plus proche
     Panneau de gestion des villes et prise en compte par les IA
+    Écran de gestion de tous les inventaires (I)
+    Marchand retiré, car les routes et les ports le remplacent (voir Idees.md)
 Mesure des victoires entre IA avec la nouvelle économie
 
-Sprite du marchand et recoloration selon le royaume
+Ports et routes maritimes entre villes séparées par 3 tuiles d’eau au plus
+Distance minimale de 5 tuiles entre deux villes, mesurée par la terre
+Colon : fondation par le menu contextuel, hachures des tuiles interdites, avertissement en fin de tour s’il n’a pas bougé
+Choix de la taille de la carte (moyenne ou grande), avec 2 cités-états au maximum sur la moyenne
+Victoire par richesse à 5 000 or sur la grande carte et 4 000 sur la moyenne
+Animations des unités (déplacement, attaque, mort, recrutement), à couper avec F6
+Nouveau HUD (barres, menus, infobulles, icônes, polices en pixels)
 Navigation, Astronomie et Intendance avec effets en jeu et évaluation par les IA
 
 V : Fenêtre basique
