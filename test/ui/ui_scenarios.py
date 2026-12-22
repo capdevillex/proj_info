@@ -344,14 +344,21 @@ def shop_only_offers_units_the_engine_accepts():
     game = Game()
     city = game.found_player_city()
     game.state.player_resources[0]["gold"] = 10_000
-    water = next(t for t in game.state.map.tiles.values() if t.is_water())
-    city.tile_ids.add(water.id)
-    land = game.state.map.tiles[city.center_tile_id]
+    tiles = game.state.map.tiles
+    land = tiles[city.center_tile_id]
+    water = next(t for t in tiles.values() if t.is_water() and any(
+        not tiles[n].is_water() for n in t.neighbors
+    ))
+    city.tile_ids.add(next(n for n in water.neighbors if not tiles[n].is_water()))
+    game.state.use_ti = False
     for tile, expected, excluded in (
         (land, UnitType.ARTILLERY, UnitType.BOAT),
         (water, UnitType.BOAT, UnitType.ARTILLERY),
     ):
-        types = [payload for _, payload, _, _ in game.ui._buy_unit_options(tile)]
+        game.ui.open_construction_menu(tile)
+        types = [
+            payload for _, action, payload, _ in game.ui._context_all_btns if action == "buy_unit"
+        ]
         assert expected in types and excluded not in types
         for unit_type in types:
             unit = game.engine.buy_unit(unit_type, tile.id, 0)

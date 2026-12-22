@@ -644,7 +644,7 @@ class UIManager:
             opts = self._construction_options(tile)
             if opts:
                 raw_cats.append(("Construction", _CAT_BUILD_COLOR, opts))
-        if owned_by_player:
+        if self.game_engine.can_recruit_at(tile.id, player):
             opts = self._buy_unit_options(tile)
             if opts:
                 raw_cats.append(("Unités", _CAT_UNITS_COLOR, opts))

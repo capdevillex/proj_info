@@ -43,6 +43,12 @@ class TestBuyUnit:
         assert engine.buy_unit(UnitType.SOLDIER, 1, 1) is None
         assert engine.state.units == []
 
+    def test_boat_is_launched_from_the_coast_only(self, engine, city):
+        assert engine.buy_unit(UnitType.BOAT, 6, 0) is None  # mer trop loin du territoire
+        city.tile_ids.add(5)
+        assert engine.buy_unit(UnitType.SOLDIER, 6, 0) is None
+        assert engine.buy_unit(UnitType.BOAT, 6, 0).tile_id == 6
+
     def test_insufficient_gold(self, engine, city):
         engine.state.player_resources[0]["gold"] = 0
         assert engine.buy_unit(UnitType.SOLDIER, 1, 0) is None

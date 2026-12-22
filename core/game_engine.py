@@ -238,13 +238,23 @@ class GameEngine:
         for res, amount in cost.items():
             resources[res] -= amount
 
+    def can_recruit_at(self, tile_id: int, owner: int) -> bool:
+        """Tuile du territoire, ou eau qui le borde : une ville ne possède jamais d'eau."""
+        tile = self.state.map.tiles.get(tile_id)
+        if tile is None:
+            return False
+        cities = self.state.get_cities_by_owner(owner)
+        if any(tile_id in city.tile_ids for city in cities):
+            return True
+        return tile.is_water() and any(tile.neighbors & city.tile_ids for city in cities)
+
     def buy_unit(self, unit_type: UnitType, tile_id: int, owner: int) -> Optional[Unit]:
-        """Achète une unité et la place sur une tuile du territoire d'une ville du royaume.
+        """Achète une unité et la place sur une tuile où le royaume peut recruter.
 
         Returns:
             L'unité créée, ou None si l'achat est refusé (rien n'est alors débité).
         """
-        if not any(tile_id in city.tile_ids for city in self.state.get_cities_by_owner(owner)):
+        if not self.can_recruit_at(tile_id, owner):
             return None
         cost = self.unit_cost(unit_type)
         if not self.can_afford(owner, cost):
