@@ -9,6 +9,7 @@ from world.city import City
 from world.biome import Biome
 from config import GameConfig as gc
 import random
+import traceback
 
 
 class GameEngine:
@@ -42,6 +43,9 @@ class GameEngine:
 
         # Contrôleurs IA enregistrés : kingdom_id → BaseAI
         self._ai_controllers: Dict[int, BaseAI] = {}
+
+        # True pendant que les contrôleurs IA jouent (interdit la réentrance de end_turn)
+        self._ai_playing = False
 
         # Flag pour forcer une mise à jour UI après certaines actions
         self.needs_ui_update = False
@@ -183,7 +187,52 @@ class GameEngine:
 
     def end_turn(self):
         """
-        Termine le tour actuel et prépare le suivant.
+        Termine le tour du joueur : fait jouer les IA puis clôt le round.
+
+        L'appel est synchrone. Quoi qu'il arrive, la main est rendue au joueur :
+        la partie ne peut pas rester verrouillée en AI_TURN.
+
+        Author : Victor
+        """
+        if self._ai_playing:
+            return  # une IA ne peut pas terminer le round elle-même
+
+        try:
+            self._run_ai_turns()
+            self._end_round()
+        finally:
+            self.state.current_kingdom_idx = 0
+            self.state.phase = TurnPhase.PLAYER_TURN
+
+    def _run_ai_turns(self) -> None:
+        """Fait jouer chaque contrôleur IA enregistré, dans l'ordre de turn_order.
+
+        Une exception dans une IA est tracée puis ignorée : son tour s'arrête là,
+        les royaumes suivants jouent normalement.
+        """
+        if not self._ai_controllers:
+            return
+
+        self.state.phase = TurnPhase.AI_TURN
+        self._ai_playing = True
+        try:
+            for idx, kingdom_id in enumerate(self.state.turn_order):
+                controller = self._ai_controllers.get(kingdom_id)
+                if controller is None:
+                    continue
+                self.state.current_kingdom_idx = idx
+                try:
+                    controller.play_turn(self.state, self)
+                except Exception:
+                    print(f"[IA] Erreur pendant le tour du royaume {kingdom_id}, tour abandonné")
+                    traceback.print_exc()
+        finally:
+            self._ai_playing = False
+        self.needs_ui_update = True
+
+    def _end_round(self) -> None:
+        """
+        Clôt le round une fois que tous les royaumes ont joué.
 
         Actions effectuées :
         - Mise à jour de l'économie (ressources, entretien)
