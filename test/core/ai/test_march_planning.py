@@ -52,11 +52,13 @@ def test_unit_without_way_back_is_not_paralysed():
 
 
 def test_nobody_dies_of_attrition(monkeypatch):
-    monkeypatch.setattr(gc, "EVENT_CHANCE", 0)  # une tempête blesserait aussi les soldats
+    # Une tempête ou une solde impayée blesseraient aussi les soldats
+    monkeypatch.setattr(gc, "EVENT_CHANCE", 0)
+    monkeypatch.setattr("core.systems.economy.UNPAID_DAMAGE_RATIO", 0)
     engine, ai = make_advanced_game(make_grid_map(W, H), exploration=1.0)
     add_city(engine.state, 1, 0, tiles=[1, W, W + 1])
     soldiers = [engine.spawn_unit(UnitType.SOLDIER, t, owner=1) for t in (0, 1, W)]
-    engine.state.player_resources[1]["gold"] = 10_000  # une solde impayée ferait aussi perdre des PV
+    engine.state.player_resources[1]["gold"] = 10_000
     for _ in range(40):
         engine.end_turn()
     assert all(s in engine.state.units and s.hp == s.BASE_HP for s in soldiers)

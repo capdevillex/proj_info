@@ -20,11 +20,12 @@ from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
 from core.systems.events import visible_events
+from core.systems.networks import Network, network_of
 from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
 from ui.city_panel import CityPanel
 from ui.handoff_screen import HandoffScreen
-from ui.labels import resource_label, unit_label
+from ui.labels import names_label, resource_label, unit_label
 from ui.notifications import Notifications
 from ui.palette import (
     C_BLUE_ACC,
@@ -111,6 +112,7 @@ _UNIT_BUY_OPTIONS = [
     (UnitType.MERCHANT, "Marchand", GameEngine.unit_cost(UnitType.MERCHANT)),
 ]
 _TILE_BUY_COST = gc.TILE_BUY_COST
+_PAYER_CHARS = 36  # longueur de l'énumération des villes qui paient
 
 # --- Boutons de la sidebar ---
 _SIDE_BTN_X = 12
@@ -626,10 +628,10 @@ class UIManager:
                 )
             if not cost:
                 return [TooltipSection(btn.text, (("Inventaire, conversion en or et entrepôt", C_TEXT),))]
-            city = self._paying_city(action_type, payload)
-            if city is not None:
-                extra = (*extra, (f"Payé par {city.name}", C_TEXT_DIM))
-            return [cost_section(btn.text, cost, self._paying_stock(city), extra)]
+            stock = self._paying_stock(action_type, payload)
+            if isinstance(stock, Network):
+                extra = (*extra, (self._payer_label(stock, cost), C_TEXT_DIM))
+            return [cost_section(btn.text, cost, stock, extra)]
         state = self.game_engine.state
         tech_id = self.research_panel.tech_at(mouse_pos)
         if tech_id is not None:
@@ -732,7 +734,6 @@ class UIManager:
         """
         Retourne la ville du joueur courant qui peut annexer tile_id, ou None.
 
-        Si plusieurs la touchent, celle qui a de quoi payer passe d'abord.
         Author : Victor
         """
         player = self.game_engine.state.current_player
@@ -740,12 +741,11 @@ class UIManager:
         if tile is None:
             return None
         map_ = self.game_engine.state.map
-        cities = [
+        return next((
             city for city in self.game_engine.state.get_cities_by_owner(player)
             if tile.neighbors & city.tile_ids
             and map_.dist(city.center_tile_id, tile_id) <= gc.CITY_EXTENSION_RADIUS
-        ]
-        return max(cities, key=lambda city: city.can_pay(_TILE_BUY_COST), default=None)
+        ), None)
 
     def _construction_options(self, tile: Tile) -> list:
         """Constructions autorisées par le moteur sur la tuile."""
@@ -884,18 +884,22 @@ class UIManager:
             for btn, action_type, payload, cost in btns:
                 btn.draw(screen)
                 if cost:
-                    stock = self._paying_stock(self._paying_city(action_type, payload))
-                    self._draw_cost(screen, btn.rect, cost, stock)
+                    self._draw_cost(screen, btn.rect, cost, self._paying_stock(action_type, payload))
 
-    def _paying_city(self, action_type, payload):
-        """Ville dont l'inventaire paierait une entrée du menu, None pour la bourse de départ."""
-        if action_type == "buy_tile":
-            return payload[1]
+    def _paying_stock(self, action_type, payload):
+        """Inventaire commun (Network) qui paierait une entrée du menu, ou la bourse de départ."""
         state = self.game_engine.state
-        return self.game_engine.paying_city(self._context_menu_tile.id, state.current_player)
+        if action_type == "buy_tile":
+            return network_of(state, payload[1])
+        network = self.game_engine.paying_network(self._context_menu_tile.id, state.current_player)
+        return self._get_resources() if network is None else network
 
-    def _paying_stock(self, city):
-        return self._get_resources() if city is None else city.stock
+    @staticmethod
+    def _payer_label(network, cost) -> str:
+        """Qui paie un prix : le trésor pour l'or seul, sinon les villes du réseau."""
+        if set(cost) <= {"gold"}:
+            return "Payé par le trésor du royaume"
+        return f"Payé par {names_label([city.name for city in network.cities], _PAYER_CHARS)}"
 
     def _draw_cost(self, screen, rect, cost, stock):
         """Signaler uniquement les matériaux manquants dans les prix composés."""

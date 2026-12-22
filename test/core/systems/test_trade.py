@@ -1,10 +1,11 @@
-"""Tests des marchands, qui équilibrent les inventaires des villes d'un royaume."""
+"""Tests des marchands, qui équilibrent les réseaux de villes d'un royaume."""
 import pytest
 
 from ai_helpers import add_city, make_grid_map, make_state
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.persistence import load_game, save_game
+from world.construction import Road
 from world.unit import UnitType
 
 LENGTH = 13
@@ -97,6 +98,52 @@ def test_never_serves_another_kingdom():
     merchant = engine.spawn_unit(UnitType.MERCHANT, 1, 0)
     trade(engine, 5)
     assert merchant.cargo == {} and east.stock["wood"] == 0
+
+
+def pave(engine, tile_ids):
+    for tile_id in tile_ids:
+        tile = engine.state.map.tiles[tile_id]
+        tile.constructions.append(Road(tile))
+
+
+def test_is_useless_within_a_single_network():
+    engine, west, east = make_game()
+    pave(engine, range(1, LENGTH - 1))
+    merchant = engine.spawn_unit(UnitType.MERCHANT, 5, 0)
+    trade(engine, 3)
+    assert merchant.tile_id == 5 and merchant.cargo == {}
+
+
+def test_balances_networks_rather_than_cities():
+    engine, west, east = make_game()
+    middle = add_city(engine.state, 0, 4, [3])
+    pave(engine, range(1, 4))
+    engine.spawn_unit(UnitType.MERCHANT, 1, 0)
+    trade(engine, 8)
+    # Un tiers de la capacité du royaume est à l'est, le reste est commun aux deux autres
+    assert east.stock["wood"] == 6 and west.stock["wood"] + middle.stock["wood"] == 14
+
+
+def test_never_carries_gold():
+    engine, west, east = make_game()
+    west.stock.update(wood=0, gold=100)
+    merchant = engine.spawn_unit(UnitType.MERCHANT, 1, 0)
+    trade(engine, 3)
+    assert merchant.cargo == {} and east.stock["gold"] == 0
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_gold_loaded_in_an_old_save_is_delivered(linked):
+    engine, west, east = make_game()
+    if linked:  # la livraison a lieu même si la route a rendu le marchand inutile
+        pave(engine, range(1, LENGTH - 1))
+    merchant = engine.spawn_unit(UnitType.MERCHANT, 1, 0)
+    merchant.cargo, merchant.source_id, merchant.target_id = {"gold": 12, "wood": 3}, west.id, east.id
+    west.stock["wood"] = 0
+    trade(engine, 6)
+    assert merchant.cargo == {}
+    assert engine.state.player_resources[0]["gold"] == 12
+    assert engine.state.player_resources[0]["wood"] == 3
 
 
 def test_plays_at_the_end_of_the_round_without_attrition():

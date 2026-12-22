@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from config import GameConfig as gc
 from core.systems.combat import Combat
 from core.systems.movement import Movement
-from ui.labels import biome_label, kingdom_kind_label, resource_label, tile_resource_label, unit_label
+from core.systems.networks import network_of
+from core.treasury import MATERIALS
+from ui.labels import biome_label, kingdom_kind_label, names_label, resource_label, tile_resource_label, unit_label
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM
 from ui.view_mode import ViewMode, can_control, is_tile_known, is_tile_visible, visible_units
 from world.city import BUILDING_TECH_BONUSES
@@ -21,6 +23,7 @@ from world.unit import Merchant, UnitType
 Line = tuple[str, tuple]  # (texte, couleur)
 
 _PRODUCTION_PER_LINE = 2  # ressources affichées par ligne de production
+_NAMES_CHARS = 26  # longueur d'une énumération de villes
 _LOW_HP_RATIO = 0.35  # en dessous, les PV s'affichent en rouge
 
 
@@ -147,12 +150,14 @@ def city_section(state, city, mode: ViewMode = ViewMode.PLAYER) -> TooltipSectio
     kingdom = next((k for k in getattr(state, "kingdoms", ())
                     if k.kingdom_id == city.owner), None)
     color = C_GREEN if city.owner == state.current_player else C_RED
+    controlled = can_control(mode, city.owner, state.current_player)
+    level = f"   Entrepôt niveau {city.warehouse}" if controlled and city.warehouse else ""
     lines = [
         (kingdom_kind_label(kingdom), color) if kingdom else _owner_line(state, city.owner),
-        (f"Population : {city.population}", C_TEXT),
+        (f"Population : {city.population}{level}", C_TEXT),
         (f"Âge : {_turns(city.age)}", C_TEXT),
     ]
-    if can_control(mode, city.owner, state.current_player):
+    if controlled:
         produced = [
             f"{resource_label(name)} +{_number(amount)}"
             for name, amount in city.production.items()
@@ -165,20 +170,23 @@ def city_section(state, city, mode: ViewMode = ViewMode.PLAYER) -> TooltipSectio
         consumption = getattr(city, "food_consumption", None)
         if consumption:
             lines.append((f"Nourriture consommée : {_number(consumption)}", C_TEXT))
-        lines += _stock_lines(city)
+        lines += _stock_lines(state, city)
     return TooltipSection(city.name, tuple(lines), C_GOLD)
 
 
-def _stock_lines(city) -> list[Line]:
-    """Inventaire d'une ville."""
-    level = f" (entrepôt niveau {city.warehouse})" if city.warehouse else ""
-    lines = [(f"Inventaire{level} :", C_TEXT_DIM)]
+def _stock_lines(state, city) -> list[Line]:
+    """Inventaire commun du réseau d'une ville et or du royaume."""
+    network = network_of(state, city)
+    partners = [other.name for other in network.cities if other is not city]
+    shared = f" partagé avec {names_label(partners, _NAMES_CHARS)}" if partners else ""
+    lines = [(f"Inventaire{shared} :", C_TEXT_DIM)]
     stocks = [
-        f"{resource_label(name)} {_number(amount)}/{city.capacity(name)}"
-        for name, amount in city.stock.items()
+        f"{resource_label(name)} {_number(network[name])}/{network.capacity(name)}"
+        for name in MATERIALS
     ]
     for i in range(0, len(stocks), _PRODUCTION_PER_LINE):
         lines.append(("  " + "   ".join(stocks[i:i + _PRODUCTION_PER_LINE]), C_TEXT))
+    lines.append((f"Or du royaume : {_number(network['gold'])}/{network.capacity('gold')}", C_GOLD))
     return lines
 
 
@@ -279,7 +287,7 @@ def unit_class_lines(unit_class) -> tuple[Line, ...]:
     """Caractéristiques d'un type d'unité avant achat."""
     if unit_class is Merchant:
         return (
-            ("Équilibre seul les inventaires de vos villes", C_TEXT),
+            ("Équilibre seul vos villes non reliées par la route", C_TEXT),
             (f"Transporte {gc.MERCHANT_CAPACITY} unités   Mouvement : {unit_class.MAX_DISTANCE}", C_TEXT),
             (f"Entretien : {unit_class.UPKEEP_COST} or par tour", C_TEXT_DIM),
         )
@@ -305,6 +313,7 @@ def construction_lines(state, construction_class, tile) -> tuple[Line, ...]:
     if construction.name == "Route":
         lines.append((f"Déplacement : coût divisé par {Movement.ROAD_COST_DIVISOR}", C_TEXT))
         lines.append(("Prolonge le ravitaillement des villes", C_TEXT))
+        lines.append(("Les villes reliées partagent leurs matériaux", C_TEXT))
     elif construction.name == Combat.FORT_NAME:
         reduction = round((1 - Combat.FORT_DAMAGE_MODIFIER) * 100)
         lines.append((f"Dégâts subis sur la tuile : -{reduction} %", C_TEXT))

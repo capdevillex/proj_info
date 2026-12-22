@@ -1,7 +1,8 @@
 """
-Stock d'un royaume, vu comme la somme des inventaires de ses villes.
+Stock d'un royaume, vu comme la somme de ce que gardent ses villes.
 
-Chaque ville a son propre inventaire (City.stock). GameState.player_resources[royaume]
+Chaque ville garde une part des ressources (City.stock) ; core/systems/networks.py dit lesquelles
+sont mises en commun. GameState.player_resources[royaume]
 reste la façon simple de lire un total ; ce n'est qu'une vue, qui ne stocke rien. Seul un
 royaume sans ville garde ses ressources dans une bourse, versée à sa première ville.
 """
@@ -9,7 +10,20 @@ royaume sans ville garde ses ressources dans une bourse, versée à sa première
 from collections.abc import Mapping, MutableMapping
 from typing import Dict, Iterator, List
 
-RESOURCES = ("food", "wood", "stone", "iron", "gold")
+MATERIALS = ("food", "wood", "stone", "iron")  # tout ce qui n'est pas la monnaie
+RESOURCES = (*MATERIALS, "gold")
+
+
+def shares(total: float, weights: List[int]) -> List[float]:
+    """Partage un total entier en parts entières, proportionnelles aux poids."""
+    parts, given, weight = [], 0, 0
+    for w in weights:
+        weight += w
+        reached = total * weight // sum(weights)
+        parts.append(reached - given)
+        given = reached
+    parts[-1] += total - given  # fraction d'un total qui ne serait pas entier
+    return parts
 
 
 def withdraw_shared(cities: List, resource: str, amount: float) -> float:

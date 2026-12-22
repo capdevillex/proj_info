@@ -1,4 +1,5 @@
 from core.game_state import GameState
+from core.systems.networks import all_networks
 from core.systems.events import apply_to_production
 from core.treasury import withdraw_shared
 
@@ -14,7 +15,7 @@ CRAFTED_MATERIALS = ("wood", "stone", "iron")
 class Economy:
     def update(self, game_state: GameState):
         """
-        Met à jour l'inventaire de chaque ville en fonction des unités et des villes.
+        Met à jour les inventaires communs en fonction des unités et des villes.
         Author : Victor
         """
 
@@ -28,37 +29,49 @@ class Economy:
         self.process_upkeep(game_state)
 
         # Transformer les surplus en or
-        for city in game_state.cities:
-            city.convert_surplus()
+        for network in all_networks(game_state):
+            network.convert_surplus()
 
-        # Ce qui ne tient pas dans les inventaires est perdu
+        # Ce qui ne tient pas dans les inventaires est perdu, le reste est réparti
         self.process_storage(game_state)
 
     def process_population(self, game_state: GameState):
         """
-        Nourrit chaque ville avec son propre inventaire et fait évoluer sa population.
+        Nourrit chaque réseau de villes avec son inventaire et fait évoluer leur population.
 
-        Il y a famine dans une ville quand sa production et son stock ne suffisent plus ;
-        le stock est alors vidé (jamais négatif). Les autres villes n'y peuvent rien,
+        Il y a famine dans un réseau quand ses productions et son stock ne suffisent plus ;
+        le stock est alors vidé (jamais négatif). Les autres réseaux n'y peuvent rien,
         sauf à lui envoyer un marchand.
         """
-        for city in game_state.cities:
-            food = city.stock["food"] - city.food_consumption
-            city.stock["food"] = max(0, food)
-            if city.update_population(famine=food < 0) < 0:
-                print(f"Famine : la ville '{city.name}' perd un habitant ({city.population})")
+        for network in all_networks(game_state):
+            consumption = sum(city.food_consumption for city in network.cities)
+            famine = withdraw_shared(network.cities, "food", consumption) > 0
+            for city in network.cities:
+                if city.update_population(famine) < 0:
+                    print(f"Famine : la ville '{city.name}' perd un habitant ({city.population})")
 
     def process_storage(self, game_state: GameState):
-        """Ramène l'inventaire de chaque ville à sa capacité."""
+        """Ramène chaque inventaire commun à sa capacité, puis le répartit entre ses villes."""
+        for network in all_networks(game_state):
+            network.discard_overflow()
+            network.balance()
+
+    @staticmethod
+    def upkeep_by_kingdom(game_state: GameState) -> dict:
+        """Entretien (or par tour) des unités et des bâtiments : {royaume: total}."""
+        upkeep = {}
+        for unit in game_state.units:
+            upkeep[unit.owner] = upkeep.get(unit.owner, 0) + unit.upkeep_cost
         for city in game_state.cities:
-            for resource, amount in city.stock.items():
-                city.stock[resource] = min(amount, city.capacity(resource))
+            amount = city.get_constructions_upkeep(game_state.map)
+            upkeep[city.owner] = upkeep.get(city.owner, 0) + amount
+        return upkeep
 
     def process_upkeep(self, game_state: GameState):
         """
         Prélève l'entretien (en or) des unités et bâtiments de chaque royaume, joueur comme IA.
 
-        L'entretien est partagé entre les villes, à proportion de l'or de chacune.
+        L'or étant commun à tout le royaume, chaque ville y contribue à proportion du sien.
 
         Règle de faillite : l'or ne descend jamais sous 0. Un royaume incapable de
         payer vide son trésor, sans dette reportée sur les tours suivants, mais ses
@@ -66,14 +79,7 @@ class Economy:
         Les colons sont épargnés, ainsi que les royaumes sans ville, qui n'ont pas de
         revenus (même exemption que pour l'attrition).
         """
-        upkeep = {}
-        for unit in game_state.units:
-            upkeep[unit.owner] = upkeep.get(unit.owner, 0) + unit.upkeep_cost
-
-        for city in game_state.cities:
-            amount = city.get_constructions_upkeep(game_state.map)
-            upkeep[city.owner] = upkeep.get(city.owner, 0) + amount
-
+        upkeep = self.upkeep_by_kingdom(game_state)
         cities_by_owner = {}
         for city in game_state.cities:
             cities_by_owner.setdefault(city.owner, []).append(city)
@@ -99,7 +105,7 @@ class Economy:
         """
         Traite la production de toutes les villes pour le tour actuel.
 
-        Calcule la production de chaque ville et l'ajoute à son inventaire.
+        Calcule la production de chaque ville et l'ajoute à l'inventaire commun, par sa part.
 
         Author : Victor
         """

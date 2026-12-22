@@ -10,7 +10,7 @@ import math
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set
 
 from config import GameConfig as gc
-from core.ai.local_economy import hire_merchant, recruit, solvent_cities, upgrade_warehouses
+from core.ai.local_economy import hire_merchant, recruit, upgrade_warehouses
 from core.ai.utility.foresight import UNKNOWN_YIELD, city_outlook, tile_yield
 from core.ai.utility.world_view import WorldView
 from core.placement import resource_level
@@ -354,7 +354,7 @@ class Economy:
 
     def _tile_purchase(self) -> Optional[Purchase]:
         best, best_value = None, MIN_TILE_VALUE
-        for city in solvent_cities(self.view.cities, gc.TILE_BUY_COST):
+        for city in self.view.cities:
             hunger = self.food_need(city)
             for tile_id in self.annexable(city):
                 value = self.tile_value(self.view.tiles[tile_id], hunger)

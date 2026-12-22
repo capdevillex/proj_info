@@ -3,6 +3,7 @@ from typing import Callable, Dict, Iterable, List, Optional
 from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, UnitSpawned
 from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events, Trade
+from core.systems.networks import Network, city_networks, network_of
 from core.ai.base_ai import BaseAI
 from core.placement import hop_distances, hops_by_land, pick_city_state_tile, viable_start_tiles
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
@@ -266,7 +267,7 @@ class GameEngine:
         return {"gold": UNIT_CLASS_MAP[unit_type].BASE_COST, **UNIT_MATERIALS.get(unit_type, {})}
 
     def paying_city(self, tile_id: int, owner: int) -> Optional[City]:
-        """Ville dont l'inventaire paie ce qui se fait sur une tuile : la plus proche du royaume.
+        """Ville dont le réseau paie ce qui se fait sur une tuile : la plus proche du royaume.
 
         À égale distance, celle qui possède la tuile, puis la plus ancienne. None si le
         royaume n'a aucune ville : c'est alors sa bourse de départ qui paie.
@@ -284,23 +285,27 @@ class GameEngine:
             seen |= ring
         return cities[0]  # tuile isolée de toute ville
 
+    def paying_network(self, tile_id: int, owner: int) -> Optional[Network]:
+        """Inventaire commun qui paie ce qui se fait sur une tuile, None sans ville."""
+        city = self.paying_city(tile_id, owner)
+        return None if city is None else network_of(self.state, city)
+
     def can_afford(
         self, owner: int, cost: Dict[str, int], tile_id: Optional[int] = None
     ) -> bool:
-        """Indique si un coût peut être payé sur une tuile, ou à défaut par une ville au moins."""
-        cities = self.state.get_cities_by_owner(owner)
-        if not cities:
+        """Indique si un coût peut être payé sur une tuile, ou à défaut par un réseau au moins."""
+        if not self.state.get_cities_by_owner(owner):
             resources = self.state.player_resources.get(owner, {})
             return all(resources.get(res, 0) >= amount for res, amount in cost.items())
         if tile_id is not None:
-            return self.paying_city(tile_id, owner).can_pay(cost)
-        return any(city.can_pay(cost) for city in cities)
+            return self.paying_network(tile_id, owner).can_pay(cost)
+        return any(network.can_pay(cost) for network in city_networks(self.state, owner))
 
     def _pay(self, owner: int, cost: Dict[str, int], tile_id: int) -> None:
         """Débite un coût déjà validé par can_afford() pour cette tuile."""
-        city = self.paying_city(tile_id, owner)
-        if city is not None:
-            city.pay(cost)
+        network = self.paying_network(tile_id, owner)
+        if network is not None:
+            network.pay(cost)
             return
         resources = self.state.player_resources[owner]
         for res, amount in cost.items():
@@ -319,7 +324,7 @@ class GameEngine:
     def buy_unit(self, unit_type: UnitType, tile_id: int, owner: int) -> Optional[Unit]:
         """Achète une unité et la place sur une tuile où le royaume peut recruter.
 
-        La ville la plus proche paie (voir paying_city).
+        Le réseau de la ville la plus proche paie (voir paying_city).
 
         Returns:
             L'unité créée, ou None si l'achat est refusé (rien n'est alors débité).
@@ -348,19 +353,19 @@ class GameEngine:
             return False
         if any(tile_id in other.tile_ids for other in self.state.cities):
             return False
-        if not city.can_pay(gc.TILE_BUY_COST):
+        if not network_of(self.state, city).can_pay(gc.TILE_BUY_COST):
             return False
         return self.state.map.dist(city.center_tile_id, tile_id) <= gc.CITY_EXTENSION_RADIUS
 
     def buy_tile(self, tile_id: int, city: City, owner: int) -> bool:
-        """Annexe une tuile au territoire d'une ville du royaume, qui la paie.
+        """Annexe une tuile au territoire d'une ville du royaume, dont le réseau la paie.
 
         Returns:
             True si la tuile a été achetée, False si l'achat est refusé (rien n'est débité).
         """
         if not self.can_buy_tile(tile_id, city, owner):
             return False
-        city.pay(gc.TILE_BUY_COST)
+        network_of(self.state, city).pay(gc.TILE_BUY_COST)
         city.tile_ids.add(tile_id)
         self.visibility.update(self.state)
         return True
@@ -368,24 +373,27 @@ class GameEngine:
     # ========== INVENTAIRE DES VILLES ==========
 
     def upgrade_warehouse(self, city: City, owner: int) -> bool:
-        """Bâtit l'entrepôt d'une ville ou l'améliore d'un niveau, aux frais de cette ville.
+        """Bâtit l'entrepôt d'une ville ou l'améliore d'un niveau, aux frais de son réseau.
 
         Returns:
             False si c'est refusé (rien n'est alors débité).
         """
         cost = city.warehouse_cost
-        if city.owner != owner or cost is None or not city.can_pay(cost):
+        if city.owner != owner or cost is None:
             return False
-        city.pay(cost)
+        network = network_of(self.state, city)
+        if not network.can_pay(cost):
+            return False
+        network.pay(cost)
         city.warehouse += 1
         self._log(f"Entrepôt de '{city.name}' : niveau {city.warehouse}")
         return True
 
     def set_reserve(self, city: City, resource: str, amount: int, owner: int) -> bool:
-        """Choisit la quantité d'une ressource qu'une ville garde sans la convertir en or."""
+        """Choisit la quantité que le réseau d'une ville garde sans la convertir en or."""
         if city.owner != owner or resource == "gold" or resource not in city.stock:
             return False
-        city.set_reserve(resource, amount)
+        network_of(self.state, city).set_reserve(resource, amount)
         return True
 
     # ========== GESTION DES TOURS ==========
@@ -558,8 +566,14 @@ class GameEngine:
         return False
 
     def capture_city(self, city: City, new_owner: int) -> None:
-        """Transfère une ville à un autre royaume, avec son territoire, ses bâtiments et son stock."""
+        """Transfère une ville à un autre royaume, avec son territoire et ses bâtiments.
+
+        Le vainqueur prend aussi sa part de l'inventaire de son réseau et de l'or du royaume,
+        selon ses capacités de stockage.
+        """
         old_owner = city.owner
+        network_of(self.state, city).balance()
+        city.reserves = {}  # les minimums choisis par le perdant n'engagent pas le vainqueur
         city.owner = new_owner
         if new_owner in self.state.player_resources:
             self.state.player_resources[new_owner].settle()
@@ -779,7 +793,7 @@ class GameEngine:
         """Construit un bâtiment sur la tuile si le joueur a les ressources nécessaires.
 
         Règles : voir available_constructions() ; de plus, on ne construit pas
-        sur le territoire d'un autre royaume. La ville la plus proche paie.
+        sur le territoire d'un autre royaume. Le réseau de la ville la plus proche paie.
 
         Author : Victor
         """

@@ -113,7 +113,10 @@ class Movement:
     @staticmethod
     def has_road(tile: Tile) -> bool:
         """Indique si une route est construite sur la tuile."""
-        return any(c.name == "Route" for c in tile.constructions)
+        for construction in tile.constructions:  # appelé très souvent : plus rapide que any()
+            if construction.name == "Route":
+                return True
+        return False
 
     @staticmethod
     def get_tile_cost(tile: Tile, unit_type: UnitType) -> float:

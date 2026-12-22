@@ -70,7 +70,8 @@ class GameConfig:
     # Stock de départ d'un grand royaume : de quoi bâtir et acheter dès la première ville
     START_RESOURCES = {"wood": 15, "stone": 5, "iron": 8, "gold": 30}
 
-    # Inventaire de chaque ville : ce qui dépasse à la fin du tour est perdu
+    # Place qu'apporte chaque ville à l'inventaire de son réseau, et à l'or du royaume (voir
+    # core/systems/networks.py) : ce qui dépasse le total à la fin du tour est perdu
     CITY_STORAGE = 20  # de chaque ressource, sauf l'or
     CITY_GOLD_STORAGE = 100
     # Entrepôt d'une ville : supplément de stockage total à chaque niveau (0 = sans entrepôt)
@@ -83,7 +84,7 @@ class GameConfig:
         {"wood": 25, "stone": 25, "iron": 10},
         {"wood": 35, "stone": 35, "iron": 20, "gold": 50},
     ]
-    # À chaque tour, une ville transforme en or ses ressources au-delà du minimum à garder
+    # À chaque tour, un réseau transforme en or ses ressources au-delà du minimum à garder
     CITY_CONVERSION_PER_INHABITANT = 2  # unités transformées par habitant
     CITY_CONVERSION_RATE = 10  # unités de ressource pour une pièce d'or
 

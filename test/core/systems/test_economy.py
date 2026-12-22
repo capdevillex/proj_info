@@ -2,11 +2,11 @@
 import pytest
 from config import GameConfig as gc
 from world.city import City
-from world.construction import University
+from world.construction import Road, University
 from world.unit import Soldier, Colon
 from world.resources import Resource
 from core.systems.economy import UNPAID_DAMAGE_RATIO, UNPAID_MIN_HP, Economy
-from helpers import make_tile, MockMap, MockGameState
+from helpers import make_linear_map, make_tile, MockMap, MockGameState
 
 
 def make_state_with_cities(cities=None, units=None, player=0):
@@ -223,11 +223,36 @@ class TestProcessPopulation:
         assert state.cities[0].population == 3
 
     def test_famine_is_local(self):
-        """L'abondance d'une ville n'en nourrit pas une autre."""
+        """Sans route, l'abondance d'une ville n'en nourrit pas une autre."""
         state = self._make_state(4, 4)
         state.cities[1].stock["food"] = 20
         Economy().update(state)
         assert [c.population for c in state.cities] == [3, 4]
+
+    def _make_linked_state(self, *populations):
+        """Mêmes villes sur des tuiles voisines, avec une route au centre de chacune."""
+        state = self._make_state(*populations)
+        state.map = make_linear_map(len(populations))
+        for i, city in enumerate(state.cities):
+            city.center_tile_id, city.tile_ids = i, {i}
+            state.map.tiles[i].constructions.append(Road(state.map.tiles[i]))
+        return state
+
+    def test_linked_cities_feed_each_other(self):
+        state = self._make_linked_state(4, 4)
+        state.cities[1].stock["food"] = 6
+        Economy().update(state)
+        assert [c.population for c in state.cities] == [4, 4]
+        assert state.player_resources[0]["food"] == 0
+        Economy().update(state)
+        assert [c.population for c in state.cities] == [3, 3]
+
+    def test_a_network_famine_spares_a_city_that_feeds_itself(self):
+        state = self._make_linked_state(4, 1)
+        state.cities[1].growth = 2
+        Economy().update(state)
+        assert [c.population for c in state.cities] == [3, 1]
+        assert state.cities[1].growth == 0  # mais elle ne croît pas
 
     def test_famine_stops_at_one_inhabitant(self):
         state = self._make_state(4)

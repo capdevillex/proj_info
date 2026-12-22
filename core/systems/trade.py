@@ -1,19 +1,23 @@
 """
-Commerce intérieur : les marchands équilibrent d'eux-mêmes les inventaires des villes.
+Commerce intérieur : les marchands équilibrent d'eux-mêmes les réseaux de villes.
 
-L'équilibre visé est un même taux de remplissage partout : une ville est en surplus d'une
-ressource quand elle est plus remplie que la moyenne du royaume, en manque sinon. Un
+Les villes reliées par la route partagent déjà leurs matériaux, et tout le royaume son or :
+un marchand ne sert qu'entre des réseaux séparés, et reste inactif s'il n'y en a qu'un.
+L'équilibre visé est un même taux de remplissage partout : un réseau est en surplus d'une
+ressource quand il est plus rempli que la moyenne du royaume, en manque sinon. Un
 marchand sans cargaison choisit le trajet qui déplace le plus de ressources par tour, va
 charger, puis livre. Il charge et livre depuis n'importe quelle tuile d'une ville.
 """
 
+import itertools
 import math
 from typing import Callable, Dict, List, Optional, Tuple
 
 from config import GameConfig as gc
 from core.game_state import GameState
 from core.systems.movement import Movement
-from core.treasury import RESOURCES
+from core.systems.networks import Network, city_networks
+from core.treasury import MATERIALS
 from world.city import City
 from world.unit import Merchant, UnitType
 
@@ -38,17 +42,18 @@ class Trade:
             if isinstance(unit, Merchant):
                 merchants.setdefault(unit.owner, []).append(unit)
         for owner, units in merchants.items():
-            cities = [city for city in state.cities if city.owner == owner]
-            if cities:
+            networks = city_networks(state, owner)
+            if networks:
                 for unit in units:
-                    self._play(state, unit, units, cities)
+                    self._play(state, unit, units, networks)
 
-    def _play(self, state, unit: Merchant, merchants: List[Merchant], cities: List[City]) -> None:
+    def _play(self, state, unit: Merchant, merchants: List[Merchant], networks: List[Network]) -> None:
+        cities = [city for network in networks for city in network.cities]
         by_id = {city.id: city for city in cities}
         if unit.cargo:
             if unit.target_id not in by_id:  # destination perdue : livrer au plus près
                 unit.target_id = min(cities, key=lambda c: (self._cost(state, unit.tile_id, c), c.id)).id
-        elif not self._plan(state, unit, merchants, cities):
+        elif not self._plan(state, unit, merchants, networks):
             return
 
         # Au plus : arriver, charger, puis repartir s'il reste du mouvement
@@ -58,8 +63,7 @@ class Trade:
                 if unit.cargo:
                     self._unload(unit, city)
                     return
-                load = self._load(unit, city, by_id[unit.target_id], merchants, cities)
-                if not load:
+                if not self._load(unit, merchants, networks):
                     unit.source_id = unit.target_id = None
                     return
             elif not self._advance(state, unit, city, cities):
@@ -67,23 +71,20 @@ class Trade:
 
     # ---------- Choix du trajet ----------
 
-    def _plan(self, state, unit: Merchant, merchants, cities) -> bool:
+    def _plan(self, state, unit: Merchant, merchants, networks) -> bool:
         """Choisit d'où et vers où transporter. False s'il n'y a rien d'utile à faire."""
         unit.source_id = unit.target_id = None
         best, best_rate = None, 0.0
         speed = unit.max_distance
-        for source in cities:
-            approach = self._cost(state, unit.tile_id, source)
-            if approach == math.inf:
+        fill = self._average_fill(merchants, networks)
+        for giver, receiver in itertools.permutations(networks, 2):
+            amount = sum(self._transfer(giver, receiver, merchants, fill).values())
+            if amount < gc.MERCHANT_MIN_LOAD:
                 continue
-            for target in cities:
-                if source is target:
-                    continue
-                amount = sum(self._transfer(source, target, merchants, cities).values())
-                trip = approach + self._cost(state, source.center_tile_id, target)
-                if amount < gc.MERCHANT_MIN_LOAD or trip == math.inf:
-                    continue
-                rate = amount / (1 + trip / speed)
+            for source, target in itertools.product(giver.cities, receiver.cities):
+                trip = self._cost(state, unit.tile_id, source)
+                trip += self._cost(state, source.center_tile_id, target)
+                rate = amount / (1 + trip / speed)  # nul si le trajet est impossible
                 if rate > best_rate:
                     best, best_rate = (source.id, target.id), rate
         if best is None:
@@ -92,17 +93,26 @@ class Trade:
         return True
 
     @staticmethod
-    def _transfer(source: City, target: City, merchants, cities) -> Dict[str, int]:
-        """Chargement qui rapproche deux villes du taux de remplissage moyen du royaume."""
+    def _average_fill(merchants, networks) -> Dict[str, float]:
+        """Taux de remplissage moyen du royaume pour chaque matériau, cargaisons comprises."""
+        fill = {}
+        for resource in MATERIALS:
+            total = sum(m.cargo.get(resource, 0) for m in merchants)
+            total += sum(network[resource] for network in networks)
+            fill[resource] = min(1.0, total / sum(n.capacity(resource) for n in networks))
+        return fill
+
+    @staticmethod
+    def _transfer(giver: Network, receiver: Network, merchants, fill) -> Dict[str, int]:
+        """Chargement qui rapproche deux réseaux du taux de remplissage moyen `fill`."""
         load, room = {}, gc.MERCHANT_CAPACITY
         amounts = []
-        for resource in RESOURCES:
-            coming = sum(m.cargo.get(resource, 0) for m in merchants if m.target_id == target.id)
-            moving = sum(m.cargo.get(resource, 0) for m in merchants)
-            total = moving + sum(city.stock[resource] for city in cities)
-            ratio = min(1.0, total / sum(city.capacity(resource) for city in cities))
-            surplus = source.stock[resource] - ratio * source.capacity(resource)
-            need = ratio * target.capacity(resource) - target.stock[resource] - coming
+        targets = {city.id for city in receiver.cities}
+        for resource in MATERIALS:
+            coming = sum(m.cargo.get(resource, 0) for m in merchants if m.target_id in targets)
+            ratio = fill[resource]
+            surplus = giver[resource] - ratio * giver.capacity(resource)
+            need = ratio * receiver.capacity(resource) - receiver[resource] - coming
             amounts.append((int(min(surplus, need)), resource))
         for amount, resource in sorted(amounts, reverse=True):
             amount = min(amount, room)
@@ -113,13 +123,18 @@ class Trade:
 
     # ---------- Transport ----------
 
-    def _load(self, unit: Merchant, source: City, target: City, merchants, cities) -> Dict[str, int]:
-        load = self._transfer(source, target, merchants, cities)
+    def _load(self, unit: Merchant, merchants, networks) -> bool:
+        """Charge le marchand arrivé à sa source. False si le trajet n'en vaut plus la peine."""
+        giver, receiver = (
+            next(n for n in networks if any(city.id == city_id for city in n.cities))
+            for city_id in (unit.source_id, unit.target_id)
+        )
+        load = self._transfer(giver, receiver, merchants, self._average_fill(merchants, networks))
         if sum(load.values()) < gc.MERCHANT_MIN_LOAD:
-            return {}
-        source.pay(load)
+            return False
+        giver.pay(load)
         unit.cargo = load
-        return load
+        return True
 
     @staticmethod
     def _unload(unit: Merchant, city: City) -> None:

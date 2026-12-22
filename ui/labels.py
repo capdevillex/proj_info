@@ -62,6 +62,19 @@ def unit_label(unit_type) -> str:
     return UNIT_LABELS.get(unit_type.name, _fallback(unit_type.name))
 
 
+def names_label(names: list, max_chars: int) -> str:
+    """Énumère des villes (« Nova, Eden et 2 autres »), en se limitant à une longueur."""
+    for shown in range(len(names), 0, -1):
+        rest = len(names) - shown
+        if rest:
+            text = f"{', '.join(names[:shown])} et {rest} autre{'s' if rest > 1 else ''}"
+        else:
+            text = " et ".join(filter(None, (", ".join(names[:-1]), names[-1])))
+        if len(text) <= max_chars:
+            return text
+    return f"{len(names)} autre{'s' if len(names) > 1 else ''} ville{'s' if len(names) > 1 else ''}"
+
+
 @lru_cache(maxsize=1)
 def _ai_profiles():
     from core.ai.utility.weights import load_profiles

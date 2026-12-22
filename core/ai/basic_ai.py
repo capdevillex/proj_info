@@ -19,7 +19,7 @@ from typing import Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Option
 
 from config import GameConfig as gc
 from core.ai.base_ai import BaseAI
-from core.ai.local_economy import hire_merchant, recruit, solvent_cities, upgrade_warehouses
+from core.ai.local_economy import hire_merchant, recruit, upgrade_warehouses
 from core.placement import hop_distances, resource_level
 from core.systems.combat import Combat
 from core.systems.movement import Movement
@@ -278,7 +278,7 @@ class BasicAI(BaseAI):
         """Annexion de la meilleure tuile découverte à la portée d'une ville."""
         owned = {t for city in self.state.cities for t in city.tile_ids if t in self.known}
         best, best_value = None, 0.0
-        for city in solvent_cities(self.get_own_cities(self.state), gc.TILE_BUY_COST):
+        for city in self.get_own_cities(self.state):
             in_radius = hop_distances(self.state.map, [city.center_tile_id], gc.CITY_EXTENSION_RADIUS)
             for tile_id in sorted(in_radius):
                 tile = self.state.map.tiles[tile_id]

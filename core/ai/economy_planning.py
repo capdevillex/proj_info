@@ -9,7 +9,7 @@ import math
 from typing import List, Optional, Set
 
 from config import GameConfig as gc
-from core.ai.local_economy import recruit, solvent_cities
+from core.ai.local_economy import recruit
 from core.ai.basic_ai import CITY_SPACING, COLON_TRAVEL_RESERVE, PurchaseOption, is_military
 from core.ai.strategy import Phase, choose_technology
 from core.ai.tactics import WORTH_UPKEEP_TURNS
@@ -207,7 +207,7 @@ class EconomyMixin:
         tiles = self.state.map.tiles
         owned = {t for city in self.state.cities for t in city.tile_ids if t in self.known}
         best, best_yield = None, 0.0
-        for city in solvent_cities(self.get_own_cities(self.state), gc.TILE_BUY_COST):
+        for city in self.get_own_cities(self.state):
             for tile_id, distance in self._near(city.center_tile_id).items():
                 if distance > gc.CITY_EXTENSION_RADIUS or tile_id in owned or tile_id not in self.known:
                     continue

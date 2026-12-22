@@ -36,10 +36,11 @@ class City:
         tile_ids (Set[int]): Ensemble des IDs des tuiles contrôlées par la ville.
         center_tile_id (int): ID de la tuile centrale où se trouve la ville.
         production (Dict[str, float]): Production de ressources au tour courant.
-        stock (Dict[str, float]): Inventaire de la ville.
+        stock (Dict[str, float]): Part de la ville dans l'inventaire de son réseau, et dans l'or
+            du royaume (voir core/systems/networks.py).
         warehouse (int): Niveau de l'entrepôt, 0 sans entrepôt.
-        reserves (Dict[str, int]): Minimum de chaque ressource à ne pas convertir en or, si le
-            royaume en a choisi un. Par défaut, la ville ne convertit que ce qui déborde.
+        reserves (Dict[str, int]): Part de la ville dans le minimum de chaque ressource à ne pas
+            convertir en or, si le royaume en a choisi un. Par défaut, elle garde tout ce qui tient.
         converted (int): Unités déjà converties en vue de la prochaine pièce d'or.
     """
 
@@ -69,48 +70,15 @@ class City:
         self.converted = 0
 
     def capacity(self, resource: str) -> int:
-        """Quantité d'une ressource que la ville peut garder d'un tour à l'autre."""
+        """Place qu'apporte la ville à l'inventaire de son réseau, ou au trésor pour l'or."""
         if resource == "gold":
             return gc.CITY_GOLD_STORAGE + gc.WAREHOUSE_GOLD_STORAGE[self.warehouse]
         return gc.CITY_STORAGE + gc.WAREHOUSE_STORAGE[self.warehouse]
 
     def reserve(self, resource: str) -> int:
-        """Quantité d'une ressource en dessous de laquelle la ville ne la convertit pas."""
+        """Part de la ville dans le minimum que son réseau garde sans le convertir."""
         capacity = self.capacity(resource)
         return min(capacity, self.reserves.get(resource, capacity))
-
-    def set_reserve(self, resource: str, amount: int) -> None:
-        """Choisit le minimum à garder ; toute la capacité revient au réglage par défaut."""
-        if amount >= self.capacity(resource):
-            self.reserves.pop(resource, None)
-        else:
-            self.reserves[resource] = max(0, amount)
-
-    @property
-    def conversion_limit(self) -> int:
-        """Unités de ressources que les habitants peuvent transformer en or par tour."""
-        return self.population * gc.CITY_CONVERSION_PER_INHABITANT
-
-    def convert_surplus(self) -> int:
-        """Transforme en or les ressources au-delà des minimums, les plus abondantes d'abord.
-
-        Returns:
-            L'or gagné. Un reste inférieur à une pièce compte pour le tour suivant.
-        """
-        surplus = {
-            resource: int(amount - self.reserve(resource))
-            for resource, amount in self.stock.items() if resource != "gold"
-        }
-        for _ in range(self.conversion_limit):
-            resource = max(surplus, key=surplus.get)
-            if surplus[resource] <= 0:
-                break
-            surplus[resource] -= 1
-            self.stock[resource] -= 1
-            self.converted += 1
-        gold, self.converted = divmod(self.converted, gc.CITY_CONVERSION_RATE)
-        self.stock["gold"] += gold
-        return gold
 
     @property
     def warehouse_cost(self) -> Optional[Dict[str, int]]:
@@ -118,15 +86,6 @@ class City:
         if self.warehouse >= len(gc.WAREHOUSE_COSTS):
             return None
         return gc.WAREHOUSE_COSTS[self.warehouse]
-
-    def can_pay(self, cost: Dict[str, int]) -> bool:
-        """Indique si l'inventaire de la ville couvre un coût."""
-        return all(self.stock[resource] >= amount for resource, amount in cost.items())
-
-    def pay(self, cost: Dict[str, int]) -> None:
-        """Débite un coût déjà validé par can_pay()."""
-        for resource, amount in cost.items():
-            self.stock[resource] -= amount
 
     def _add_tile(self, tile_id: int):
         """
@@ -274,8 +233,8 @@ class City:
         Fait évoluer la population selon l'excédent alimentaire du tour.
 
         Args:
-            famine: True si l'inventaire de la ville n'a pas suffi à la nourrir. Déficitaire,
-                elle perd alors un habitant (jamais le dernier) ; elle ne croît pas.
+            famine: True si l'inventaire de son réseau n'a pas suffi à le nourrir. Déficitaire,
+                la ville perd alors un habitant (jamais le dernier) ; elle ne croît pas.
 
         Returns:
             int: variation de population (-1, 0 ou 1)

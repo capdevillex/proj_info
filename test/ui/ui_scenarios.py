@@ -471,7 +471,7 @@ def shop_only_offers_units_the_engine_accepts():
 
 
 def city_panel_manages_the_inventory():
-    """Le panneau d'une ville règle ses minimums et améliore son entrepôt, à ses frais."""
+    """Le panneau d'une ville règle les minimums et améliore son entrepôt, à ses frais."""
     game = Game()
     city = game.found_player_city()
     game.ui.update_positions(gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT)
@@ -489,13 +489,13 @@ def city_panel_manages_the_inventory():
 
     minus, plus = panel.step_rects()["wood", -1].center, panel.step_rects()["wood", 1].center
     game.click(minus)
-    assert city.reserve("wood") == 15 and city.reserve("stone") == 20
+    assert panel.network.reserve("wood") == 15 and panel.network.reserve("stone") == 20
     for _ in range(9):
         game.click(minus)
-    assert city.reserve("wood") == 0
+    assert panel.network.reserve("wood") == 0
     for _ in range(9):
         game.click(plus)
-    assert city.reserve("wood") == 20 and "wood" not in city.reserves
+    assert panel.network.reserve("wood") == 20 and "wood" not in city.reserves
 
     game.click(panel.warehouse_rect().center)
     assert city.warehouse == 0  # trop cher
@@ -513,8 +513,59 @@ def city_panel_manages_the_inventory():
     assert not panel.visible
 
 
-def prices_follow_the_city_that_pays():
-    """Le menu compare chaque prix à l'inventaire de la ville la plus proche."""
+def _link_a_second_city(game, city):
+    """Fonde une ville à quelques tuiles et la relie : (ville, route sans ses deux bouts)."""
+    tiles = game.state.map.tiles
+    paths, queue = {city.center_tile_id: [city.center_tile_id]}, [city.center_tile_id]
+    while queue:
+        path = paths[queue.pop(0)]
+        if len(path) == gc.CITY_MIN_SPACING + 1:
+            break
+        for n in sorted(tiles[path[-1]].neighbors):
+            if n not in paths and not tiles[n].is_water():
+                paths[n] = path + [n]
+                queue.append(n)
+    other = City("Voisine", 0, path[-1], game.state)
+    game.state.add_city(other)
+    for tile_id in path:
+        tiles[tile_id].constructions.append(Road(tiles[tile_id]))
+    return other, path[1:-1]
+
+
+def city_panel_shows_the_shared_inventory():
+    """Deux villes reliées montrent et règlent le même inventaire ; couper la route le partage."""
+    game = Game()
+    city = game.found_player_city()
+    other, road = _link_a_second_city(game, city)
+    city.stock.update(wood=10, stone=0, gold=20)
+    other.stock.update(wood=14, stone=15, gold=30)
+    panel = game.ui.city_panel
+    panel.open(city)
+    written = []
+    write = panel._write
+    panel._write = lambda screen, font, text, *args: (
+        written.append(text), write(screen, font, text, *args)
+    )
+    game.draw()
+    assert "Matériaux partagés avec Voisine" in written
+    assert "24/40" in written and "50/200" in written  # bois du réseau, or du royaume
+
+    game.click(panel.step_rects()["wood", -1].center)
+    panel.open(other)
+    assert panel.network.reserve("wood") == 30
+    game.click(panel.warehouse_rect().center)  # payé avec le bois des deux villes
+    assert other.warehouse == 1 and panel.network["wood"] == 9 and panel.network["stone"] == 0
+
+    game.state.map.tiles[road[0]].constructions.clear()
+    written.clear()
+    game.draw()
+    assert "Aucune ville reliée par la route : matériaux non partagés" in written
+    assert f"{other.stock['wood']}/30" in written and "50/225" in written
+    assert city.reserve("wood") + other.reserve("wood") == 30
+
+
+def prices_follow_the_network_that_pays():
+    """Le menu compare chaque prix aux matériaux du réseau le plus proche et à l'or du royaume."""
     game = Game()
     city = game.found_player_city()
     rich = City("Riche", 0, max(game.free_land_tiles(), key=lambda t: t.id).id, game.state)
@@ -522,9 +573,16 @@ def prices_follow_the_city_that_pays():
     rich.stock.update(gold=100, wood=20)
     city.stock.update(gold=0, wood=0)
     game.ui.open_construction_menu(game.state.map.tiles[city.center_tile_id])
-    for _, action, payload, cost in game.ui._context_all_btns:
+    for button, action, payload, cost in game.ui._context_all_btns:
         if cost:
-            assert game.ui._paying_city(action, payload) is city
+            stock = game.ui._paying_stock(action, payload)
+            assert stock.cities == [city] and stock["wood"] == 0 and stock["gold"] == 100
+            game.hover(button.rect.center)
+            [section] = game.ui._tooltip_sections(button.rect.center)
+            texts = [text for text, _ in section.lines]
+            payer = "le trésor du royaume" if set(cost) == {"gold"} else city.name
+            assert f"Payé par {payer}" in texts
+            assert ("manque" in " ".join(texts)) == any(stock[n] < a for n, a in cost.items())
 
 
 def _duel(game, attacker_type, tile_ids):
@@ -1146,7 +1204,8 @@ SCENARIOS = {
         menu_offers_what_the_engine_accepts,
         shop_only_offers_units_the_engine_accepts,
         city_panel_manages_the_inventory,
-        prices_follow_the_city_that_pays,
+        city_panel_shows_the_shared_inventory,
+        prices_follow_the_network_that_pays,
         attacker_killed_by_the_counter_is_deselected,
         splash_damage_is_displayed,
         animations_are_drawn_from_start_to_end,

@@ -99,7 +99,7 @@ class TestBuyTile:
 class TestNearestCityPays:
     @pytest.fixture
     def cities(self, engine):
-        """Deux villes du joueur, en 0 et en 5, chacune avec son inventaire."""
+        """Deux villes du joueur sans route, en 0 et en 5, chacune avec ses matériaux."""
         engine.state.player_resources[0].update(gold=0, iron=0, wood=0)
         west, east = add_city(engine.state, 0, 0, [1, 2]), add_city(engine.state, 0, 5, [3, 4])
         west.stock.update(wood=10, stone=10, gold=0)
@@ -117,7 +117,16 @@ class TestNearestCityPays:
     def test_a_rich_city_does_not_pay_for_another(self, engine, cities):
         assert engine.buy_unit(UnitType.SOLDIER, 1, 0) is None
         assert engine.buy_unit(UnitType.SOLDIER, 4, 0) is not None
-        assert engine.can_afford(0, {"gold": 30}) and not engine.can_afford(0, {"gold": 30}, 1)
+        assert engine.can_afford(0, {"wood": 15}) and not engine.can_afford(0, {"wood": 15}, 1)
+
+    def test_gold_is_paid_by_the_kingdom(self, engine, cities):
+        west, east = cities
+        assert engine.can_afford(0, {"gold": 50}, 1) and not engine.can_afford(0, {"gold": 51}, 1)
+        assert engine.buy_tile(3, west, 0) is False  # à la ville voisine
+        west.stock["iron"] = 4
+        assert engine.buy_unit(UnitType.SOLDIER, 1, 0) is not None
+        assert (west.stock["iron"], east.stock["iron"]) == (0, 10)
+        assert gold(engine) == 50 - engine.unit_cost(UnitType.SOLDIER)["gold"]
 
     def test_distance_prevails_over_ownership(self, engine, cities):
         west, east = cities

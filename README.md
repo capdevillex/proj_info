@@ -20,6 +20,14 @@ Lancer le jeu avec `python run_project.py`.
 La barre latérale affiche le stock et la capacité de collecte du bois, de la pierre et du fer.
 Les prix des unités incluent désormais des matériaux. Une quantité rouge signale une ressource insuffisante.
 
+## Économie
+
+- Les villes d'un royaume reliées par une route continue partagent un même inventaire de nourriture, de bois, de pierre et de fer, dont la capacité est la somme des leurs. La route doit entrer dans le territoire de chacune, sans traverser celui d'un autre royaume.
+- L'or est commun à tout le royaume, même sans route.
+- Une dépense est payée par l'inventaire de la ville la plus proche, donc celui de son réseau, et par l'or du royaume.
+- Une ville prise emporte sa part des inventaires communs, proportionnelle à sa capacité.
+- Les marchands équilibrent d'eux-mêmes les villes que la route ne relie pas.
+
 ## Crédits graphiques
 
 Les sprites de la carte sont adaptés du pack [Free 16x16 Mini World Sprites](https://merchant-shade.itch.io/16x16-mini-world-sprites) de Shade et octoshrimpy, publié sous CC0 1.0, et complétés par des dessins originaux. Le script `python tools/build_sprites.py` les régénère depuis l'archive du dépôt.

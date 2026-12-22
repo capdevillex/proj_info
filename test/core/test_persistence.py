@@ -6,6 +6,7 @@ import pytest
 from core.game_engine import GameEngine
 from core.game_state import GameState, TurnPhase
 from core.persistence import save_game, load_game
+from core.systems.networks import city_networks
 from world.city import City
 from world.construction import Farm, Road
 from world.kingdom import Kingdom
@@ -195,6 +196,26 @@ class TestCityStocks:
         edit_save(path, downgrade)
         [city] = load_game(path).get_cities_by_owner(0)
         assert city.stock == {"food": 3, "wood": 20, "stone": 0, "iron": 1, "gold": 70}
+
+    def test_linked_cities_keep_their_shared_stock(self, game, path):
+        """Une sauvegarde d'avant les réseaux a le même contenu : seule la route compte."""
+        state, tiles = game.state, game.state.map.tiles
+        [city] = state.get_cities_by_owner(0)
+        center = city.center_tile_id
+        near = next(n for n in sorted(tiles[center].neighbors) if not tiles[n].is_water())
+        city.tile_ids = {center}
+        other = City("Voisine", 0, near, state)
+        state.add_city(other)
+        city.stock.update(wood=20, gold=100)
+        other.stock.update(wood=2, gold=7)
+        city.reserves, other.warehouse = {"wood": 5}, 1
+        for tile_id in (center, near):
+            tiles[tile_id].constructions = [Road(tiles[tile_id])]
+        save_game(state, path)
+        [network] = city_networks(load_game(path), 0)
+        assert (network["wood"], network.capacity("wood")) == (22, 50)
+        assert (network["gold"], network.capacity("gold")) == (107, 225)
+        assert network.reserve("wood") == 5 + 30
 
     def test_kingdom_without_a_city_keeps_its_purse(self, tmp_path):
         state = GameState(60, 40, 7, tile_area=35, log=False)

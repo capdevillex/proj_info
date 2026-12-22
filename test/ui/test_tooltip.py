@@ -6,6 +6,7 @@ import pytest
 
 from core.systems.combat import Combat
 from helpers import MockGameState, make_linear_map
+from ui.labels import names_label
 from ui.tooltip import Tooltip, place_tooltip
 from ui.tooltip_content import (
     attack_sections,
@@ -21,7 +22,7 @@ from ui.tooltip_content import (
 from ui.view_mode import ViewMode
 from world.biome import Biome
 from world.city import City
-from world.construction import CONSTRUCTION_CLASSES
+from world.construction import CONSTRUCTION_CLASSES, Road
 from world.kingdom import Kingdom
 from world.resources import Resource
 from world.unit import Merchant, Archer, Artillery, Boat, Cavalry, Soldier
@@ -42,6 +43,16 @@ def city(state):
     city.production = {"food": 3, "wood": 0, "gold": 1}
     state.cities.append(city)
     return city
+
+
+@pytest.mark.parametrize("names, expected", [
+    (["Nova"], "Nova"),
+    (["Nova", "Eden", "Tyr"], "Nova, Eden et Tyr"),
+    (["Nova", "Eden", "Prospérité"], "Nova et 2 autres"),
+    (["Auffrac-les-Congères", "Eden"], "2 autres villes"),
+])
+def test_names_fit_in_a_line(names, expected):
+    assert names_label(names, 18) == expected
 
 
 def text_of(*sections):
@@ -254,7 +265,19 @@ class TestInventory:
         city.warehouse = 1
         city.stock["wood"] = 12
         text = text_of(city_section(state, city))
-        assert "entrepôt niveau 1" in text and "Bois 12/30" in text and "Or 0/125" in text
+        assert "Entrepôt niveau 1" in text and "Bois 12/30" in text
+        assert "Inventaire :" in text and "Or du royaume : 0/125" in text
+
+    def test_linked_cities_show_their_common_stock(self, state, city):
+        other = City("Eden", 0, 2, state)
+        state.cities.append(other)
+        city.stock["wood"], other.stock["wood"], other.stock["gold"] = 12, 5, 30
+        text = text_of(city_section(state, city))
+        assert "Bois 12/20" in text and "Or du royaume : 30/200" in text and "Eden" not in text
+        for tile in state.map.tiles.values():
+            tile.constructions.append(Road(tile))
+        text = text_of(city_section(state, city))
+        assert "Inventaire partagé avec Eden :" in text and "Bois 17/40" in text
 
     def test_enemy_stock_is_hidden(self, state, city):
         city.owner = 1
