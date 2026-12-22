@@ -38,7 +38,7 @@ def test_register_controllers_picks_ai_by_kingdom(engine):
 def test_does_not_expand_and_stays_home(engine):
     for tile in engine.state.map.tiles.values():
         tile.resource = Resource.GOLD1
-    engine.state.player_resources[1]["gold"] = 1000
+    engine.state.player_resources[1].update(gold=1000, iron=100, wood=100)
     engine._end_round = lambda: [u.reset_turn() for u in engine.state.units]  # sans croissance
     for _ in range(15):
         engine.end_turn()
@@ -50,7 +50,7 @@ def test_does_not_expand_and_stays_home(engine):
 
 def test_army_is_bounded(engine):
     engine.state.cities[0].tile_ids.update(engine.state.map.tiles[CENTER].neighbors)
-    engine.state.player_resources[1]["gold"] = 1000
+    engine.state.player_resources[1].update(gold=1000, iron=100, wood=100)
     for _ in range(10):
         engine.end_turn()
     assert len(engine.state.units) == ARMY_SIZE

@@ -9,6 +9,9 @@ Le contenu vient de ui/tooltip_content.py. Utilisation, à chaque image :
 
 import pygame
 
+from ui.notifications import wrap_text
+from ui.frames import panel as draw_panel
+
 from ui.palette import C_BORDER, C_BORDER_LIT, C_PANEL_BG2
 
 HOVER_DELAY = 0.35  # secondes de survol avant l'affichage
@@ -75,18 +78,24 @@ class Tooltip:
         """Dessine les sections près du curseur, sans sortir de `bounds`."""
         if not sections:
             return
-        # Le texte n'est rendu à nouveau que si le contenu change
-        if sections != self._cached_sections:
-            self._surface = self._build(sections)
-            self._cached_sections = sections
+        width = bounds[2] - bounds[0]
+        if avoid_x:
+            width = max(avoid_x[0] - bounds[0], bounds[2] - avoid_x[1]) - _AVOID_GAP
+        # Le texte peut changer de côté ou de largeur lors d'un redimensionnement.
+        key = (sections, width)
+        if key != self._cached_sections:
+            self._surface = self._build(sections, width - 2 * _PADDING)
+            self._cached_sections = key
         position = place_tooltip(mouse_pos, self._surface.get_size(), bounds, avoid_x)
         screen.blit(self._surface, position)
 
-    def _build(self, sections):
+    def _build(self, sections, max_width):
         """Construit la surface opaque de l'infobulle."""
         blocks = [
             [self._title_font.render(section.title, True, section.title_color)]
-            + [self._line_font.render(text, True, color) for text, color in section.lines]
+            + [self._line_font.render(line, True, color)
+               for text, color in section.lines
+               for line in wrap_text(text, max_width, lambda s: self._line_font.size(s)[0])]
             for section in sections
         ]
         width = max(row.get_width() for rows in blocks for row in rows) + 2 * _PADDING
@@ -95,7 +104,7 @@ class Tooltip:
             height += sum(row.get_height() for row in rows) + _LINE_GAP * (len(rows) - 1)
 
         surface = pygame.Surface((width, height))
-        surface.fill(C_PANEL_BG2)
+        draw_panel(surface, surface.get_rect(), C_PANEL_BG2, C_BORDER_LIT)
         y = _PADDING
         for i, rows in enumerate(blocks):
             if i > 0:
@@ -107,5 +116,4 @@ class Tooltip:
                     y += _LINE_GAP
                 surface.blit(row, (_PADDING, y))
                 y += row.get_height()
-        pygame.draw.rect(surface, C_BORDER_LIT, surface.get_rect(), 1)
         return surface

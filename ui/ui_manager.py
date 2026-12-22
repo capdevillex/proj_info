@@ -15,9 +15,11 @@ import math
 import pygame
 
 from ui.button import Button
+from ui.frames import panel as _draw_panel
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
+from core.systems.economy import MATERIAL_STORAGE, material_capacity
 from core.systems.events import visible_events
 from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
@@ -126,16 +128,6 @@ def _lerp_color(a, b, t):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def _draw_panel(surface, rect, bg=C_PANEL_BG, border=C_BORDER, alpha=None):
-    """
-    Dessine un panneau rectangulaire avec fond et bordure.
-    Le paramètre alpha est conservé pour compatibilité mais ignoré :
-    les panels UI sont tous opaques, pas de SRCALPHA.
-    Author : Victor"""
-    pygame.draw.rect(surface, bg, rect)
-    pygame.draw.rect(surface, border, rect, 1)
-
-
 def _draw_separator(surface, x1, y, x2, color=C_BORDER):
     """
     Author : Victor
@@ -213,6 +205,7 @@ class UIManager:
             width=160,
             height=42,
             text="Fin du tour",
+            primary=True,
             font=self._fnt_big,
             is_toggleable=False,
         )
@@ -227,9 +220,6 @@ class UIManager:
             font=self._fnt_small,
             is_toggleable=False,
         )
-
-        #  Cache animation barre ressource
-        self._res_anim = {}  # resource_name -> float (valeur affichée, lissée)
 
         #  Pulse animation fin de tour
         self._pulse_t = 0.0
@@ -310,7 +300,6 @@ class UIManager:
         self.tooltip.update(None, 0)
         self.hovered_tile = self.selected_unit = None
         self.attackable_tiles = set()
-        self._res_anim.clear()
         self._enemy_owner = None
         self._refresh_enemy_button()
         self.mark_dirty()
@@ -500,12 +489,6 @@ class UIManager:
             for btn, _, _, _ in self._context_all_btns:
                 btn.update(mouse_pos, dt)
 
-        # Lissage des ressources (animation de compteur)
-        resources = self._get_resources()
-        for name, val in resources.items():
-            cur = self._res_anim.get(name, float(val))
-            self._res_anim[name] = cur + (val - cur) * min(1.0, 8 * dt)
-
         self.tooltip.update(self._tooltip_key(mouse_pos), dt)
         self.notifications.update(dt)
 
@@ -555,6 +538,7 @@ class UIManager:
             sections = self._tooltip_sections(mouse_pos)
             menu = self._get_context_menu_rect() if self._context_menu_visible else None
             avoid_x = (menu.left, menu.right) if menu else None  # laisser le menu lisible
+            avoid_x = self.research_panel.tooltip_span(mouse_pos) or avoid_x
             self.tooltip.draw(screen, mouse_pos, sections, bounds, avoid_x)
 
     # --- Infobulles ---
@@ -831,9 +815,10 @@ class UIManager:
                 sep_y = header_y - _CTX_CAT_GAP - 1
                 _draw_separator(screen, header_x + 6, sep_y, header_x + _CTX_WIDTH - 6)
 
-            # Bandeau coloré de catégorie
-            hdr_rect = pygame.Rect(header_x + 2, header_y, _CTX_WIDTH - 4, _CTX_HEADER_H)
-            pygame.draw.rect(screen, cat_color, hdr_rect, border_radius=2)
+            hdr_rect = pygame.Rect(header_x + _CTX_INNER_PAD, header_y,
+                                   _CTX_WIDTH - 2 * _CTX_INNER_PAD, _CTX_HEADER_H)
+            pygame.draw.rect(screen, C_PANEL_BG, hdr_rect)
+            pygame.draw.rect(screen, cat_color, (hdr_rect.x, header_y, 3, _CTX_HEADER_H))
             lbl = self._fnt_tiny.render(cat_name.upper(), True, C_TEXT_BRIGHT)
             screen.blit(lbl, (hdr_rect.x + 6, hdr_rect.y + (_CTX_HEADER_H - lbl.get_height()) // 2))
 
@@ -841,10 +826,24 @@ class UIManager:
             for btn, _, _, cost in btns:
                 btn.draw(screen)
                 if cost:
-                    ct = "  ".join(f"{a} {resource_label(r)}" for r, a in cost.items())
-                    missing = missing_resources(cost, self._get_resources())
-                    cs = self._fnt_tiny.render(ct, True, C_RED if missing else C_TEXT_DIM)
-                    screen.blit(cs, cs.get_rect(midbottom=(btn.rect.centerx, btn.rect.bottom - 4)))
+                    self._draw_cost(screen, btn.rect, cost)
+
+    def _draw_cost(self, screen, rect, cost):
+        """Signaler uniquement les matériaux manquants dans les prix composés."""
+        missing = missing_resources(cost, self._get_resources())
+        parts = []
+        for name, amount in cost.items():
+            color = C_RED if name in missing else C_TEXT
+            icon = load_image(f"resources/{name}1", name)
+            value = self._fnt_tiny.render(str(amount), True, color)
+            parts.append((icon, value))
+        width = sum(icon.get_width() + 3 + value.get_width() for icon, value in parts)
+        x = rect.centerx - (width + 12 * (len(parts) - 1)) // 2
+        for icon, value in parts:
+            screen.blit(icon, icon.get_rect(midleft=(x, rect.bottom - 12)))
+            x += icon.get_width() + 3
+            screen.blit(value, value.get_rect(midleft=(x, rect.bottom - 12)))
+            x += value.get_width() + 12
 
     def _draw_player_header(self, screen, cw, alpha):
         """Author : Victor"""
@@ -865,18 +864,17 @@ class UIManager:
         """Author : Victor"""
         resources = self._get_resources()
         y = 62
-        label = self._fnt_tiny.render("RESSOURCES", True, C_TEXT_DIM)
+        label = self._fnt_tiny.render("RESSOURCES", True, C_GOLD)
         screen.blit(label, (14, y))
         y += 18
         for name, amount in resources.items():
-            disp_val = self._res_anim.get(name, float(amount))
-            self._draw_resource_row(screen, cw, name, int(disp_val), amount, y)
+            self._draw_resource_row(screen, cw, name, amount, y)
             y += 36
 
         # Séparateur après ressources
         _draw_separator(screen, 0, y, cw)
 
-    def _draw_resource_row(self, screen, panel_w, name, disp, real, y):
+    def _draw_resource_row(self, screen, panel_w, name, real, y):
         """Author : Victor"""
         # Fond de la rangée : opaque, pas besoin de SRCALPHA
         row_rect = pygame.Rect(4, y, panel_w - 8, 30)
@@ -889,14 +887,23 @@ class UIManager:
             screen.blit(icon, icon.get_rect(center=(20, y + 15)))
 
         # Nom ressource
-        name_surf = self._fnt_small.render(resource_label(name), True, C_TEXT_DIM)
+        name_surf = self._fnt_small.render(resource_label(name), True, C_TEXT)
         screen.blit(name_surf, (36, y + 7))
 
         # Valeur (droite alignée)
-        val_text = f"+{real}" if real >= 0 else str(real)
-        val_color = C_GREEN if real > 0 else (C_TEXT_DIM if real == 0 else C_RED)
-        val_surf = self._fnt_big.render(val_text, True, val_color)
-        screen.blit(val_surf, (panel_w - val_surf.get_width() - 12, y + 6))
+        val_color = C_TEXT_BRIGHT if real >= 0 else C_RED
+        right = panel_w - 12
+        if name in MATERIAL_STORAGE:
+            state = self.game_engine.state
+            count = len(state.get_cities_by_owner(state.current_player))
+            limit = material_capacity(name, count)
+            cap = self._fnt_small.render(f"/{limit}", True, C_TEXT_DIM)
+            right -= cap.get_width()
+            screen.blit(cap, cap.get_rect(midleft=(right, row_rect.centery)))
+            if real >= limit:
+                val_color = C_GOLD
+        value = self._fnt_big.render(str(real), True, val_color)
+        screen.blit(value, value.get_rect(midright=(right, row_rect.centery)))
 
     def _draw_research_status(self, screen):
         """Écrit la recherche en cours et sa progression sur le bouton de recherche."""
@@ -1079,6 +1086,8 @@ class UIManager:
 
     def _click_research_panel(self, mouse_pos) -> None:
         """Lance la recherche cliquée si elle est disponible, ou ferme le panneau."""
+        if self.research_panel.scroll_at(mouse_pos):
+            return
         if self.research_panel.is_on_close_button(mouse_pos):
             self.research_panel.close()
             return

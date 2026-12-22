@@ -13,6 +13,8 @@ from typing import NamedTuple
 
 import pygame
 
+from ui.frames import panel as draw_panel
+
 from core.systems.victory import DOMINATION, ELIMINATION, TECHNOLOGY, WEALTH
 from ui.button import Button
 from ui.palette import C_BORDER_LIT, C_GOLD, C_PANEL_BG, C_RED, C_TEXT, C_TEXT_DIM
@@ -142,8 +144,7 @@ class EndScreen:
         if summary.defeats:
             panel.height += _DEFEATS_HEIGHT
         panel.center = screen.get_rect().center
-        pygame.draw.rect(screen, C_PANEL_BG, panel)
-        pygame.draw.rect(screen, C_BORDER_LIT, panel, 1)
+        draw_panel(screen, panel, C_PANEL_BG, C_BORDER_LIT)
 
         accent = C_GOLD if summary.won else C_RED
         pygame.draw.rect(screen, accent, (panel.x, panel.y, panel.width, 4))

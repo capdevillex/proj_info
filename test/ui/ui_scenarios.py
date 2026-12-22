@@ -426,7 +426,7 @@ def shop_only_offers_units_the_engine_accepts():
     """La boutique suit le terrain : artillerie à terre, bateau sur l'eau."""
     game = Game()
     city = game.found_player_city()
-    game.state.player_resources[0]["gold"] = 10_000
+    game.state.player_resources[0].update(gold=10_000, iron=100, wood=100, stone=100)
     tiles = game.state.map.tiles
     land = tiles[city.center_tile_id]
     water = next(t for t in tiles.values() if t.is_water() and any(
@@ -562,6 +562,22 @@ def research_panel_starts_available_research():
     game.ui.draw(game.screen, UnitType.SOLDIER, _card_center(game, "tactique"))
 
 
+def research_tooltips_leave_the_card_visible():
+    game = Game()
+    game.ui.toggle_research_panel()
+    panel = game.ui.research_panel
+    for size in ((888, 500), SCREEN_SIZE):
+        game.ui.update_positions(*size)
+        for key in panel._cards:
+            pos = _card_center(game, key)
+            game.hover(pos)
+            game.ui.draw(game.screen, UnitType.SOLDIER, pos)
+            left, right = panel.tooltip_span(pos)
+            bubble = game.ui.tooltip._surface
+            assert bubble.get_width() <= max(left, size[0] - right) - 10
+            assert bubble.get_height() <= size[1] - gc.STATUS_H - 8
+
+
 def research_panel_blocks_the_map():
     """Panneau ouvert, aucun clic n'atteint la carte ; un clic à côté le ferme."""
     game = Game()
@@ -594,7 +610,7 @@ def research_panel_fits_every_window():
         inside = pygame.Rect((0, 0), panel.rect.size)
         assert all(inside.contains(card) for card in cards)
         assert all(card.collidelist(cards[:i]) == -1 for i, card in enumerate(cards))
-        # quatre lignes de texte au plus : nom, effet sur deux lignes, état
+        # Nom, coût et état doivent rester lisibles.
         assert min(card.height for card in cards) >= 56
         buttons = [game.ui.research_button, game.ui.view_mode_button, *game.ui._admin_buttons]
         rects = [button.rect for button in buttons]
@@ -905,6 +921,7 @@ SCENARIOS = {
         visible_events_are_announced,
         research_panel_starts_available_research,
         research_panel_blocks_the_map,
+        research_tooltips_leave_the_card_visible,
         research_panel_fits_every_window,
         research_shortcuts,
         refused_city_is_explained,

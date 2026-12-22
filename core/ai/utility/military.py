@@ -25,6 +25,7 @@ SCOUT_SPREAD = 6  # écart entre les zones confiées à deux éclaireurs
 SPARE_SCOUTS = 2  # unités interrogées en plus, si les premières ne trouvent rien à explorer
 SCOUT_MIN_HP = 0.4  # un éclaireur trop affaibli rentre
 FIRST_SCOUT_INCOME = 4  # avant, l'entretien d'une seule unité étouffe l'économie
+FIRST_SCOUT_RESERVE = 30  # épargne nécessaire pour explorer malgré de faibles revenus
 MAX_ARMY = 45  # borne le temps de calcul
 MAX_FRONTS = 3  # sièges menés de front
 SIEGE_RADIUS = 6  # défenseurs comptés autour d'une ville visée
@@ -87,10 +88,15 @@ class Military:
         budget = w["army_share"] * income
         wanted = max(budget, w["scouts"] if income >= FIRST_SCOUT_INCOME else 0)
         if not self.rivals_met and not view.foreign_cities:
+            if (income < FIRST_SCOUT_INCOME and self.economy.gold < FIRST_SCOUT_RESERVE
+                    and not self.threatened):
+                return None
             wanted = min(wanted, w["scouts"])
         if len(army) >= min(wanted, MAX_ARMY) or self.economy.upkeep() + 1 > income:
             return None
         unit_type = self._wanted_type(army)
+        if unit_type is None:
+            return None
         tile_id = self._muster_tile()
         if tile_id is None:
             return None
@@ -98,7 +104,7 @@ class Military:
         price = view.engine.unit_cost(unit_type)["gold"]
         return Purchase(score, price, lambda: self._enlist(unit_type, tile_id))
 
-    def _wanted_type(self, army: list) -> UnitType:
+    def _wanted_type(self, army: list) -> Optional[UnitType]:
         """Type qui manque le plus à l'armée de campagne ; les garnisons sont des soldats.
 
         Les parts voulues sont corrigées par l'efficacité de chaque type contre les
@@ -106,8 +112,16 @@ class Military:
         """
         guards = self.garrison_target()
         field_army = len(army) - guards
-        if field_army < 0:
+
+        # On peut épargner l'or d'un tour à l'autre, mais un gisement peut manquer.
+        def equipped(unit_type):
+            materials = self.view.engine.unit_cost(unit_type)
+            materials.pop("gold")
+            return self.view.engine.can_afford(self.view.kingdom_id, materials)
+
+        if field_army < 0 and equipped(UnitType.SOLDIER):
             return UnitType.SOLDIER
+        field_army = max(0, field_army)
         shares = {unit_type: self.weights[name] for unit_type, name in FIELD_SHARES.items()}
         shares[UnitType.SOLDIER] = max(0.0, 1 - sum(shares.values()))
         foes = self.view.armed_enemies()
@@ -118,7 +132,11 @@ class Military:
         total = sum(shares.values())
         counts = Counter(u.unit_type for u in army)
         counts[UnitType.SOLDIER] = max(0, counts[UnitType.SOLDIER] - guards)
-        return max(shares, key=lambda t: (shares[t] / total * (field_army + 1) - counts[t], -t.value))
+        return max(
+            (t for t in shares if equipped(t)),
+            key=lambda t: (shares[t] / total * (field_army + 1) - counts[t], -t.value),
+            default=None,
+        )
 
     def _muster_tile(self) -> Optional[int]:
         """Centre d'une ville sans garnison, sinon la tuile la plus proche du front."""

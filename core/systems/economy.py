@@ -1,9 +1,19 @@
+from collections import Counter
+
 from core.game_state import GameState
 from core.systems.events import apply_to_production
 
 # Part des PV maximums que perd une unité armée quand rien de l'entretien n'est payé
 UNPAID_DAMAGE_RATIO = 0.10
 UNPAID_MIN_HP = 1  # une solde impayée affaiblit, elle ne tue pas
+
+
+MATERIAL_STORAGE = {"wood": 60, "stone": 60, "iron": 30}
+
+
+def material_capacity(resource: str, city_count: int) -> int:
+    """Capacité des entrepôts du royaume pour un matériau."""
+    return MATERIAL_STORAGE[resource] + 5 * max(0, city_count - 1)
 
 
 class Economy:
@@ -86,20 +96,21 @@ class Economy:
 
         Author : Victor
         """
+        city_counts = Counter(city.owner for city in game_state.cities)
+        production = {owner: Counter() for owner in city_counts}
         for city in game_state.cities:
-            # Calculer la production de la ville
             city.calculate_production(game_state.map)
             apply_to_production(game_state, city)
+            production[city.owner].update(city.production)
 
-            # Ajouter la production aux ressources du joueur
-            if city.owner not in game_state.player_resources:
-                game_state.player_resources[city.owner] = {
-                    "food": 0,
-                    "wood": 0,
-                    "stone": 0,
-                    "iron": 0,
-                    "gold": 0,
-                }
-
-            for resource_type, amount in city.production.items():
-                game_state.player_resources[city.owner][resource_type] += amount
+        for owner, amounts in production.items():
+            stock = game_state.player_resources.setdefault(
+                owner, dict.fromkeys(("food", "gold", *MATERIAL_STORAGE), 0)
+            )
+            for resource in MATERIAL_STORAGE:
+                # L'artisanat local garantit une unité par royaume même sans gisement.
+                # Une ville perdue ne détruit pas les réserves déjà constituées.
+                space = max(0, material_capacity(resource, city_counts[owner]) - stock[resource])
+                amounts[resource] = min(space, max(1, amounts[resource]))
+            for resource, amount in amounts.items():
+                stock[resource] += amount

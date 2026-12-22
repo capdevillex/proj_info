@@ -162,7 +162,7 @@ class TestPurchases:
         engine, ai = make_game()
         city = add_city(engine.state, 1, 0, tiles=[1])
         engine.spawn_unit(UnitType.SOLDIER, 2, owner=0)
-        set_gold(engine, engine.unit_cost(UnitType.SOLDIER)["gold"])
+        engine.state.player_resources[1].update(engine.unit_cost(UnitType.SOLDIER))
         play(engine, ai)
         assert [u.owner for u in engine.state.map.tiles[city.center_tile_id].units] == [1]
 

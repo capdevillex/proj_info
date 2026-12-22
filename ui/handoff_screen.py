@@ -10,6 +10,8 @@ Dans la boucle principale, tant que handoff.visible est vrai :
 
 import pygame
 
+from ui.frames import panel as draw_panel
+
 from ui.button import Button
 from ui.end_screen import INPUT_EVENTS, PASSTHROUGH_KEYS
 from ui.palette import C_BORDER_LIT, C_PANEL_BG, C_TEXT, C_TEXT_DIM
@@ -71,8 +73,7 @@ class HandoffScreen:
         """Remplit tout l'écran : rien de la partie ne transparaît."""
         panel = self.layout(screen.get_size())
         screen.fill(_BACKGROUND)
-        pygame.draw.rect(screen, C_PANEL_BG, panel)
-        pygame.draw.rect(screen, C_BORDER_LIT, panel, 1)
+        draw_panel(screen, panel, C_PANEL_BG, C_BORDER_LIT)
         pygame.draw.rect(screen, self._color, (panel.x, panel.y, panel.width, 6))
         for font, text, color, y in (
             (self._fnt_title, f"Au tour de {self._name}", self._color, 78),

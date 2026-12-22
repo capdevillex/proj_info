@@ -305,9 +305,10 @@ class BasicAI(BaseAI):
 
     def choose_unit_type(self) -> UnitType:
         """Type d'unité à recruter : le plus rentable contre les ennemis vus, sinon le moins présent."""
-        gold = self.state.player_resources[self.kingdom_id]["gold"]
         cheapest = min(RECRUITABLE, key=lambda t: self.engine.unit_cost(t)["gold"])
-        affordable = [t for t in RECRUITABLE if self.engine.unit_cost(t)["gold"] <= gold]
+        affordable = [
+            t for t in RECRUITABLE if self.engine.can_afford(self.kingdom_id, self.engine.unit_cost(t))
+        ]
         if not affordable:
             return cheapest
 

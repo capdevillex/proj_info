@@ -1,5 +1,5 @@
 """
-Panneau de recherche : l'arbre technologique, une colonne par branche.
+Panneau de recherche : l'arbre technologique, une colonne par étape.
 
 Les fonctions du haut lisent l'état de la recherche, sans pygame ; la classe
 ResearchPanel ne s'occupe que de la mise en page et du dessin. Le lancement d'une
@@ -12,7 +12,6 @@ from enum import Enum
 import pygame
 
 from core.systems.research import Research
-from ui.notifications import wrap_text
 from ui.palette import (
     C_BLUE_ACC,
     C_BORDER,
@@ -86,24 +85,51 @@ def turns_label(turns: int | None) -> str:
     return f"{turns} tour{'s' if turns > 1 else ''}"
 
 
-def branch_order(branch: str) -> list:
-    """Technologies d'une branche, chacune placée dès que possible après ses prérequis."""
-    techs = [tech for tech in TECH_TREE.values() if tech.branch == branch]
-    ids = {tech.id for tech in techs}
-    ordered = []
+def tree_layout(tree):
+    """Coordonnées par profondeur. Les racines suivent l'ordre des filières.
 
-    def place(tech):
-        """Place la technologie, puis celles de la branche qu'elle finit de débloquer."""
-        ordered.append(tech)
-        for child in techs:
-            needed = ids.intersection(child.prerequisites)
-            if tech.id in needed and needed <= {t.id for t in ordered}:
-                place(child)
+    Un enfant hérite de la ligne de son premier parent, sauf si elle est occupée.
+    Les nouveaux départs sont ajoutés en bas du graphe.
+    """
+    roots = ("agriculture", "cartographie", "outillage", "ecriture", "forge")
+    positions = {}
+    occupied = set()
 
-    for tech in techs:
-        if not ids.intersection(tech.prerequisites):
-            place(tech)
-    return ordered
+    def place(key):
+        if key in positions:
+            return positions[key]
+        parents = [place(parent) for parent in tree[key].prerequisites]
+        column = 1 + max((col for col, _ in parents), default=-1)
+        row = parents[0][1] if parents else 0
+        while (column, row) in occupied:
+            row += 1
+        positions[key] = column, row
+        occupied.add((column, row))
+        return column, row
+
+    for key in (*roots, *tree):
+        if key in tree:
+            place(key)
+    return positions
+
+
+def highlighted_links(hovered):
+    """Arêtes des chemins qui aboutissent à la carte ou en partent."""
+    links = set()
+    if hovered is None:
+        return links
+    for backwards in (True, False):
+        pending = [hovered]
+        while pending:
+            key = pending.pop()
+            neighbours = (TECH_TREE[key].prerequisites if backwards else
+                          [t.id for t in TECH_TREE.values() if key in t.prerequisites])
+            for other in neighbours:
+                edge = (other, key) if backwards else (key, other)
+                if edge not in links:
+                    links.add(edge)
+                    pending.append(other)
+    return links
 
 
 def technology_section(state, kingdom, tech) -> TooltipSection:
@@ -135,9 +161,9 @@ _MAX_SIZE = (1080, 660)
 _PADDING = 8
 _TITLE_H = 28
 _BRANCH_H = 20
-_GUTTER = 22  # couloir des liens, à droite de chaque colonne
-_CARD_GAP = 5
-_CARD_PAD = 5
+_GUTTER = 40  # couloir des liens, à droite de chaque colonne
+_CARD_GAP = 10
+_CARD_PAD = 10
 _CLOSE_SIZE = 18
 _ARROW = 4
 _LARGE_CARD_H = 85  # hauteur de carte à partir de laquelle on utilise les grandes polices
@@ -172,7 +198,11 @@ class ResearchPanel:
         self._small_fonts = fonts(13, 12)
         self._large_fonts = fonts(17, 14)
 
-        self._columns = [branch_order(branch) for branch in BRANCHES]
+        self._layout = tree_layout(TECH_TREE)
+        self._columns = 1 + max(col for col, _ in self._layout.values())
+        self._rows = 1 + max(row for _, row in self._layout.values())
+        self._offset = [0, 0]
+        self._buttons = []
         self._bounds = None
         self.rect = pygame.Rect(0, 0, 0, 0)
         self._close_rect = pygame.Rect(0, 0, 0, 0)
@@ -204,17 +234,44 @@ class ResearchPanel:
         )
 
         cards_top = _TITLE_H + _BRANCH_H + _CARD_GAP
-        rows = max(len(column) for column in self._columns)
-        pitch = (height - cards_top - _PADDING + _CARD_GAP) // rows
-        card_w = (width - 2 * _PADDING) // len(self._columns) - _GUTTER
+        self._viewport = pygame.Rect(_PADDING, cards_top, max(1, width - 2 * _PADDING),
+                                     max(1, height - cards_top - _PADDING))
+        pitch = max(66, (self._viewport.height + _CARD_GAP) // self._rows)
+        step = max(205, (self._viewport.width + _GUTTER) // self._columns)
+        limits = (max(0, self._columns * step - _GUTTER - self._viewport.width),
+                  max(0, self._rows * pitch - _CARD_GAP - self._viewport.height))
+        self._buttons = []
+        for axis, (limit, distance) in enumerate(zip(limits, (step, pitch))):
+            self._offset[axis] = min(self._offset[axis], limit)
+            if limit:
+                for direction in (-1, 1):
+                    box = pygame.Rect(10 + 28 * len(self._buttons), _TITLE_H, 24, 20)
+                    delta = min(distance, self._viewport.size[axis])
+                    value = max(0, min(limit, self._offset[axis] + direction * delta))
+                    self._buttons.append((box, axis, direction, value))
         self._cards = {
-            tech.id: pygame.Rect(
-                _PADDING + i * (card_w + _GUTTER), cards_top + row * pitch,
-                card_w, pitch - _CARD_GAP,
-            )
-            for i, column in enumerate(self._columns)
-            for row, tech in enumerate(column)
+            key: pygame.Rect(_PADDING + col * step - self._offset[0],
+                             cards_top + row * pitch - self._offset[1],
+                             step - _GUTTER, pitch - _CARD_GAP)
+            for key, (col, row) in self._layout.items()
         }
+
+    def scroll_at(self, pos):
+        """Déplace le contenu d'une ligne ou d'une colonne sur clic d'une flèche."""
+        for box, axis, _, value in self._buttons:
+            if box.collidepoint(self._local(pos)):
+                self._offset[axis] = value
+                bounds, self._bounds = self._bounds, None
+                self.set_bounds(bounds)
+                return True
+        return False
+
+    def tooltip_span(self, pos):
+        key = self.tech_at(pos)
+        if key:
+            card = self._cards[key].clip(self._viewport).move(self.rect.topleft)
+            return card.left, card.right
+        return None
 
     # Zones sensibles, en coordonnées de l'écran
 
@@ -230,6 +287,8 @@ class ResearchPanel:
         if not self.contains(pos):
             return None
         local = self._local(pos)
+        if not self._viewport.collidepoint(local):
+            return None
         return next((i for i, card in self._cards.items() if card.collidepoint(local)), None)
 
     def is_on_close_button(self, pos) -> bool:
@@ -260,15 +319,28 @@ class ResearchPanel:
         surface = pygame.Surface(self.rect.size)
         surface.fill(C_PANEL_BG2)
         self._draw_header(surface, science, on_close)
-        for i, column in enumerate(self._columns):
-            first = self._cards[column[0].id]
-            band = pygame.Rect(first.x, _TITLE_H, first.width, _BRANCH_H - 2)
-            pygame.draw.rect(surface, _BRANCH_COLORS[i % len(_BRANCH_COLORS)], band)
-            label = self._head_font.render(BRANCHES[i].upper(), True, C_TEXT_BRIGHT)
-            surface.blit(label, label.get_rect(center=band.center))
-        self._draw_links(surface, kingdom, hovered)
-        for tech_id, card in self._cards.items():
-            self._draw_card(surface, kingdom, TECH_TREE[tech_id], card, science, hovered)
+        if self._buttons:
+            for box, axis, direction, value in self._buttons:
+                color = C_GOLD if value != self._offset[axis] else C_BORDER
+                pygame.draw.rect(surface, color, box, 1)
+                points = [(direction * 4, 0), (-direction * 4, -5), (-direction * 4, 5)]
+                pygame.draw.polygon(surface, color, [
+                    (box.centerx + point[axis], box.centery + point[1 - axis])
+                    for point in points
+                ])
+        else:
+            for i in range(self._columns):
+                first = next(self._cards[key] for key, (col, _) in self._layout.items() if col == i)
+                title = "DÉPART" if i == 0 else f"ÉTAPE {i + 1}"
+                label = self._head_font.render(title, True, C_GOLD)
+                surface.blit(label, label.get_rect(center=(first.centerx, _TITLE_H + 12)))
+        surface.set_clip(self._viewport)
+        links = highlighted_links(hovered)
+        highlighted = {key for edge in links for key in edge}
+        self._draw_links(surface, kingdom, links)
+        for key, card in self._cards.items():
+            self._draw_card(surface, kingdom, TECH_TREE[key], card, key == hovered, key in highlighted)
+        surface.set_clip(None)
         pygame.draw.rect(surface, C_BORDER_LIT, surface.get_rect(), 1)
         return surface
 
@@ -280,9 +352,12 @@ class ResearchPanel:
         else:
             text, color = "Fondez une ville pour produire de la science", C_RED
         label = self._head_font.render(text, True, color)
-        surface.blit(label, (_PADDING + title.get_width() + 20, 8))
+        x = _PADDING + title.get_width() + 20
+        if x + label.get_width() < self._close_rect.x:
+            surface.blit(label, (x, 8))
         hint = self._head_font.render("Échap : fermer", True, C_TEXT_DIM)
-        surface.blit(hint, (self._close_rect.x - hint.get_width() - 10, 8))
+        if x + label.get_width() < self._close_rect.x - hint.get_width() - 20:
+            surface.blit(hint, (self._close_rect.x - hint.get_width() - 10, 8))
 
         box = self._close_rect
         color = C_TEXT_BRIGHT if on_close else C_TEXT_DIM
@@ -291,36 +366,29 @@ class ResearchPanel:
         pygame.draw.line(surface, color, cross.topleft, cross.bottomright, 2)
         pygame.draw.line(surface, color, cross.topright, cross.bottomleft, 2)
 
-    def _draw_card(self, surface, kingdom, tech, card, science, hovered) -> None:
+    def _draw_card(self, surface, kingdom, tech, card, hovered, highlighted) -> None:
         situation = tech_state(kingdom, tech)
         background, border, name_color, state_color = _CARD_COLORS[situation]
-        large = card.height >= _LARGE_CARD_H
-        name_font, text_font, line_h = self._large_fonts if large else self._small_fonts
-        if tech.id == hovered and situation is TechState.AVAILABLE:
-            border = C_TEXT_BRIGHT
+        large = card.height >= _LARGE_CARD_H and card.width >= 220
+        name_font, text_font, _ = self._large_fonts if large else self._small_fonts
         pygame.draw.rect(surface, background, card)
-        pygame.draw.rect(surface, border, card, 1)
-
+        if hovered or highlighted:
+            border = C_GOLD
+        pygame.draw.rect(surface, border, card, 2 if hovered else 1)
+        branch = _BRANCH_COLORS[BRANCHES.index(tech.branch)]
+        pygame.draw.rect(surface, branch, (card.left + 3, card.top + 4, 3, card.height - 8))
         left, right = card.x + _CARD_PAD, card.right - _CARD_PAD
         name = name_font.render(tech.name, True, name_color)
-        surface.blit(name, (left, card.y + 2))
-        cost = text_font.render(f"{tech.cost} science", True, C_TEXT_DIM)
-        surface.blit(cost, (right - cost.get_width(), card.y + 3))
-
-        y = card.y + 2 + name.get_height()
-        effect_color = C_TEXT_DIM if situation is TechState.LOCKED else C_TEXT
-        for line in wrap_text(tech.description, right - left, lambda t: text_font.size(t)[0]):
-            surface.blit(text_font.render(line, True, effect_color), (left, y))
-            y += line_h
-
-        text = situation.value
+        surface.blit(name, (left, card.centery - name.get_height() - 2))
+        cost = str(tech.cost)
         if situation is TechState.CURRENT:
-            text += f" {int(kingdom.research_progress)}/{tech.cost}"
-        if situation is not TechState.DONE:
-            turns = estimated_turns(remaining_science(kingdom, tech), science)
-            text += f" · {turns_label(turns)}"
-        label = text_font.render(text, True, state_color)
-        surface.blit(label, (left, card.bottom - line_h - 3))
+            cost = f"{int(kingdom.research_progress)}/{tech.cost}"
+        if large:
+            cost += " science"
+        amount = text_font.render(cost, True, C_TEXT)
+        label = text_font.render(situation.value, True, state_color)
+        surface.blit(label, (left, card.centery + 3))
+        surface.blit(amount, (right - amount.get_width(), card.centery + 3))
 
         if situation is TechState.CURRENT:
             ratio = min(1.0, kingdom.research_progress / tech.cost)
@@ -331,67 +399,25 @@ class ResearchPanel:
 
     # Liens de prérequis
 
-    def _links(self) -> list[tuple]:
-        """Liens (prérequis, technologie, couloir) ; un couloir longe chaque colonne à droite."""
-        column_of = {tech.id: i for i, column in enumerate(self._columns) for tech in column}
-        return [
-            (source, tech.id, min(column_of[source], column_of[tech.id]))
-            for column in self._columns
-            for tech in column
-            for source in tech.prerequisites
-        ]
-
-    def _lanes(self, links) -> dict:
-        """Abscisse du trait vertical de chaque prérequis dans chaque couloir.
-
-        Les liens d'un même prérequis partagent leur trait ; deux prérequis dont les
-        traits se chevaucheraient en ont des différents.
-        """
-        lanes = {}
-        for gutter, column in enumerate(self._columns):
-            spans = {}  # prérequis -> (haut, bas)
-            for source, target, link_gutter in links:
-                if link_gutter == gutter:
-                    ys = [self._exit_y(source), self._entry_y(target), *spans.get(source, ())]
-                    spans[source] = (min(ys), max(ys))
-            tracks = []  # bas du dernier trait de chaque voie
-            track_of = {}
-            for source, (top, bottom) in sorted(spans.items(), key=lambda item: item[1]):
-                free = next((i for i, end in enumerate(tracks) if end < top), len(tracks))
-                tracks[free:free + 1] = [bottom]
-                track_of[source] = free
-            left = self._cards[column[0].id].right
-            for source, track in track_of.items():
-                lanes[source, gutter] = left + (track + 1) * _GUTTER // (len(tracks) + 1)
-        return lanes
-
-    def _exit_y(self, tech_id: str) -> int:
-        """Ordonnée de départ des liens, dans le bas de la carte."""
-        card = self._cards[tech_id]
-        return card.y + card.height * 7 // 10
-
-    def _entry_y(self, tech_id: str) -> int:
-        """Ordonnée d'arrivée des liens, dans le haut de la carte."""
-        card = self._cards[tech_id]
-        return card.y + card.height * 3 // 10
-
-    def _draw_links(self, surface, kingdom, hovered) -> None:
-        links = self._links()
-        lanes = self._lanes(links)
-        # Les liens de la carte survolée passent au-dessus des autres
-        links.sort(key=lambda link: hovered in link[:2])
-        for source, target, gutter in links:
+    def _draw_links(self, surface, kingdom, highlighted) -> None:
+        links = [(source, tech.id) for tech in TECH_TREE.values() for source in tech.prerequisites]
+        for source, target in sorted(links, key=lambda edge: edge in highlighted):
             color = C_GREEN if source in kingdom.researched else C_BORDER_LIT
-            if hovered in (source, target):
+            if (source, target) in highlighted:
                 color = C_GOLD
-            x = lanes[source, gutter]
             start, end = self._cards[source], self._cards[target]
-            start_x = start.right if start.right <= x else start.left
-            from_left = end.right > x  # la carte cible est à droite du couloir
-            end_x = end.left - 1 if from_left else end.right
-            y_out, y_in = self._exit_y(source), self._entry_y(target)
-            points = [(start_x, y_out), (x, y_out), (x, y_in), (end_x, y_in)]
+            # Les liaisons longues empruntent la ligne laissée libre par Écriture.
+            # Donner à chaque prérequis son propre point d'entrée, du haut vers le bas.
+            parents = sorted(TECH_TREE[target].prerequisites, key=lambda p: self._cards[p].centery)
+            offset = parents.index(source) * 2 - len(parents) + 1
+            y = end.centery + offset * 10
+            x = end.left - _GUTTER // 2 + offset * 5
+            out = y if start.centery == end.centery else start.centery
+            if self._layout[target][0] - self._layout[source][0] > 1 and start.centery < y:
+                out = start.centery + 20
+            points = [(start.right, out), (x, out), (x, y), (end.left - 1, y)]
             pygame.draw.lines(surface, color, False, points, 2)
-            tail = end_x - _ARROW if from_left else end_x + _ARROW
-            arrow = [(end_x, y_in), (tail, y_in - _ARROW), (tail, y_in + _ARROW)]
-            pygame.draw.polygon(surface, color, arrow)
+            tail = end.left - _ARROW - 1
+            pygame.draw.polygon(surface, color, [
+                (end.left - 1, y), (tail, y - _ARROW), (tail, y + _ARROW)
+            ])

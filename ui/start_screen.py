@@ -11,8 +11,12 @@ from typing import Optional
 
 import pygame
 
+from ui.frames import panel as draw_panel
+
 from config import GameConfig as gc
+from ui.scale import Display
 from core.new_game import LIMITS, GameSettings
+from ui.backdrop import draw_backdrop
 from ui.button import Button
 from ui.palette import (
     C_BLUE_ACC,
@@ -104,7 +108,7 @@ class StartScreen:
             for delta in (-1, 1)
         }
         self.random_button = Button(0, 0, 110, _STEP_SIZE, "Aléatoire", self._fnt_hint)
-        self.start_button = Button(0, 0, *_BUTTON_SIZE, "Commencer (Entrée)", self._fnt_row)
+        self.start_button = Button(0, 0, *_BUTTON_SIZE, "Commencer (Entrée)", self._fnt_row, primary=True)
         self.quit_button = Button(0, 0, *_BUTTON_SIZE, "Quitter", self._fnt_row)
         self._panel = pygame.Rect((0, 0), _PANEL_SIZE)
 
@@ -188,9 +192,8 @@ class StartScreen:
         """Dessine tout l'écran."""
         self.layout(screen.get_size())
         panel = self._panel
-        screen.fill(_BACKGROUND)
-        pygame.draw.rect(screen, C_PANEL_BG, panel)
-        pygame.draw.rect(screen, C_BORDER_LIT, panel, 1)
+        draw_backdrop(screen)
+        draw_panel(screen, panel, C_PANEL_BG, C_BORDER_LIT)
         pygame.draw.rect(screen, C_GOLD, (panel.x, panel.y, panel.width, 4))
         self._draw_text(screen, self._fnt_title, "Imperium Novum", C_GOLD,
                         center=(panel.centerx, panel.y + 42))
@@ -243,18 +246,21 @@ class StartScreen:
         self._draw_text(screen, self._fnt_row, "Génération de la carte...", C_TEXT,
                         center=screen.get_rect().center)
 
-    def run(self, screen, clock) -> Optional[GameSettings]:
+    def run(self, screen, clock, display=None) -> Optional[GameSettings]:
         """Affiche l'écran jusqu'au choix. Retourne les réglages, ou None si l'on quitte."""
+        display = display or Display(screen)
         while True:
+            events = display.events()
+            screen = display.screen
             dt = clock.tick(gc.FPS) / 1000.0
             self.layout(screen.get_size())
-            for event in pygame.event.get():
+            for event in events:
                 action = self.handle_event(event)
                 if action == QUIT:
                     return None
                 if action == START:
                     self.draw_loading(screen)
-                    pygame.display.flip()
+                    display.flip()
                     return self.settings
-            self.draw(screen, pygame.mouse.get_pos(), dt)
-            pygame.display.flip()
+            self.draw(screen, display.mouse(), dt)
+            display.flip()

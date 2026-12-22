@@ -200,7 +200,7 @@ class TestArmy:
         engine, ai = make_game()
         city = add_city(engine.state, 1, 0, [1, 2])
         engine.spawn_unit(UnitType.SOLDIER, 3, owner=0)
-        set_gold(engine, engine.unit_cost(UnitType.SOLDIER)["gold"])
+        engine.state.player_resources[1].update(engine.unit_cost(UnitType.SOLDIER))
         engine.end_turn()
         [guard] = engine.state.map.tiles[city.center_tile_id].units
         assert guard.owner == 1
@@ -258,6 +258,7 @@ class TestArmy:
     @staticmethod
     def wanted(foes=(), army=(), **shares):
         engine, ai = make_game(garrison=0.0, **shares)
+        engine.state.player_resources[1].update(wood=100, iron=100)
         add_city(engine.state, 1, 0, range(1, 6))
         for i, foe in enumerate(foes):
             engine.spawn_unit(foe, W + i, owner=0)
@@ -267,6 +268,15 @@ class TestArmy:
         ai.military.assess()
         ai.military.threatened.clear()
         return ai.military._wanted_type(ai.view.army())
+
+    def test_recruits_archers_without_iron(self):
+        engine, ai = make_game()
+        add_city(engine.state, 1, 0)
+        ai.view.begin_turn(engine.state, engine)
+        ai.military.assess()
+        assert ai.military._wanted_type([]) is None
+        engine.state.player_resources[1]["wood"] = 10
+        assert ai.military._wanted_type([]) is UnitType.ARCHER
 
     def test_recruits_fill_the_missing_share(self):
         shares = dict(archer_share=0.4, cavalry_share=0.0, artillery_share=0.4)

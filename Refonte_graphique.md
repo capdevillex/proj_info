@@ -1,13 +1,8 @@
 # Refonte graphique : état des lieux et suite
 
-État au 22 décembre 2026, branche `todo/graphisme`. La refonte du rendu est commitée et les 942 tests passent. Il reste à valider le résultat sur écran réel.
-
-Reste à faire, dans l'ordre conseillé :
-
-1. [Terminer la refonte](#2-terminer-la-refonte) : harmoniser l’interface et valider sur écran réel.
-2. [Mettre l'interface à l'échelle de l'écran](#3-mise-à-léchelle-selon-le-dpi) : trop petite sur un 13" 4K.
-3. [Afficher les technologies comme un arbre](#4-arbre-des-technologies) : illisible aujourd'hui.
-4. [Équilibrer les ressources](#5-équilibrage-des-ressources) : 500 bois au tour 30 ne servent à rien.
+État au 22 décembre 2026. Les quatre chantiers sont intégrés sur `todo/graphisme`.
+Les 962 tests passent. Les contrôles graphiques ont été réalisés avec SDL sans écran.
+Il reste à évaluer la lisibilité sur un 13 pouces 4K et l’équilibre en partie humaine.
 
 ## 1. Ce qui a été fait
 
@@ -63,52 +58,28 @@ observé est de 12,58 ms. Vérifier aussi les situations où la visibilité chan
 - [x] Dégager les ressources et espacer les unités qui partagent une tuile.
 - [x] Vérifier la licence de [MiniWorldSprites](https://merchant-shade.itch.io/16x16-mini-world-sprites). La page indique CC0 1.0.
 - [ ] Vérifier en jeu les zones denses autour des villes et la lisibilité à faible zoom sur écran réel.
-- [ ] Harmoniser les boutons, panneaux et infobulles avec le nouveau style.
+- [x] Harmoniser les boutons, panneaux et infobulles avec le nouveau style.
 
 ## 3. Mise à l'échelle selon le DPI
 
-**Problème :** sur un écran 13" 4K (environ 330 points par pouce), l'interface est trop petite.
+Le module `ui/scale.py` adapte la fenêtre et présente le jeu depuis une surface logique
+commune aux menus, au terrain et aux textes. Les coordonnées de souris suivent la conversion
+inverse. Les caches conservent leurs dimensions logiques. La surface de rendu est recréée
+quand ces dimensions changent. La fenêtre conserve au moins 888 × 500 pixels logiques.
 
-**Cause :** toutes les tailles sont fixes, en pixels :
+La hauteur annoncée par SDL détermine le facteur initial, faute de DPI physique fiable.
+Le facteur vaut 1 sous 1350 pixels, 1,5 à partir de 1350, 2 dès 1800 et 3 dès 2880.
+F7 change le réglage et le mémorise dans `$XDG_CONFIG_HOME/imperium-novum/scale`
+(par défaut sous `~/.config`). F8 rétablit le mode automatique.
 
-- polices de 11 à 44 px, créées séparément dans `ui/main.py`, `ui_manager.py`, `research_panel.py`, `button.py`, `renderer.py` et les écrans de démarrage, de passage et de fin ;
-- `SIDEBAR_WIDTH` (210), `STATUS_H` (52), tailles des boutons et des menus dans `config.py` ;
-- panneau de recherche limité à 1080x660 (`_MAX_SIZE`) ;
-- fenêtre ouverte en 888x500, avec un zoom initial de 1.
-
-**À faire :**
-
-- [ ] Créer un facteur d'échelle unique, par exemple dans `ui/scale.py`, avec une fonction pour les longueurs et une autre pour les polices. Aucun autre fichier de `ui/` ne doit garder de taille en pixels bruts.
-- [ ] Choisir ce facteur automatiquement au démarrage, selon l'écran. Vérifier d'abord ce que pygame-ce sait lire du DPI et de l'échelle du bureau, notamment sous Wayland, pour ne pas appliquer l'échelle deux fois. À défaut, se baser sur la hauteur de l'écran.
-- [ ] Permettre de le régler à la main (raccourci ou écran de démarrage) et mémoriser ce choix : la détection se trompera sur certains écrans.
-- [ ] Adapter aussi la taille de la fenêtre, le zoom de départ, les noms de villes, les nombres de dégâts et l'épaisseur des traits.
-- [ ] Garder des facteurs entiers pour les icônes en pixel-art. Les textes peuvent suivre un facteur comme 1,5.
-- [ ] Vider les caches de polices et de surfaces quand le facteur change.
-
-**Terminé quand** l'interface est lisible sans effort sur le 13" 4K, inchangée sur un écran 1920x1080 classique, et que rien ne déborde à 100, 150, 200 et 300 %, fenêtre réduite comprise.
+- [x] Jouer la boucle avec les quatre échelles, vérifier la souris et les petites fenêtres.
+- [ ] Vérifier le résultat en session Wayland sur écran 4K. À 150 %, le redimensionnement final au plus proche voisin peut produire des pixels de largeurs différentes.
 
 ## 4. Arbre des technologies
 
-**Problème :** `ui/research_panel.py` empile les technologies en trois colonnes, une par branche. Les liens passent dans les couloirs étroits entre les colonnes : on ne voit ni par où commencer, ni ce que débloque une technologie.
-
-**À faire :** un vrai arbre, lu de gauche à droite. La colonne dépend du nombre d'étapes nécessaires, et chaque lien va d'un prérequis à ce qu'il débloque. La branche (Économie, Militaire, Exploration) n'est plus indiquée que par la couleur.
-
-Disposition proposée, sans aucun croisement de liens :
-
-```
-Départ                Étape 2            Étape 3
-
-Agriculture ───────── Irrigation
-
-Cartographie ──────── Équitation ─────── Logistique
-                                             │
-Outillage ─────────── Monnaie ───────────────┤
-                                             │
-Écriture ─────────────────────────────── Philosophie
-    │
-    └────────────────────────────────┐
-Forge ─────────────── Armures ─────── Tactique
-```
+Le panneau présente les technologies par profondeur de prérequis. Les couleurs des bandes
+indiquent les branches. Le survol souligne les chemins dans les deux sens et affiche les
+effets détaillés. Des flèches permettent de défiler si la place manque.
 
 Trois technologies ont deux prérequis :
 
@@ -118,47 +89,37 @@ Trois technologies ont deux prérequis :
 | Philosophie | Écriture et Monnaie |
 | Tactique | Armures et Écriture |
 
-- [ ] Calculer la colonne depuis `TECH_TREE` (la plus longue chaîne de prérequis), pour que l'arbre suive les ajouts futurs.
-- [ ] Alléger les cartes : nom, coût et état. La description complète va dans l'infobulle.
-- [ ] Rendre les quatre états reconnaissables d'un coup d'œil : acquise, en cours, disponible, verrouillée.
-- [ ] Au survol, mettre en valeur tout le chemin de prérequis et ce que la technologie débloque.
-- [ ] Placer l'infobulle à côté de la carte survolée : elle cache aujourd'hui les cartes voisines.
-- [ ] Permettre de faire défiler ou d'agrandir le panneau si l'arbre ne tient pas, en utilisant l'échelle de la partie 3.
-
 ## 5. Équilibrage des ressources
 
-**Problème :** au tour 30, on a déjà 500 bois, et ils ne servent absolument à rien.
+Les unités conservent leur prix en or. Les achats consomment aussi les matériaux suivants.
 
-Trois parties simulées entre IA, sur la version actuelle du jeu, le confirment. Stock des Marchands, le royaume qui bâtit le plus :
+| Unité | Bois | Fer |
+|---|---:|---:|
+| Soldat | 0 | 4 |
+| Archer | 10 | 0 |
+| Cavalerie | 0 | 8 |
+| Artillerie | 20 | 12 |
+| Bateau | 25 | 0 |
+| Avion | 0 | 20 |
+| Colon | 0 | 0 |
 
-| Seed | Tour | Bois | Pierre | Fer | Or |
-|---|---|---|---|---|---|
-| 1 | 30 | 585 | 414 | 62 | 100 |
-| 7 | 30 | 250 | 301 | 71 | 29 |
-| 42 | 30 | 640 | 365 | 18 | 47 |
-| 1 | 60 | 3 866 | 2 148 | 335 | 374 |
-| 7 | 60 | 2 513 | 1 967 | 630 | 303 |
-| 42 | 60 | 3 443 | 1 883 | 457 | 579 |
+Les grands royaumes commencent avec 8 fer. Avec au moins une ville, chaque royaume
+produit au minimum une unité de chaque matériau par tour tant que le stock le permet.
+Les plafonds de collecte sont de 60 bois, 60 pierre et 30 fer, plus 5 de chaque par ville
+supplémentaire. Une perte de ville conserve les réserves existantes. L’IA prend en compte
+les matériaux lors des recrutements et valorise les gisements de fer.
 
-**Cause :** presque rien ne consomme ces ressources.
+Simulation via `tools.ai_arena.create_game`, profils `utility:batisseur` et
+`utility:agressif`, graines 1, 7 et 42, sans cités-états. Médianes sur six royaumes.
 
-- Le bois et la pierre ne paient que les bâtiments, une seule fois : de 1 bois et 1 pierre pour une route à 25 de chaque pour une Université.
-- **Le fer ne sert à rien du tout.**
-- Les unités, les tuiles et l'entretien ne coûtent que de l'or. C'est donc la seule ressource qui compte.
+| Stock | Avant | Après |
+|---|---:|---:|
+| Bois au tour 30 | 176,5 | 66 |
+| Pierre au tour 30 | 152 | 67,5 |
+| Bois au tour 60 | 935,5 | 102,5 |
 
-**Pistes, à choisir avant de coder :**
+Les plafonds limitent l’accumulation. Ces mesures ne suffisent pas à établir la fréquence
+des arbitrages entre dépenses, ni l’effet sur les victoires par richesse.
 
-- [ ] **Unités :** ajouter du bois (archer, bateau, artillerie) et du fer (soldat, cavalerie, artillerie) à leur coût. C'est la piste la plus simple : `GameEngine.unit_cost` renvoie déjà un coût par ressource.
-- [ ] **Bâtiments à niveaux :** une ferme ou une mine améliorable, de plus en plus chère.
-- [ ] **Grands projets de ville :** remparts, port, merveille, comme débouché de fin de partie.
-- [ ] **Entretien :** une part de bois ou de pierre pour les villes, les routes ou les Forts.
-- [ ] **Marché :** vendre les surplus contre de l'or, à un taux faible et dégressif. À manier avec prudence, car la victoire par richesse domine déjà (88 % des parties simulées entre IA).
-- [ ] **Production :** la baisser si les débouchés ne suffisent pas.
-
-**À ne pas oublier :**
-
-- `UtilityAI`, l'IA par défaut, ne regarde que le prix en or des unités. Il faut lui apprendre les nouveaux coûts, puis la régler à nouveau.
-- Chaque royaume doit pouvoir obtenir les ressources indispensables, même avec un mauvais départ.
-- Mesurer avant et après avec `tools/ai_arena.py`, puis essayer une vraie partie.
-
-**Objectif proposé, à ajuster :** au tour 30, un stock qui correspond à deux ou trois achats utiles, et un vrai choix entre plusieurs dépenses pendant toute la partie.
+- [ ] Tester sur davantage de cartes et en partie humaine, notamment les départs sans fer.
+- [ ] Si la pierre reste trop abondante, étudier les améliorations de bâtiments ou les grands projets de ville.

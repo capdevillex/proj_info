@@ -40,6 +40,22 @@ class TestProcessCityProduction:
         assert state.player_resources[0]["wood"] == 2
         assert state.player_resources[0]["gold"] == 5
 
+    def test_minimum_supply_is_per_kingdom(self):
+        state = make_state_with_cities([make_city_mock(), make_city_mock()])
+        Economy().process_city_production(state)
+        for material in ("wood", "stone", "iron"):
+            assert state.player_resources[0][material] == 1
+
+    def test_storage_limits_harvest_without_destroying_stocks(self):
+        state = make_state_with_cities([make_city_mock(), make_city_mock()])
+        stock = state.player_resources[0]
+        stock.update(wood=64, iron=35, stone=100)
+        Economy().process_city_production(state)
+        assert stock["wood"] == 65 and stock["iron"] == 35 and stock["stone"] == 100
+        state.cities.pop()
+        Economy().process_city_production(state)
+        assert stock["wood"] == 65 and stock["iron"] == 35 and stock["stone"] == 100
+
     def test_calculate_production_called(self):
         econ = Economy()
         city = make_city_mock(owner=0)

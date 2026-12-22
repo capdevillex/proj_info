@@ -5,7 +5,8 @@ import pytest
 
 from ui.research_panel import (
     TechState,
-    branch_order,
+    highlighted_links,
+    tree_layout,
     estimated_turns,
     missing_prerequisites,
     remaining_science,
@@ -14,7 +15,7 @@ from ui.research_panel import (
     turns_label,
 )
 from world.kingdom import Kingdom
-from world.technology import BRANCHES, TECH_TREE
+from world.technology import TECH_TREE
 
 
 @pytest.fixture
@@ -58,13 +59,29 @@ def test_turns_label():
     assert [turns_label(t) for t in (1, 4, None)] == ["1 tour", "4 tours", "sans science"]
 
 
-@pytest.mark.parametrize("branch", BRANCHES)
-def test_branch_order_is_complete_and_follows_prerequisites(branch):
-    ids = [tech.id for tech in branch_order(branch)]
-    assert sorted(ids) == sorted(t.id for t in TECH_TREE.values() if t.branch == branch)
-    for i, tech_id in enumerate(ids):
-        for needed in TECH_TREE[tech_id].prerequisites:
-            assert TECH_TREE[needed].branch != branch or ids.index(needed) < i
+def test_tree_layout_follows_longest_path():
+    layout = tree_layout(TECH_TREE)
+    assert len(set(layout.values())) == len(TECH_TREE)
+    for key, tech in TECH_TREE.items():
+        parents = [layout[p][0] for p in tech.prerequisites]
+        assert layout[key][0] == max(parents, default=-1) + 1
+    assert layout["ecriture"] == (0, 3)
+    assert layout["philosophie"] == (2, 3)
+    assert (1, 3) not in layout.values()
+
+
+def test_extra_column():
+    tree = dict(TECH_TREE, extra=SimpleNamespace(prerequisites=("forge", "tactique")))
+    assert tree_layout(tree)["extra"][0] == 3
+
+
+def test_highlight_transitive_links_in_both_directions():
+    assert highlighted_links("monnaie") == {
+        ("outillage", "monnaie"), ("monnaie", "logistique"), ("monnaie", "philosophie")
+    }
+    assert ("forge", "armures") in highlighted_links("tactique")
+    assert ("armures", "tactique") in highlighted_links("forge")
+    assert not highlighted_links(None)
 
 
 def test_tooltip_of_a_locked_technology(kingdom):

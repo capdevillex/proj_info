@@ -12,6 +12,7 @@ from ui.camera import Camera
 from ui.end_screen import INPUT_EVENTS, EndScreen
 from ui.renderer import RenderPipeline
 from ui.start_screen import StartScreen
+from ui.scale import Display
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
 from ui.view_mode import visible_tile_ids, visible_units
@@ -135,8 +136,8 @@ def main():
     """
     Author : Victor and Xavier (modified back and forth at different places)
     """
-    screen = pygame.display.set_mode((gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT), pygame.RESIZABLE)
-    pygame.display.set_caption("Imperium Novum (4X Prototype)")
+    display = Display()
+    pygame.display.set_caption("Imperium Novum — F7 : échelle • F8 : automatique")
 
     try:
         icone = pygame.image.load(img_path / "Logo.png")
@@ -148,7 +149,7 @@ def main():
 
     save_path = Path("saves") / "autosave.json"
 
-    settings = StartScreen().run(screen, clock)
+    settings = StartScreen().run(display.screen, clock, display)
     if settings is None:
         pygame.quit()
         return
@@ -172,11 +173,13 @@ def main():
         dt = clock.tick(gc.FPS) / 1000.0
         dt = min(dt, 0.05)  # cap pour éviter les sauts d'animation
 
+        events = display.events()
+        screen = display.screen
         window_w, window_h = screen.get_size()
         tile_size = compute_tile_size(window_w, window_h)
 
         # -------- INPUT --------
-        for event in pygame.event.get():
+        for event in events:
             if event.type == pygame.QUIT:
                 running = False
 
@@ -223,7 +226,7 @@ def main():
                         print(f" --- Erreur de chargement : {e} --- ")
 
             if event.type == pygame.MOUSEWHEEL and not ui_manager.research_panel.visible:
-                camera.apply_zoom(pygame.mouse.get_pos(), event.y)
+                camera.apply_zoom(display.mouse(), event.y)
 
             # Entrées joueur verrouillées pendant le tour IA
             if game_engine.input_locked:
@@ -295,7 +298,7 @@ def main():
                         # On arrête le traitement ici pour ne pas cliquer "à travers" le bouton
                         continue
 
-                    hovered_tile = get_hovered_tile(game_map, camera, tile_size)
+                    hovered_tile = get_hovered_tile(game_map, camera, tile_size, mouse_pos)
 
                     if hovered_tile:
 
@@ -336,7 +339,7 @@ def main():
                     if ui_manager.is_mouse_over_ui(mouse_pos):
                         continue  # ne pas agir sur la tuile cachée sous l'interface
                     ui_manager.close_construction_menu()
-                    hovered_tile = get_hovered_tile(game_map, camera, tile_size)
+                    hovered_tile = get_hovered_tile(game_map, camera, tile_size, mouse_pos)
 
                     # clic droit sur une tuile ayant une unité
                     units = visible_units(gs, hovered_tile) if hovered_tile else []
@@ -353,18 +356,18 @@ def main():
 
         # Entre deux joueurs humains, rien de la partie n'est mis à jour ni dessiné
         if ui_manager.handoff.visible:
-            ui_manager.handoff.draw(screen, pygame.mouse.get_pos(), dt)
+            ui_manager.handoff.draw(screen, display.mouse(), dt)
             if game_engine.game_over_pending:
-                end_screen.draw(screen, gs, pygame.mouse.get_pos(), dt)
-            pygame.display.flip()
+                end_screen.draw(screen, gs, display.mouse(), dt)
+            display.flip()
             continue
 
         # -------- UPDATE --------
         camera.update(dt, gs.map, tile_size, window_w, window_h)
         ui_manager.update_positions(window_w, window_h)
         hovered_tile = None
-        if not ui_manager.is_mouse_over_ui(pygame.mouse.get_pos()):
-            hovered_tile = get_hovered_tile(gs.map, camera, tile_size)
+        if not ui_manager.is_mouse_over_ui(display.mouse()):
+            hovered_tile = get_hovered_tile(gs.map, camera, tile_size, display.mouse())
         # Invalider le rendu si la fenêtre a été redimensionnée
         if (window_w, window_h) != getattr(
             ui_manager, "_last_window_size", None
@@ -374,7 +377,7 @@ def main():
             ui_manager._last_window_size = (window_w, window_h)
             game_engine.needs_ui_update = False  # reset du flag
 
-        mouse_pos = pygame.mouse.get_pos()
+        mouse_pos = display.mouse()
 
         # Transmettre l'état courant à l'UIManager
         ui_manager.hovered_tile = hovered_tile
@@ -394,7 +397,7 @@ def main():
         if game_engine.game_over_pending:
             end_screen.draw(screen, gs, mouse_pos, dt)
 
-        pygame.display.flip()
+        display.flip()
 
     pygame.quit()
 

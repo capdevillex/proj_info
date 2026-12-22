@@ -1,13 +1,13 @@
 """Couleurs communes à toute l'interface."""
 
-C_PANEL_BG = (12, 16, 24)  # fond principal
-C_PANEL_BG2 = (18, 24, 36)  # fond secondaire
-C_BORDER = (40, 60, 90)  # bordure froide
-C_BORDER_LIT = (70, 110, 160)  # bordure éclairée
-C_TEXT_DIM = (110, 130, 155)  # texte discret
-C_TEXT = (185, 205, 225)  # texte normal
-C_TEXT_BRIGHT = (225, 240, 255)  # texte important
-C_GOLD = (210, 175, 90)  # or / accent
-C_RED = (200, 80, 70)
-C_GREEN = (90, 190, 110)
-C_BLUE_ACC = (80, 150, 220)
+C_PANEL_BG = (17, 24, 39)
+C_PANEL_BG2 = (27, 38, 58)
+C_BORDER = (62, 80, 105)
+C_BORDER_LIT = (117, 143, 166)
+C_TEXT_DIM = (164, 183, 201)
+C_TEXT = (213, 226, 232)
+C_TEXT_BRIGHT = (255, 247, 221)
+C_GOLD = (236, 193, 103)
+C_RED = (248, 128, 113)
+C_GREEN = (133, 216, 145)
+C_BLUE_ACC = (111, 195, 234)

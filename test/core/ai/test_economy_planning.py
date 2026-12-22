@@ -117,7 +117,7 @@ def test_recruits_a_mixed_army(game):
     ai.state, ai.engine = engine.state, engine
     ai._begin_turn()
     ai.observe()
-    engine.state.player_resources[1]["gold"] = 1000
+    engine.state.player_resources[1].update(gold=1000, wood=100, iron=100)
     assert ai.choose_unit_type() is UnitType.SOLDIER
     for tile_id in (0, 1, 2):
         engine.spawn_unit(UnitType.SOLDIER, tile_id, owner=1)

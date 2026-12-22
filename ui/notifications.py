@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 import pygame
 
+from ui.frames import panel as draw_panel
+
 from ui.palette import C_BLUE_ACC, C_GREEN, C_PANEL_BG2, C_RED, C_TEXT_BRIGHT
 
 # Niveau -> (couleur, durée d'affichage en secondes)
@@ -110,11 +112,10 @@ class Notifications:
         width = max((row.get_width() for row in rows), default=0) + _STRIPE + 2 * _PADDING
         height = sum(row.get_height() for row in rows) + 2 * _PADDING
         surface = pygame.Surface((width, height))
-        surface.fill(C_PANEL_BG2)
+        draw_panel(surface, surface.get_rect(), C_PANEL_BG2, color, color)
         y = _PADDING
         for row in rows:
             surface.blit(row, (_STRIPE + _PADDING, y))
             y += row.get_height()
-        pygame.draw.rect(surface, color, surface.get_rect(), 1)
         pygame.draw.rect(surface, color, (0, 0, _STRIPE, height))
         return surface

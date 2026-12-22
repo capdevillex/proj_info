@@ -14,6 +14,16 @@ import random
 import traceback
 
 
+UNIT_MATERIALS = {
+    UnitType.SOLDIER: {"iron": 4},
+    UnitType.ARCHER: {"wood": 10},
+    UnitType.CAVALRY: {"iron": 8},
+    UnitType.ARTILLERY: {"wood": 20, "iron": 12},
+    UnitType.BOAT: {"wood": 25},
+    UnitType.PLANE: {"iron": 20},
+}
+
+
 class GameEngine:
     """
     Moteur de jeu central pour le 4X.
@@ -225,7 +235,7 @@ class GameEngine:
     @staticmethod
     def unit_cost(unit_type: UnitType) -> Dict[str, int]:
         """Coût d'achat d'une unité, par ressource (source unique pour l'UI et les IA)."""
-        return {"gold": UNIT_CLASS_MAP[unit_type].BASE_COST}
+        return {"gold": UNIT_CLASS_MAP[unit_type].BASE_COST, **UNIT_MATERIALS.get(unit_type, {})}
 
     def can_afford(self, owner: int, cost: Dict[str, int]) -> bool:
         """Indique si le royaume possède au moins les ressources demandées."""

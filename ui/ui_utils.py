@@ -31,9 +31,9 @@ def draw_centers(screen, game_map, tile_size, cam, font):
         screen.blit(text, (sx - 10, sy - 15))
 
 
-def get_hovered_tile(game_map, cam, tile_size) -> Optional[Tile]:
+def get_hovered_tile(game_map, cam, tile_size, mouse_pos=None) -> Optional[Tile]:
     """Author : Xavier"""
-    mouse_x, mouse_y = pygame.mouse.get_pos()
+    mouse_x, mouse_y = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
 
     world_x, world_y = screen_to_world(mouse_x, mouse_y, cam.x, cam.y, cam.zoom)
 

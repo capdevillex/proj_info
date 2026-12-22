@@ -90,12 +90,12 @@ class Economy:
         self.saving = self._wealth_in_sight()
 
     def _assess_materials(self) -> None:
-        """Manque de bois et de pierre, de 0 (abondance) à 1."""
+        """Manque de matériaux, de 0 (abondance) à 1."""
         cities = self.view.cities
         stock = self.view.state.player_resources[self.view.kingdom_id]
         wanted = MATERIAL_BASE_INCOME + len(cities)
         self.shortage = {}
-        for name in ("wood", "stone"):
+        for name in ("wood", "stone", "iron"):
             income = sum(c.production.get(name, 0) for c in cities)
             self.shortage[name] = 0.0 if stock[name] >= MATERIAL_STOCK else max(0.0, 1 - income / wanted)
 
@@ -176,7 +176,7 @@ class Economy:
     # ---------- Bâtiments ----------
 
     def plan_buildings(self) -> None:
-        """Dépense les matériaux, qui ne servent qu'à cela, dans l'ordre d'intérêt."""
+        """Dépense les matériaux dans l'ordre d'intérêt."""
         view, options, spare, universities = self.view, [], [], 0
         if not view.cities:
             return
@@ -196,8 +196,8 @@ class Economy:
                     options.append((food * (0.1 + GOLD_PER_FOOD * hunger), tile_id, "Ferme"))
                 elif kind == "WOOD" and tile.biome == Biome.FOREST:
                     options.append((0.05 * level + self._material_value("wood", level), tile_id, "Scierie"))
-                elif kind == "STONE" and self.shortage["stone"] > 0:
-                    options.append((self._material_value("stone", level), tile_id, "Mine"))
+                elif kind in ("STONE", "IRON") and self.shortage[kind.lower()] > 0:
+                    options.append((self._material_value(kind.lower(), level), tile_id, "Mine"))
                 if tile.biome != Biome.MOUNTAIN and not tile.is_water() and kind not in ("GOLD", "FOOD"):
                     spare.append((self.tile_value(tile), tile_id))
 
@@ -238,7 +238,7 @@ class Economy:
             farmable = tile.biome in (Biome.PLAIN, Biome.FOREST)
             food = 2 * level + self.view.effect("farm_food_bonus") if farmable else level
             return GOLD_PER_FOOD * hunger * food
-        if kind in ("WOOD", "STONE"):
+        if kind in ("WOOD", "STONE", "IRON"):
             return SPARE_VALUE + self._material_value(kind.lower(), level)
         return SPARE_VALUE
 

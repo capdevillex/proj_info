@@ -13,7 +13,7 @@ GOLD = 100
 def engine():
     # Ligne de 7 tuiles : ville du joueur au centre 0, mer en 6
     state = make_state(make_grid_map(7, 1, water={6}), ai_kingdoms=1)
-    state.player_resources[0]["gold"] = GOLD
+    state.player_resources[0].update(gold=GOLD, iron=20, wood=25)
     state.player_resources[1]["gold"] = GOLD
     return GameEngine(state)
 
@@ -32,6 +32,15 @@ class TestBuyUnit:
         unit = engine.buy_unit(UnitType.SOLDIER, 1, 0)
         assert unit.owner == 0 and engine.state.map.tiles[1].units == [unit]
         assert gold(engine) == GOLD - engine.unit_cost(UnitType.SOLDIER)["gold"]
+        assert engine.state.player_resources[0]["iron"] == 16
+
+    @pytest.mark.parametrize("missing", ["wood", "iron"])
+    def test_artillery_missing_material_costs_nothing(self, engine, city, missing):
+        stock = engine.state.player_resources[0]
+        stock[missing] = 0
+        before = stock.copy()
+        assert engine.buy_unit(UnitType.ARTILLERY, 1, 0) is None
+        assert stock == before
 
     def test_occupied_tile_costs_nothing(self, engine, city):
         engine.spawn_unit(UnitType.SOLDIER, 1, 0)

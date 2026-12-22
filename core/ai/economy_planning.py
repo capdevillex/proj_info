@@ -252,7 +252,9 @@ class EconomyMixin:
         """Recrue la plus rentable contre les ennemis vus, en gardant une armée équilibrée."""
         army = self.own_military()
         counts = {t: sum(u.unit_type == t for u in army) for t in RECRUITABLE}
-        if counts[UnitType.SOLDIER] < 1 + MELEE_SHARE * len(army):
+        if counts[UnitType.SOLDIER] < 1 + MELEE_SHARE * len(army) and self.engine.can_afford(
+            self.kingdom_id, self.engine.unit_cost(UnitType.SOLDIER)
+        ):
             return UnitType.SOLDIER
 
         enemies = [u for u in self.visible_enemies() if is_military(u)]
