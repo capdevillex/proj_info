@@ -3,11 +3,12 @@
 Lancés par test_guide_scenarios.py. Usage manuel, depuis la racine :
     python test/ui/guide_scenarios.py [nom_du_scenario]
 """
-import os
+import random
 import sys
 import traceback
 from collections import defaultdict
 from contextlib import contextmanager
+from dataclasses import replace
 
 # Prépare aussi l'environnement
 from ui_scenarios import Game, _key, _mouse_event, _play, _tile_pos
@@ -268,6 +269,174 @@ def whole_tutorial_by_following_the_arrows():
     assert pupil.seen == [step.id for step in STEPS]
 
 
+def tutorial_in_any_order_and_skipping():
+    """Agir avant l'heure, passer des étapes et perdre ses troupes ne bloque jamais."""
+    pupil, hints = Pupil(), {}
+
+    def frames():
+        yield from pupil.wait()
+        # Tout de suite, sans lire : fonder, chercher, finir le tour
+        state, engine = pupil.state, pupil.ui.game_engine
+        colon = next(u for u in state.units if u.owner == PLAYER)
+        yield from pupil.click_tile(colon.tile_id, 3)
+        yield from pupil.click(pupil.ui.menu_entry_rect(lambda action, _: action == "found_city"))
+        yield from pupil.press(pygame.K_t)
+        yield from pupil.click(pupil.ui.research_panel.card_rect("agriculture"))
+        yield from pupil.press(pygame.K_ESCAPE)
+        for _ in range(3):
+            yield from pupil.press(pygame.K_SPACE)
+        assert capital(state) and state.turn >= 2 and pupil.step.id == "bienvenue"
+        yield from pupil.press(pygame.K_RETURN)
+        yield from pupil.click(pupil.guide.skip_button.rect)
+        assert pupil.step.id == "ville" and pupil.guide.tutorial.done_before
+        hints["ville"] = pupil.guide._hint()
+        yield from pupil.press(pygame.K_RETURN)
+        assert pupil.step.id == "batiment"
+        # Vider les réserves ne prive pas de l'étape
+        for city in state.get_cities_by_owner(PLAYER):
+            city.stock.update(dict.fromkeys(city.stock, 0))
+        yield from pupil.until("recherche")
+        yield from pupil.press(pygame.K_RETURN)
+        assert pupil.step.id == "recrutement"
+        yield from pupil.skip_to("zone")
+        for unit in [u for u in state.units if u.owner == PLAYER]:
+            engine.remove_unit(unit)
+        yield from pupil.press(pygame.K_SPACE)
+        yield from pupil.until("ravitaillement")
+        yield from pupil.skip_to("fin")
+        assert len(state.get_cities_by_owner(PLAYER)) == 2
+
+    _tutorial(frames(), pupil)
+    assert hints == {"ville": "Déjà fait !"}
+    # Les gestes devenus inutiles ne sont pas montrés
+    assert not {"selection", "deplacement", "fin_du_tour"} & set(pupil.seen)
+
+
+def leaving_the_tutorial():
+    """Quitter se confirme ; l'accueil relance le tutoriel ou une partie, sans rien en garder."""
+    pupil, game = Pupil(), Game()
+    seen = []
+
+    def frames():
+        yield from pupil.wait()
+        engine = pupil.ui.game_engine
+        yield from pupil.click(pupil.guide.leave_button.rect)
+        assert pupil.guide.leaving
+        yield from pupil.press(pygame.K_ESCAPE)
+        assert pupil.guide.active and not pupil.guide.leaving
+        yield from pupil.press(pygame.K_RETURN)
+        assert pupil.step.id == "camera"
+        yield from pupil.click(pupil.guide.leave_button.rect)
+        yield from pupil.click(pupil.guide.home_button.rect)
+        yield _key(pygame.K_t)  # on est à l'accueil
+        yield from pupil.wait()
+        assert pupil.step.id == "bienvenue" and pupil.ui.game_engine is not engine
+        yield from pupil.click(pupil.guide.leave_button.rect)
+        yield from pupil.click(pupil.guide.home_button.rect)
+        yield _key(pygame.K_RETURN)
+        yield from pupil.wait()
+        seen.append((pupil.ui.game_engine is game.engine, pupil.guide.active))
+        yield from pupil.press(pygame.K_RETURN)
+
+    with _window():
+        _play([game], frames(), pupil.watch, start=pygame.K_t)
+    assert seen == [(True, False)]
+
+
+def function_keys_during_the_tutorial():
+    """F1 et F5 sont refusées, R recommence, F9 quitte pour la sauvegarde, F6 fige les flèches."""
+    pupil, next_game = Pupil(), Game()
+    hotseat = main._setup_game(5, replace(SETTINGS, humans=2))[0]
+    originals, saves = (main.save_game, main.load_game), []
+
+    def missing(path):
+        raise FileNotFoundError(path)
+
+    def news():
+        return [text for text, _ in pupil.ui.notifications.messages]
+
+    def frames():
+        yield from pupil.wait()
+        engine = pupil.ui.game_engine
+        yield from pupil.press(pygame.K_RETURN)
+        yield from pupil.press(pygame.K_F5)
+        assert not saves and any("sauvegarde" in text for text in news())
+        yield from pupil.press(pygame.K_F1)
+        assert pupil.ui.view_mode is ViewMode.PLAYER
+        yield from pupil.press(pygame.K_F9)  # aucune sauvegarde : rien ne change
+        assert pupil.step.id == "camera" and pupil.ui.game_engine is engine
+        assert any("Aucune sauvegarde" in text for text in news())
+        yield from pupil.press(pygame.K_F6)
+        assert not pupil.ui.renderer.animator.enabled
+        yield from pupil.until("ville")  # tout se valide aussi sans animation
+        pupil.guide._pulse = 0.3
+        assert pupil.guide._wave() == 0
+        yield from pupil.press(pygame.K_F6)
+        yield from pupil.press(pygame.K_r)
+        assert pupil.step.id == "bienvenue" and pupil.ui.game_engine is not engine
+        assert not pupil.ui.game_engine.state.get_cities_by_owner(PLAYER)
+        # Finir, sauver et relancer : la partie est alors comme les autres
+        yield from pupil.click(pupil.guide.leave_button.rect)
+        yield from pupil.press(pygame.K_RETURN)
+        assert not pupil.guide.active
+        yield from pupil.press(pygame.K_F5)
+        assert saves == [pupil.state]
+        yield from pupil.press(pygame.K_r)
+        assert pupil.ui.game_engine is next_game.engine and not pupil.guide.active
+
+    def loading():
+        yield from pupil.wait()
+        main.load_game = lambda _: hotseat
+        yield from pupil.press(pygame.K_F9)
+        assert not pupil.guide.active and pupil.state is hotseat
+        assert pupil.ui.handoff.visible  # partie à deux : elle demande qui joue
+
+    try:
+        main.save_game = lambda state, path: saves.append(state)
+        main.load_game = missing
+        with _window():
+            _play([next_game], frames(), pupil.watch, start=pygame.K_t)
+        _tutorial(loading(), pupil)
+    finally:
+        main.save_game, main.load_game = originals
+
+
+def tutorial_fits_every_window():
+    """De la plus petite fenêtre à la 4K agrandie, la carte ne cache rien (voir Pupil.watch)."""
+    for size, scale in (((1366, 768), 1.5), ((1920, 1080), 1), ((3840, 2160), 3)):
+        pupil = Pupil()
+
+        def frames():
+            yield from pupil.wait()
+            for _ in STEPS:
+                if pupil.step.menu:
+                    yield from pupil.click_tile(pupil.guide._pointer.tiles[0], 3)
+                    yield from pupil.press(pygame.K_ESCAPE)
+                if pupil.step.panel:
+                    yield from pupil.click(pupil.guide.button_rect())
+                    yield from pupil.press(pygame.K_ESCAPE)
+                if pupil.step.id != "fin":
+                    yield from pupil.click(pupil.guide.skip_button.rect)
+
+        _tutorial(frames(), pupil, size, scale)
+        assert pupil.seen[-1] == "fin", (size, pupil.seen)
+
+
+def ordinary_games_know_nothing_of_the_tutorial():
+    """Hors du tutoriel : hasard habituel, aucun guide, et Entrée ne fait rien."""
+    game, pupil = Game(), Pupil()
+
+    def frames():
+        yield from pupil.press(pygame.K_RETURN)
+        assert not pupil.guide.active and not pupil.ui.renderer.guide_tiles
+        assert not pupil.guide.strip() and not pupil.guide.contains((400, 300))
+        bounds = (222, 12, 600, 400)
+        assert pupil.guide.message_bounds(bounds) == bounds
+
+    _play([game], frames(), pupil.watch)
+    assert game.engine.events.rng is random
+
+
 SCENARIOS = {
     scenario.__name__: scenario
     for scenario in (
@@ -275,6 +444,11 @@ SCENARIOS = {
         help_opens_from_the_keyboard_and_the_button,
         help_figures_follow_the_configuration,
         whole_tutorial_by_following_the_arrows,
+        tutorial_in_any_order_and_skipping,
+        leaving_the_tutorial,
+        function_keys_during_the_tutorial,
+        tutorial_fits_every_window,
+        ordinary_games_know_nothing_of_the_tutorial,
     )
 }
 

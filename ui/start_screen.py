@@ -60,7 +60,8 @@ _STEP_SIZE = 30
 _LEVEL_WIDTH = 112
 _VALUE_WIDTH = 44
 _SWATCH = 18
-_BUTTON_SIZE = (180, 42)
+_BUTTON_WIDTHS = (230, 160, 158)  # commencer, tutoriel, quitter
+_BUTTON_HEIGHT = 42
 _BUTTON_GAP = 10
 
 
@@ -126,9 +127,9 @@ class StartScreen:
             for size, label in MAP_SIZE_LABELS.items()
         }
         self.random_button = Button(0, 0, 110, _STEP_SIZE, "Aléatoire")
-        self.start_button = Button(0, 0, *_BUTTON_SIZE, "Commencer (Entrée)", HEADING, primary=True)
-        self.tutorial_button = Button(0, 0, *_BUTTON_SIZE, "Tutoriel (T)", HEADING)
-        self.quit_button = Button(0, 0, *_BUTTON_SIZE, "Quitter", HEADING)
+        self.start_button = Button(0, 0, _BUTTON_WIDTHS[0], _BUTTON_HEIGHT, "Commencer (Entrée)", HEADING, primary=True)
+        self.tutorial_button = Button(0, 0, _BUTTON_WIDTHS[1], _BUTTON_HEIGHT, "Tutoriel (T)", HEADING)
+        self.quit_button = Button(0, 0, _BUTTON_WIDTHS[2], _BUTTON_HEIGHT, "Quitter", HEADING)
         self._panel = pygame.Rect((0, 0), _PANEL_SIZE)
 
     def _buttons(self) -> list[Button]:
@@ -228,10 +229,10 @@ class StartScreen:
             else:
                 self.step_buttons[name, -1].set_position(x, y)
                 self.step_buttons[name, 1].set_position(x + _STEP_SIZE + _VALUE_WIDTH, y)
-        y = self._panel.bottom - _BUTTON_SIZE[1] - 40
-        for i, button in enumerate((self.start_button, self.tutorial_button, self.quit_button)):
-            x = self._panel.centerx - _BUTTON_SIZE[0] // 2 + (i - 1) * (_BUTTON_SIZE[0] + _BUTTON_GAP)
-            button.set_position(x, y)
+        x = self._panel.centerx - (sum(_BUTTON_WIDTHS) + 2 * _BUTTON_GAP) // 2
+        for button in (self.start_button, self.tutorial_button, self.quit_button):
+            button.set_position(x, self._panel.bottom - _BUTTON_HEIGHT - 40)
+            x += button.rect.width + _BUTTON_GAP
 
     def draw(self, screen, mouse_pos, dt: float = 0.016) -> None:
         """Dessine tout l'écran."""

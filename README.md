@@ -10,6 +10,14 @@ IHM avec pygame-ce
 
 Lancer le jeu avec `python run_project.py`.
 
+## Tutoriel
+
+**T**, ou le bouton « Tutoriel » de l'écran de départ, lance une partie guidée : toujours la même carte, des voisins qui dorment et aucun événement. Une étape est validée quand vous faites vraiment ce qu'elle demande, même en avance ; ce qui manque pour la réussir est offert. « Passer l'étape » et « Quitter le tutoriel » sont toujours proposés, et vous pouvez continuer la partie ensuite : les voisins se réveillent.
+
+Pendant le tutoriel, **R** le recommence, **F9** le quitte pour la partie sauvegardée, **F5** et **F1** sont refusées (l'ancienne sauvegarde reste intacte).
+
+Les textes et l'ordre des étapes sont dans [core/tutorial/steps.py](core/tutorial/steps.py). Les chiffres entre accolades viennent des règles du jeu.
+
 ## Nouvelle partie
 
 L'écran de départ règle les royaumes, la difficulté, les cités-états, la seed et la taille de la carte :

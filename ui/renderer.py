@@ -46,7 +46,7 @@ _GUIDE = ((244, 196, 92, 70), (255, 224, 130, 255))  # tuiles que désigne le tu
 # Dimensions liées aux unités, en pixels de l'image du monde
 _BASE_SIZE = (16, 7)  # socle à la couleur du royaume
 _FOOT = 7  # le bas du sprite est sous le centre de la tuile
-_CITY_LABEL_Y = 15  # hauteur du nom au-dessus du centre d'une ville
+CITY_LABEL_Y = 15  # hauteur du nom au-dessus du centre d'une ville
 _SELECTION_SIZE = 22  # côté du cadre de l'unité sélectionnée
 _SELECTION_PERIOD = 0.9  # secondes, sautillement de l'unité sélectionnée
 
@@ -505,7 +505,7 @@ class RenderPipeline:
             known = is_kingdom_known(game_state, city.owner)
             kingdom = game_state.get_kingdom(city.owner) if known else None
             label = self._city_label(city, color, owner_label=kingdom_map_label(kingdom))
-            rect = label.get_rect(midbottom=(x, y - int(_CITY_LABEL_Y * scale)))
+            rect = label.get_rect(midbottom=(x, y - int(CITY_LABEL_Y * scale)))
             if area.collidepoint(x, y):
                 rect.clamp_ip(area)
             if rect.colliderect(area):

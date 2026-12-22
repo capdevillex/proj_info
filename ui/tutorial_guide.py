@@ -28,7 +28,9 @@ from ui.notifications import wrap_text
 from ui.palette import (
     C_BORDER, C_BORDER_LIT, C_GOLD, C_GREEN, C_PANEL_BG2, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM, SHADOW,
 )
+from ui.renderer import CITY_LABEL_Y
 from ui.rule_values import tutorial_values
+from ui.terrain import PIXELS_PER_CELL
 from ui.ui_utils import compute_tile_size
 from world.unit import UnitType
 
@@ -41,9 +43,9 @@ _LOWER = 50  # une tuile montrée est un peu au-dessus du centre, pour laisser p
 _MARGIN = 10  # écart de la carte avec les bords et avec ce qu'elle ne doit pas cacher
 _BUTTON_H = 26
 _BIG_BUTTON_H = 32
-_ABOVE_CITY = 60
 _BOX = 11  # case à cocher d'un objectif
 _NEXT_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER)
+_LEAVE = "Quitter le tutoriel"  # à ne pas confondre avec « Quitter », qui ferme le jeu
 _LEAVE_TITLE = "Quitter le tutoriel ?"
 _LEAVE_TEXT = (
     "Vous pouvez garder cette partie, sans guide mais avec des voisins bien réveillés, ou revenir "
@@ -69,7 +71,7 @@ class TutorialGuide:
         self.next_button = Button(0, 0, 0, _BIG_BUTTON_H, "", primary=True)
         self.home_button = Button(0, 0, 0, _BUTTON_H, "Écran d'accueil")
         self.skip_button = Button(0, 0, 0, _BUTTON_H, "Passer l'étape")
-        self.leave_button = Button(0, 0, 0, _BUTTON_H, "Quitter")
+        self.leave_button = Button(0, 0, 0, _BUTTON_H, _LEAVE)
         self._reset()
 
     def _reset(self) -> None:
@@ -254,8 +256,8 @@ class TutorialGuide:
         if not self._pointer.tiles:
             return
         ui, tile_id = self._ui, self._pointer.tiles[0]
-        clear = pygame.Rect(gc.SIDEBAR_WIDTH + 40, 90, ui.screen_width - gc.SIDEBAR_WIDTH - 260,
-                            ui.screen_height - gc.STATUS_H - 130)
+        clear = pygame.Rect(gc.SIDEBAR_WIDTH + 40, 110, ui.screen_width - gc.SIDEBAR_WIDTH - 260,
+                            ui.screen_height - gc.STATUS_H - 150)
         if clear.collidepoint(self._tile_center(tile_id)):
             return
         size = compute_tile_size(ui.screen_width, ui.screen_height, ui.game_engine.state.map)
@@ -380,7 +382,17 @@ class TutorialGuide:
     def _tile_box(self, tile_id: int) -> pygame.Rect:
         """Emprise à l'écran d'une tuile désignée, avec sa flèche."""
         x, y = self._tile_center(tile_id)
-        return pygame.Rect(x - 26, y - 78, 52, 104)
+        above = self._arrow_height(tile_id) + 18
+        return pygame.Rect(x - 26, y - above, 52, above + 26)
+
+    def _arrow_height(self, tile_id: int) -> int:
+        """Hauteur de la flèche au-dessus du centre d'une tuile, sans cacher le nom d'une ville."""
+        state = self._ui.game_engine.state
+        size = compute_tile_size(self._ui.screen_width, self._ui.screen_height, state.map)
+        scale = size * self._ui.camera.zoom / PIXELS_PER_CELL
+        if any(city.center_tile_id == tile_id for city in state.cities):
+            return int(CITY_LABEL_Y * scale) + 34
+        return max(34, min(int(13 * scale), 90))
 
     def _place_buttons(self) -> None:
         x, width = self.rect.x + _PAD, self.rect.width - 2 * _PAD
@@ -390,7 +402,7 @@ class TutorialGuide:
         for i, button in enumerate(small):
             button.set_size(share, _BUTTON_H)
             button.set_position(x + i * (share + 6), y)
-        self.leave_button.set_text("Retour au tutoriel" if self.leaving else "Quitter")
+        self.leave_button.set_text("Retour au tutoriel" if self.leaving else _LEAVE)
         self.next_button.set_text(self._next_label())
         self.next_button.set_size(width, _BIG_BUTTON_H)
         self.next_button.set_position(x, y - _BIG_BUTTON_H - 6)
@@ -412,12 +424,11 @@ class TutorialGuide:
             return
         area = pygame.Rect(gc.SIDEBAR_WIDTH, 0, self._ui.screen_width - gc.SIDEBAR_WIDTH,
                            self._ui.screen_height - gc.STATUS_H)
-        cities = {city.center_tile_id for city in self._ui.game_engine.state.cities}
         for tile_id in self._pointer.tiles:
             x, y = self._tile_center(tile_id)
             if area.collidepoint(x, y):
-                above = _ABOVE_CITY if tile_id in cities else 34  # sans cacher le nom de la ville
-                self._arrow(screen, "down", (x, y - above if y > 60 else y + 30), (0, -1))
+                above = self._arrow_height(tile_id)
+                self._arrow(screen, "down", (x, y - above if y > above + 26 else y + 30), (0, -1))
                 continue
             inner = area.inflate(-60, -60)
             edge = max(inner.left, min(x, inner.right)), max(inner.top, min(y, inner.bottom))
