@@ -23,7 +23,9 @@ Author : Victor
 import json
 
 from core.game_state import GameState, TurnPhase
+from world.biome import Biome
 from world.kingdom import Kingdom
+from world.resources import Resource
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.city import City
 from world.construction import CONSTRUCTION_CLASSES
@@ -46,6 +48,11 @@ def save_game(state: GameState, path: str) -> dict:
         "version": SAVE_FORMAT_VERSION,
         # Carte : uniquement les paramètres de génération (déterministe)
         "map": state.map.serialize(),
+        # Tuiles modifiées depuis la génération (forêts brûlées...)
+        "tile_changes": {
+            str(tid): {"biome": biome.name, "resource": resource.name}
+            for tid, (biome, resource) in state.tile_changes.items()
+        },
         # État global du tour
         "turn": state.turn,
         "current_player": state.current_player,
@@ -158,6 +165,9 @@ def load_game(path: str) -> GameState:
         m["width"], m["height"], m["seed"],
         tile_area=m["avg_cells_per_tile"], log=m.get("log", False),
     )
+
+    for tid, change in data.get("tile_changes", {}).items():
+        state.change_tile(int(tid), Biome[change["biome"]], Resource[change["resource"]])
 
     # État global du tour.
     state.turn = data["turn"]

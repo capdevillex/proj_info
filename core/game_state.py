@@ -1,7 +1,9 @@
 from enum import Enum, auto
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 
+from world.biome import Biome
 from world.map import Map
+from world.resources import Resource
 from world.unit import Unit
 from world.city import City
 from world.kingdom import Kingdom
@@ -26,6 +28,10 @@ class GameState:
         self.current_player = 0
 
         self.turn = 0
+
+        # Tuiles modifiées depuis la génération : {tile_id: (biome, ressource)}. La carte
+        # étant régénérée depuis la seed au chargement, ces écarts doivent être sauvegardés.
+        self.tile_changes: Dict[int, Tuple[Biome, Resource]] = {}
 
         # Royaumes
         # Créer le royaume joueur par défaut
@@ -71,6 +77,21 @@ class GameState:
         # Sélection actuelle (joueur humain)
         self.selected_unit_id = None
         self.selected_city_id = None
+
+    # Carte
+    def change_tile(self, tile_id: int, biome: Biome, resource: Resource) -> None:
+        """Change durablement le biome et la ressource d'une tuile.
+
+        À l'appelant d'invalider le rendu (GameEngine.needs_ui_update).
+        """
+        tile = self.map.tiles[tile_id]
+        tile.biome = biome
+        tile.resource = resource
+        grid = getattr(self.map, "biomes", None)  # biome par cellule, absent des cartes de test
+        if grid is not None:
+            for x, y in tile.cells:
+                grid[y][x] = biome
+        self.tile_changes[tile_id] = (biome, resource)
 
     # Propriétés de tour
     @property
