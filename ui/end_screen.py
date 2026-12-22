@@ -44,6 +44,7 @@ _REASONS = {
     WEALTH: "{name} : un trésor sans égal.",
     ELIMINATION: "Votre royaume n'a plus ni ville ni colon.",
 }
+_ALL_ELIMINATED = "Plus aucun joueur n'a de ville ni de colon."  # à plusieurs humains
 
 
 class EndSummary(NamedTuple):
@@ -54,10 +55,16 @@ class EndSummary(NamedTuple):
     kind: str
     reason: str
     turn: str
+    defeats: str = ""  # joueurs humains vaincus, précisés s'ils sont plusieurs à jouer
 
 
 def end_summary(state) -> EndSummary:
-    """Décrit la fin de partie enregistrée dans l'état, du point de vue du joueur."""
+    """Décrit la fin de partie enregistrée dans l'état.
+
+    Du point de vue du joueur s'il est seul ; sinon, victoire et défaites sont nommées.
+    """
+    if len(state.human_ids) > 1:
+        return _shared_summary(state)
     won = state.winner == state.current_player
     kingdom = state.get_kingdom(state.winner)
     name = kingdom.name if kingdom else "Personne"
@@ -70,12 +77,30 @@ def end_summary(state) -> EndSummary:
     )
 
 
+def _shared_summary(state) -> EndSummary:
+    """Fin d'une partie à plusieurs joueurs humains, qui regardent le même écran."""
+    winner = state.get_kingdom(state.winner)
+    losers = [state.get_kingdom(kid).name for kid in state.human_ids if kid != state.winner]
+    return EndSummary(
+        won=state.winner in state.human_ids,
+        title=f"Victoire : {winner.name}" if winner else "Défaite générale",
+        kind=VICTORY_LABELS.get(state.victory_type, state.victory_type),
+        reason=(
+            _REASONS.get(state.victory_type, "{name}").format(name=winner.name)
+            if winner else _ALL_ELIMINATED
+        ),
+        turn=f"Tour {state.victory_turn}",
+        defeats=f"Défaite : {', '.join(losers)}",
+    )
+
+
 class EndScreen:
     """Panneau modal centré, avec ses deux boutons."""
 
     def __init__(self):
         family = "consolas,monospace"
         self._fnt_title = pygame.font.SysFont(family, 44, bold=True)
+        self._fnt_long_title = pygame.font.SysFont(family, 30, bold=True)
         self._fnt_kind = pygame.font.SysFont(family, 22, bold=True)
         self._fnt_text = pygame.font.SysFont(family, 16)
         self.continue_button = Button(0, 0, *_BUTTON_SIZE, "Continuer (Entrée)", self._fnt_text)
@@ -119,11 +144,15 @@ class EndScreen:
         summary = end_summary(state)
         accent = C_GOLD if summary.won else C_RED
         pygame.draw.rect(screen, accent, (panel.x, panel.y, panel.width, 4))
+        title_font = self._fnt_title
+        if title_font.size(summary.title)[0] > panel.width - 40:
+            title_font = self._fnt_long_title
         lines = (
-            (self._fnt_title, summary.title, accent, 58),
+            (title_font, summary.title, accent, 58),
             (self._fnt_kind, summary.kind, C_TEXT, 106),
             (self._fnt_text, summary.reason, C_TEXT, 146),
             (self._fnt_text, summary.turn, C_TEXT_DIM, 174),
+            (self._fnt_text, summary.defeats, C_RED, 198),
         )
         for font, text, color, y in lines:
             surface = font.render(text, True, color)

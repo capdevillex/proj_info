@@ -267,6 +267,18 @@ def end_screen_texts_fit_in_the_panel():
         game.state.winner, game.state.victory_type = winner, kind
         assert end_screen._fnt_text.size(end_summary(game.state).reason)[0] < _PANEL_SIZE[0] - 20
 
+    # À quatre joueurs humains, le vainqueur et tous les vaincus sont nommés
+    for kid in (1, 2, 3):
+        game.state.add_kingdom(Kingdom(kid, *gc.HUMAN_KINGDOMS[kid]))
+    game.state.add_kingdom(Kingdom(4, "Marchands", (60, 170, 90), is_ai=True))
+    for winner, kind in ((3, "domination"), (4, "technology"), (None, "elimination")):
+        game.state.winner, game.state.victory_type = winner, kind
+        summary = end_summary(game.state)
+        assert end_screen._fnt_long_title.size(summary.title)[0] < _PANEL_SIZE[0] - 20
+        for text in (summary.reason, summary.defeats):
+            assert end_screen._fnt_text.size(text)[0] < _PANEL_SIZE[0] - 20
+        end_screen.draw(game.screen, game.state)
+
 
 def supply_is_computed_once_per_action():
     """L'icône de ravitaillement suit l'unité sans recalcul à chaque image."""
