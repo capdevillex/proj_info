@@ -4,7 +4,7 @@ from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility
 from core.ai.base_ai import BaseAI
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
-from world.construction import CONSTRUCTION_CLASSES
+from world.construction import CONSTRUCTION_CLASSES, available_constructions
 from world.city import City
 from world.biome import Biome
 from config import GameConfig as gc
@@ -352,8 +352,8 @@ class GameEngine:
     def build_construction(self, tile, construction_name: str, player: int) -> bool:
         """Construit un bâtiment sur la tuile si le joueur a les ressources nécessaires.
 
-        Règles : une route peut coexister avec un bâtiment (Ferme/Mine),
-        mais on ne peut pas construire deux routes ni deux bâtiments non-route.
+        Règles : voir available_constructions() ; de plus, on ne construit pas
+        sur le territoire d'un autre royaume.
 
         Author : Victor
         """
@@ -361,13 +361,11 @@ class GameEngine:
         if cls is None:
             return False
 
-        is_road = construction_name == "Route"
-        if is_road:
-            if any(c.name == "Route" for c in tile.constructions):
-                return False
-        else:
-            if any(c.name != "Route" for c in tile.constructions):
-                return False
+        owning_city = next((c for c in self.state.cities if tile.id in c.tile_ids), None)
+        if owning_city is not None and owning_city.owner != player:
+            return False
+        if cls not in available_constructions(tile, owning_city):
+            return False
 
         resources = self.state.player_resources.get(player, {})
         for res, amount in cls.COST.items():

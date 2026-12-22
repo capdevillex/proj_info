@@ -4,6 +4,7 @@ from world.biome import Biome
 from world.resources import Resource
 from world.construction import (
     CONSTRUCTION_CLASSES, Farm, Fort, Mine, Scierie, Road, University,
+    available_constructions,
 )
 from helpers import make_tile
 
@@ -167,3 +168,33 @@ class TestConstructionClasses:
     @pytest.mark.parametrize("name, cls", CONSTRUCTION_CLASSES.items())
     def test_key_is_the_displayed_name(self, name, cls):
         assert cls(make_tile(0)).name == name
+
+
+class TestAvailableConstructions:
+    CITY = object()  # seule la présence d'une ville compte
+
+    @pytest.mark.parametrize("biome, resource, expected", [
+        (Biome.PLAIN, Resource.FOOD1, [Road, Farm, University, Fort]),
+        (Biome.PLAIN, Resource.STONE2, [Road, Farm, Mine, University, Fort]),
+        (Biome.FOREST, Resource.WOOD1, [Road, Farm, Scierie, University, Fort]),
+        (Biome.MOUNTAIN, Resource.NONE, [Road, Mine, Fort]),
+        (Biome.DESERT, Resource.NONE, [Road, University, Fort]),
+        (Biome.WATER, Resource.NONE, []),
+    ])
+    def test_by_terrain(self, biome, resource, expected):
+        t = make_tile(0, biome=biome, resource=resource)
+        assert available_constructions(t, self.CITY) == expected
+
+    def test_only_road_outside_territory(self):
+        assert available_constructions(make_tile(0), None) == [Road]
+
+    def test_building_leaves_only_road(self):
+        t = make_tile(0)
+        t.constructions.append(Farm(t))
+        assert available_constructions(t, self.CITY) == [Road]
+
+    def test_road_cannot_be_doubled(self):
+        t = make_tile(0)
+        t.constructions.append(Road(t))
+        assert Road not in available_constructions(t, self.CITY)
+        assert Farm in available_constructions(t, self.CITY)

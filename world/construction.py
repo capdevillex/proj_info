@@ -1,5 +1,6 @@
 """Author : Victor (whole file)"""
 
+from world.biome import Biome
 from world.tile import Tile
 
 
@@ -117,3 +118,41 @@ CONSTRUCTION_CLASSES = {
     "Université": University,
     "Fort": Fort,
 }
+
+# Ressources (sans leur niveau) qui justifient une mine hors montagne.
+_MINE_RESOURCES = ("STONE", "IRON", "GOLD")
+
+
+def available_constructions(tile: Tile, owning_city) -> list[type]:
+    """
+    Liste les constructions autorisées sur une tuile, indépendamment de leur coût.
+
+    Une tuile porte au plus une route et un bâtiment. Hors du territoire d'une ville,
+    seule la route est possible. Rien ne se construit sur l'eau.
+
+    Args:
+        tile: la tuile à aménager
+        owning_city: la ville dont la tuile fait partie du territoire, ou None
+
+    Returns:
+        list[type]: classes de Construction, dans l'ordre d'affichage
+    """
+    if tile.is_water():
+        return []
+
+    options = []
+    if not any(isinstance(c, Road) for c in tile.constructions):
+        options.append(Road)
+    if owning_city is None or any(not isinstance(c, Road) for c in tile.constructions):
+        return options
+
+    if tile.biome in (Biome.PLAIN, Biome.FOREST):
+        options.append(Farm)
+    if tile.biome == Biome.FOREST:
+        options.append(Scierie)
+    if tile.biome == Biome.MOUNTAIN or tile.resource.name.startswith(_MINE_RESOURCES):
+        options.append(Mine)
+    if tile.biome != Biome.MOUNTAIN:
+        options.append(University)
+    options.append(Fort)
+    return options
