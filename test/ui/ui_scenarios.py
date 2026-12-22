@@ -543,6 +543,56 @@ def sidebar_survives_large_numbers_and_long_names():
         ui_manager.draw_text = original
 
 
+def research_button_texts_never_touch():
+    """Titre, technologie, avancement, durée et jauge gardent chacun leur place."""
+    game = Game()
+    ui, kingdom = game.ui, game.state.kingdoms[0]
+    drawn, texts = [], []
+    originals = ui_manager.draw_text, ui_manager.draw_glyph, ui_manager.gauge
+
+    def spy_text(surface, text, *args, **kwargs):
+        texts.append(text)
+        drawn.append(originals[0](surface, text, *args, **kwargs))
+        return drawn[-1]
+
+    def spy_glyph(*args, **kwargs):
+        drawn.append(originals[1](*args, **kwargs))
+        return drawn[-1]
+
+    def spy_gauge(surface, rect, *args):
+        drawn.append(rect)
+        originals[2](surface, rect, *args)
+
+    sizes = {logical_size(window, scale) for scale in SCALES
+             for window in ((888, 500), (1920, 1080), (3840, 2160))}
+    ui_manager.draw_text, ui_manager.draw_glyph, ui_manager.gauge = spy_text, spy_glyph, spy_gauge
+    science = ui_manager.Research.science_per_turn
+    try:
+        for size in sorted(sizes):
+            screen = pygame.Surface(size)
+            ui.update_positions(*size)
+            for tech in TECH_TREE.values():
+                kingdom.current_research, kingdom.research_progress = tech.id, tech.cost - 1
+                for per_turn, progress in ((0, tech.cost - 1), (1, 0), (999, tech.cost - 1)):
+                    kingdom.research_progress = progress
+                    ui_manager.Research.science_per_turn = staticmethod(lambda *_: per_turn)
+                    drawn.clear()
+                    texts.clear()
+                    ui._draw_research_button(screen)
+                    assert tech.name in texts and len(drawn) == 6, texts  # rien n'est raccourci
+                    for i, rect in enumerate(drawn):
+                        assert ui.research_button.rect.contains(rect), (texts, rect)
+                        near = [r for r in drawn[:i] if r.top < rect.bottom and rect.top < r.bottom]
+                        for other in near:  # sur une même ligne : un vrai espace
+                            same_line = abs(other.centery - rect.centery) < 8
+                            assert not same_line or not other.inflate(6, 0).colliderect(rect), texts
+                    gauge_rect = next(r for r in drawn if r.height == 8)
+                    assert gauge_rect.width >= 60, texts
+    finally:
+        ui_manager.draw_text, ui_manager.draw_glyph, ui_manager.gauge = originals
+        ui_manager.Research.science_per_turn = staticmethod(science)
+
+
 def city_tooltip_fits_the_default_window():
     """L'infobulle la plus longue, une ville et son unité, reste entière en 888x500."""
     game = Game()
@@ -2022,6 +2072,7 @@ SCENARIOS = {
     for f in (
         hud_fits_every_window,
         sidebar_survives_large_numbers_and_long_names,
+        research_button_texts_never_touch,
         city_tooltip_fits_the_default_window,
         menu_background_click_is_consumed,
         draw_smoke,

@@ -114,7 +114,7 @@ _SIDE_BTN_X = 10
 _SIDE_BTN_W = gc.SIDEBAR_WIDTH - RAIL - 2 * _SIDE_BTN_X
 _SIDE_BTN_H = 25
 _SIDE_BTN_PITCH = 28
-_RESEARCH_BTN_H = 62  # bouton de recherche : deux lignes et une jauge
+_RESEARCH_BTN_H = 62  # bouton de recherche : titre, technologie, jauge et durée
 _SIDE_BTN_GAP = 6  # espace entre deux boutons d'une même rangée
 _BANNER_H = 54
 _INVENTORY_BTN_Y = 64  # bouton des inventaires, qui sert d'intitulé aux ressources
@@ -1045,22 +1045,26 @@ class UIManager:
         if tech is not None:
             science = Research.science_per_turn(state, kingdom.kingdom_id)
             turns = estimated_turns(remaining_science(kingdom, tech), science)
-            texts = (turns_label(turns), tech.name, f"{int(kingdom.research_progress)}/{tech.cost}")
-            color = C_TEXT_BRIGHT
+            name, color = tech.name, C_TEXT_BRIGHT
         elif Research.available(kingdom):
-            texts, color = ("", "Aucune en cours !", ""), C_GOLD
+            name, color = "Aucune en cours !", C_GOLD
         else:
-            texts, color = ("", "Arbre terminé", ""), C_GREEN
+            name, color = "Arbre terminé", C_GREEN
 
-        icon = draw_glyph(screen, "science", C_BLUE_ACC, 2, midleft=(left, face.y + 14))
-        draw_text(screen, "Recherche (T)", C_TEXT, midleft=(icon.right + 5, face.y + 13))
-        draw_text(screen, texts[0], C_TEXT_DIM, midright=(right, face.y + 13))
-        middle = face.y + (33 if tech is not None else 38)
-        amount = draw_text(screen, texts[2], C_BLUE_ACC, midright=(right, middle))
-        draw_text(screen, texts[1], color, max_width=amount.left - left - 4, midleft=(left, middle))
-        if tech is not None:
-            gauge(screen, pygame.Rect(left, face.bottom - 13, right - left, 8),
-                  kingdom.research_progress / tech.cost, C_BLUE_ACC)
+        icon = draw_glyph(screen, "science", C_BLUE_ACC, 2, midleft=(left, face.y + 13))
+        draw_text(screen, "Recherche (T)", C_TEXT, midleft=(icon.right + 5, face.y + 12))
+        if tech is None:
+            draw_text(screen, name, color, max_width=right - left, midleft=(left, face.y + 38))
+            return
+        middle = face.y + 30
+        amount = draw_text(screen, f"{int(kingdom.research_progress)}/{tech.cost}", C_BLUE_ACC,
+                           midright=(right, middle))
+        draw_text(screen, name, color, max_width=amount.left - left - 4, midleft=(left, middle))
+        # La durée partage la ligne de la jauge : à côté du titre, la place manquerait
+        middle = face.y + 47
+        duration = draw_text(screen, turns_label(turns), C_TEXT_DIM, midright=(right, middle))
+        gauge(screen, pygame.Rect(left, middle - 3, duration.left - left - 8, 8),
+              kingdom.research_progress / tech.cost, C_BLUE_ACC)
 
     #  Barre de statut
     def _draw_status_bar(self, screen, cw, sw, sh, hints):
