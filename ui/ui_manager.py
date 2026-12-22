@@ -317,7 +317,7 @@ class UIManager:
     def _center_on_tile(self, tile_id: int, zoom: float) -> None:
         """Place une tuile au centre de la zone de carte."""
         size = self.screen_width, self.screen_height
-        tile_size = compute_tile_size(*size)
+        tile_size = compute_tile_size(*size, self.game_engine.state.map)
         x, y = self.game_engine.state.map.tiles[tile_id].center
         self.camera.center_on(x * tile_size, y * tile_size, *size, zoom)
 
@@ -371,7 +371,7 @@ class UIManager:
     def show_tile(self, tile_id: int) -> None:
         """Centre la caméra sur une tuile si elle est hors de l'écran, sans changer le zoom."""
         x, y = self.game_engine.state.map.tiles[tile_id].center
-        size = compute_tile_size(self.screen_width, self.screen_height)
+        size = compute_tile_size(self.screen_width, self.screen_height, self.game_engine.state.map)
         camera = self.camera
         area = pygame.Rect(gc.SIDEBAR_WIDTH, 0, self.screen_width - gc.SIDEBAR_WIDTH,
                            self.screen_height - gc.STATUS_H)
@@ -1376,7 +1376,7 @@ class UIManager:
         if not is_tile_known(self.game_engine.state, hovered_tile.id):
             return  # ne rien révéler ni construire en terra incognita
 
-        ts = compute_tile_size(self.screen_width, self.screen_height)
+        ts = compute_tile_size(self.screen_width, self.screen_height, self.game_engine.state.map)
         self._context_menu_anchor_world = (
             hovered_tile.center[0] * ts,
             hovered_tile.center[1] * ts,

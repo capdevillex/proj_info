@@ -40,7 +40,10 @@ def _setup_game(
 
     Author : Victor
     """
-    gs = GameState(gc.WIDTH, gc.HEIGHT, seed, tile_area=gc.TILE_AVG_AREA, log=gc.LOG_MAP_GENERATION)
+    gs = GameState(
+        *settings.map_size.dimensions, seed,
+        tile_area=gc.TILE_AVG_AREA, log=gc.LOG_MAP_GENERATION,
+    )
     add_kingdoms(gs, settings)
 
     engine = GameEngine(gs)
@@ -53,6 +56,9 @@ def _setup_game(
 def _open_game(engine: GameEngine, ui_manager: UIManager, unit_selector: UnitSelector) -> None:
     """Affiche une partie neuve ou chargée, sans rien garder de la précédente."""
     unit_selector.deselect_unit()
+    previous, game_map = ui_manager.game_engine.state.map, engine.state.map
+    if (previous.width, previous.height) != (game_map.width, game_map.height):
+        ui_manager.camera.reset()  # la vue de l'ancienne carte n'a plus de sens
     ui_manager.game_engine = engine
     ui_manager.mark_dirty()
     ui_manager.renderer.clear_cache()
@@ -208,7 +214,7 @@ def main():
         events = display.events()
         screen = display.screen
         window_w, window_h = screen.get_size()
-        tile_size = compute_tile_size(window_w, window_h)
+        tile_size = compute_tile_size(window_w, window_h, game_map)
 
         # -------- INPUT --------
         for event in events:
@@ -231,6 +237,7 @@ def main():
                     print(" --- Regenerating map --- ")
                     gs, game_engine = _setup_game(settings.draw_seed(), settings)
                     game_map = gs.map
+                    tile_size = compute_tile_size(window_w, window_h, game_map)
                     _open_game(game_engine, ui_manager, unit_selector)
 
                 if event.key == pygame.K_c:
@@ -254,6 +261,7 @@ def main():
                         game_engine = GameEngine(gs)
                         register_controllers(game_engine)
                         game_map = gs.map
+                        tile_size = compute_tile_size(window_w, window_h, game_map)
                         settings = GameSettings.from_state(gs)
                         _open_game(game_engine, ui_manager, unit_selector)
                         print(f" --- Partie chargée : {save_path} --- ")

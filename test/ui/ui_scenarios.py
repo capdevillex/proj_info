@@ -28,6 +28,7 @@ import pygame
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import GameState
+from core.map_size import MapSize
 from core.new_game import LIMITS, GameSettings
 from core.persistence import load_game, save_game
 from core.systems.events import GameEvent
@@ -40,14 +41,14 @@ from ui.camera import Camera, world_to_screen
 from ui.city_sites import FOREIGN, OWN, hatch_codes
 from ui.end_screen import EndScreen
 from ui.labels import unit_label
-from ui.renderer import RenderPipeline
+from ui.renderer import RenderPipeline, View
 from ui.terrain import Terrain, PIXELS_PER_CELL
 from ui.world_image import WorldImage
-from ui.scale import SCALES, logical_size
+from ui.scale import SCALES, Display, logical_size
 from ui.start_screen import StartScreen
 from ui.fonts import TITLE, text_width
 from ui.ui_manager import UIManager
-from ui.ui_utils import compute_tile_size
+from ui.ui_utils import compute_tile_size, get_hovered_tile
 from ui.view_mode import ViewMode
 from world.biome import Biome
 from world.city import City
@@ -419,7 +420,7 @@ def tooltips_draw_on_tile_and_menu():
     tile = game.state.map.tiles[city.center_tile_id]
     ui = game.ui
     ui.hovered_tile = tile
-    on_map = (600, 400)
+    on_map = (300, 650)
     ui.update(on_map, 0.05)
     assert not ui.tooltip.visible
     game.hover(on_map)
@@ -758,7 +759,7 @@ def inventory_panel_manages_every_city():
     assert not game.ui.city_panel.visible
     game.click(_inventory_zone(game, "center", second.id))
     x, y = game.state.map.tiles[second.center_tile_id].center
-    size = compute_tile_size(*SCREEN_SIZE)
+    size = compute_tile_size(*SCREEN_SIZE, game.state.map)
     camera = game.camera
     pos = world_to_screen(x * size, y * size, camera.x, camera.y, camera.zoom)
     assert not panel.visible and pygame.Rect((0, 0), SCREEN_SIZE).collidepoint(pos)
@@ -1412,10 +1413,11 @@ def _play(games, frames, before_frame=lambda ui: None):
     """Joue la vraie boucle de jeu avec des événements imposés, une liste par image.
 
     L'écran de démarrage est validé d'emblée. Les parties créées sont celles de `games`,
-    dans l'ordre, pour ne pas générer de grande carte. `before_frame` reçoit l'UIManager avant chaque image. Retourne cet UIManager.
+    dans l'ordre, pour ne pas générer de grande carte ; None laisse le jeu les créer.
+    `before_frame` reçoit l'UIManager avant chaque image. Retourne cet UIManager.
     """
     managers = []
-    games = iter(games)
+    games = games and iter(games)
     frames = iter([_key(pygame.K_RETURN), *frames, [pygame.event.Event(pygame.QUIT)]])
     originals = main.UIManager, main._setup_game, pygame.event.get, pygame.quit
 
@@ -1431,6 +1433,8 @@ def _play(games, frames, before_frame=lambda ui: None):
         return events() if callable(events) else events
 
     def next_game(seed, settings):
+        if games is None:
+            return originals[1](seed, settings)
         game = next(games)
         return game.state, game.engine
 
@@ -1472,7 +1476,7 @@ def _mouse_event(ui, button, pos):
 
 
 def _tile_pos(ui, tile):
-    size = compute_tile_size(ui.screen_width, ui.screen_height)
+    size = compute_tile_size(ui.screen_width, ui.screen_height, ui.game_engine.state.map)
     camera = ui.camera
     return world_to_screen(
         tile.center[0] * size, tile.center[1] * size, camera.x, camera.y, camera.zoom
@@ -1722,6 +1726,111 @@ def start_screen_fits_in_the_default_window():
     assert not start._row_rect(3).colliderect(start.start_button.rect)
 
 
+def map_size_survives_new_games_and_reloads():
+    """R, l'écran de fin et F9 gardent la taille de la partie, ou prennent celle de la sauvegarde."""
+    small = {"WIDTH": 80, "HEIGHT": 60, "MEDIUM_WIDTH": 60, "MEDIUM_HEIGHT": 40}
+    usual = {name: getattr(gc, name) for name in small}
+    originals = main.StartScreen, main.load_game
+    medium = GameSettings(map_size=MapSize.MEDIUM, ai_kingdoms=1)
+    seen, managers = [], []
+
+    def watch(ui):
+        state = ui.game_engine.state
+        managers.append(ui)
+        seen.append((state.map.width, state.map.height, sum(k.is_city_state for k in state.kingdoms)))
+        if len(seen) == 1:
+            save_game(state, medium_path)
+        if len(seen) == 3:  # le prochain R vient de l'écran de fin
+            state.winner, state.victory_type, state.victory_turn = 0, "domination", 1
+
+    def load(path):
+        managers[-1].camera.center_on(100, 100, *SCREEN_SIZE, 5)
+        main.load_game = lambda _: originals[1](path)
+        return _key(pygame.K_F9)
+
+    def new_game_after_loading():
+        assert managers[-1].camera.zoom == 1  # vue d'ensemble de la nouvelle carte
+        return _key(pygame.K_r)
+
+    with tempfile.TemporaryDirectory() as folder:
+        medium_path, large_path = f"{folder}/moyenne.json", f"{folder}/grande.json"
+        try:
+            for name, value in small.items():
+                setattr(gc, name, value)
+            save_game(main._setup_game(5, GameSettings())[0], large_path)
+            main.StartScreen = lambda: StartScreen(medium)
+            _play(None, [
+                [], _key(pygame.K_r), _key(pygame.K_r),
+                lambda: load(large_path), new_game_after_loading,
+                lambda: load(medium_path), new_game_after_loading, [],
+            ], watch)
+        finally:
+            main.StartScreen, main.load_game = originals
+            for name, value in usual.items():
+                setattr(gc, name, value)
+    medium_map, large_map = (60, 40, 2), (80, 60, 3)
+    assert seen == [medium_map] * 4 + [large_map] * 2 + [medium_map] * 3, seen
+
+
+def _inner_cells(game_map, step):
+    """(tuile, cellule entourée des siennes) : les contours dessinés, eux, sont arrondis."""
+    found = []
+    for tile in list(game_map.tiles.values())[::step]:
+        cells = set(tile.cells)
+        found += [(tile, (x, y)) for x, y in tile.cells if all(
+            (x + dx, y + dy) in cells for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+        )][:1]
+    return found
+
+
+def medium_map_is_framed_and_clicks_are_exact():
+    """À toute taille de fenêtre, échelle et zoom, le clic vise la tuile dessinée dessous."""
+    state = GameState(*MapSize.MEDIUM.dimensions, seed=3, tile_area=gc.TILE_AVG_AREA, log=False)
+    state.use_fow = state.use_ti = False
+    renderer = RenderPipeline(pygame.font.SysFont(None, 15), gc.BIOME_COLORS)
+    game_map, targets = state.map, _inner_cells(state.map, 3)
+    for window_size in ((888, 500), (1280, 720), (1920, 1080), (3840, 2160)):
+        for scale in SCALES:
+            window = pygame.display.set_mode(window_size)
+            display = Display(window)
+            display.scale = scale
+            display._refresh()
+            size = display.screen.get_size()
+            tile_size = compute_tile_size(*size, game_map)
+            area = pygame.Rect(0, 0, size[0] - gc.SIDEBAR_WIDTH, size[1] - gc.STATUS_H)
+            area.x = gc.SIDEBAR_WIDTH
+            camera = Camera()
+            camera.update(0, game_map, tile_size, *size)
+            left, top = world_to_screen(0, 0, camera.x, camera.y, 1)
+            for before, world, view in (
+                (left - area.x, game_map.width * tile_size, area.width),
+                (top, game_map.height * tile_size, area.height),
+            ):  # centrée si elle est plus petite que la vue, calée sur son bord sinon
+                assert abs(before - max(0, view - world) / 2) <= 1, (size, scale)
+
+            for zoom in (1, 1.1, 2.3, 6, 25):
+                focus = targets[len(targets) // 3][0].center
+                camera.center_on(*(c * tile_size for c in focus), *size, zoom)
+                camera.update(0, game_map, tile_size, *size)
+                renderer.render(display.screen, state, camera, tile_size, None, 0.016)
+                view = View(camera, tile_size, size)
+                checked = 0
+                for tile, cell in targets:
+                    pos = world_to_screen(
+                        *((c + 0.5) * tile_size for c in cell), camera.x, camera.y, zoom
+                    )
+                    if not area.collidepoint(pos):
+                        continue
+                    pos = display.position(
+                        [math.ceil(v * w / s) for v, w, s in zip(pos, window_size, size)]
+                    )
+                    assert get_hovered_tile(game_map, camera, tile_size, pos) is tile
+                    x, y = ((v - o) / view.scale for v, o in zip(pos, area.topleft))
+                    assert renderer.world.ids[int(view.top + y), int(view.left + x)] == tile.id
+                    checked += 1
+                assert checked, (size, zoom)
+
+
 def _hotseat_game():
     """Partie à deux humains et une IA inactive, chacun avec une ville loin des autres."""
     game = Game()
@@ -1845,7 +1954,7 @@ def hotseat_through_the_real_loop():
         if not ui.handoff.visible and camera.zoom > 1:  # la capitale est à l'écran
             size = pygame.display.get_window_size()
             x, y = capitals[state.current_player]
-            tile_size = compute_tile_size(*size)
+            tile_size = compute_tile_size(*size, ui.game_engine.state.map)
             pos = world_to_screen(x * tile_size, y * tile_size, camera.x, camera.y, camera.zoom)
             assert pygame.Rect((0, 0), size).collidepoint(pos)
 
@@ -1946,6 +2055,8 @@ SCENARIOS = {
         start_screen_with_the_mouse,
         start_screen_with_the_keyboard,
         start_screen_fits_in_the_default_window,
+        map_size_survives_new_games_and_reloads,
+        medium_map_is_framed_and_clicks_are_exact,
         handing_over_leaves_nothing_of_the_previous_player,
         handoff_screen_hides_everything_until_confirmed,
         each_human_gets_their_own_notifications,

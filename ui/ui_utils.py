@@ -2,7 +2,6 @@ from typing import Optional
 
 import pygame
 
-from config import GameConfig as gc
 from ui.camera import screen_to_world, world_to_screen
 from world.tile import Tile
 
@@ -12,9 +11,12 @@ def lighten(color, amount=40):
     return tuple(min(255, c + amount) for c in color)
 
 
-def compute_tile_size(window_w, window_h):
-    """Author : Xavier"""
-    return min(window_w // gc.WIDTH, window_h // gc.HEIGHT)
+def compute_tile_size(window_w, window_h, game_map):
+    """Pixels par cellule qui font tenir la carte de la partie dans la fenêtre.
+
+    Author : Xavier
+    """
+    return min(window_w // game_map.width, window_h // game_map.height)
 
 
 def draw_centers(screen, game_map, tile_size, cam, font):

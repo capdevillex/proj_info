@@ -20,6 +20,13 @@ def screen_to_world(x, y, camera_x, camera_y, zoom):
     return ((x - gc.SIDEBAR_WIDTH) / zoom + camera_x), (y / zoom + camera_y)
 
 
+def _clamp(position, world, view):
+    """Garde la vue dans le monde sur un axe ; un monde plus petit que la vue y est centré."""
+    if world <= view:
+        return (world - view) / 2
+    return max(0, min(position, world - view))
+
+
 class Camera:
     def __init__(self):
         self.x = 0
@@ -65,11 +72,12 @@ class Camera:
         self.y += (self.dy / self.zoom) * dt
 
         # clamp caméra
-        max_x = max(0, game_map.width * tile_size - (window_w - gc.SIDEBAR_WIDTH) / self.zoom)
-        max_y = max(0, game_map.height * tile_size - (window_h - gc.STATUS_H) / self.zoom)
+        self.x = _clamp(self.x, game_map.width * tile_size, (window_w - gc.SIDEBAR_WIDTH) / self.zoom)
+        self.y = _clamp(self.y, game_map.height * tile_size, (window_h - gc.STATUS_H) / self.zoom)
 
-        self.x = max(0, min(self.x, max_x))
-        self.y = max(0, min(self.y, max_y))
+    def reset(self):
+        """Revient à la vue d'ensemble de la carte, caméra arrêtée."""
+        self.__init__()
 
     def center_on(self, world_x, world_y, window_w, window_h, zoom):
         """Place un point du monde au centre de la zone de carte, caméra arrêtée."""

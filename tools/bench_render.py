@@ -82,7 +82,7 @@ def surface_bytes(*roots) -> int:
 class Bench:
     """Partie en cours et tout ce qu'il faut pour en dessiner une image."""
 
-    def __init__(self, seed: int, turns: int):
+    def __init__(self, seed: int, turns: int, map_size: str = "large"):
         self.times = {}
         start = time.perf_counter()
         import pygame
@@ -94,18 +94,20 @@ class Bench:
 
         from config import GameConfig as gc
         from core.ai.factory import register_controllers
+        from core.map_size import MapSize
         from core.new_game import LIMITS, GameSettings
         from ui.camera import Camera
         from ui.ui_utils import compute_tile_size
         from world.map import Map
         from world.selector import UnitSelector
 
-        self.times["carte"] = min(
-            _milliseconds(lambda: Map(gc.WIDTH, gc.HEIGHT, seed, gc.TILE_AVG_AREA))
-            for _ in range(3)
-        )
         settings = GameSettings(
-            ai_kingdoms=LIMITS["ai_kingdoms"][1], city_states=LIMITS["city_states"][1], seed=seed
+            ai_kingdoms=LIMITS["ai_kingdoms"][1], city_states=LIMITS["city_states"][1], seed=seed,
+            map_size=MapSize(map_size),
+        )
+        self.times["carte"] = min(
+            _milliseconds(lambda: Map(*settings.map_size.dimensions, seed, gc.TILE_AVG_AREA))
+            for _ in range(3)
         )
         random.seed(seed)
         self.state, self.engine = main._setup_game(seed, settings)
@@ -129,7 +131,7 @@ class Bench:
         self.times["interface"] = _milliseconds(build_interface)
         self.ui.update_positions(*SIZE)
         self.selector = UnitSelector()
-        self.tile_size = compute_tile_size(*SIZE)
+        self.tile_size = compute_tile_size(*SIZE, self.state.map)
 
     def frame(self) -> None:
         """Une image, comme dans la boucle principale."""
@@ -275,11 +277,13 @@ class Bench:
         self.renderer.clear_cache()
 
 
-def run(seed: int, turns: int, only: str | None = None, profile: bool = False) -> dict:
+def run(
+    seed: int, turns: int, only: str | None = None, profile: bool = False, map_size: str = "large",
+) -> dict:
     """Joue tous les scénarios, ou seulement `only`, et retourne les mesures."""
     log = io.StringIO()  # le moteur commente chaque tour sur la sortie standard
     with contextlib.redirect_stdout(log):
-        bench = Bench(seed, turns)
+        bench = Bench(seed, turns, map_size)
         state = bench.state
         result = {
             "seed": seed,
@@ -317,11 +321,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--turns", type=int, default=70)
+    parser.add_argument("--map-size", choices=("medium", "large"), default="large")
     parser.add_argument("--json", type=Path, help="fichier où écrire aussi les mesures")
     parser.add_argument("--profile", metavar="SCENARIO", help="profile un seul scénario")
     args = parser.parse_args()
 
-    result = run(args.seed, args.turns, args.profile, profile=args.profile is not None)
+    result = run(args.seed, args.turns, args.profile, profile=args.profile is not None, map_size=args.map_size)
     if args.json:
         args.json.write_text(json.dumps(result, indent=1), encoding="utf-8")
     print("  ".join(f"{k}={v}" for k, v in result.items() if not isinstance(v, dict)))
