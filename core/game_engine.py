@@ -462,6 +462,29 @@ class GameEngine:
         self.needs_ui_update = True
         print(f"🏰 La ville '{city.name}' passe du royaume {old_owner} au royaume {new_owner}")
 
+    def found_city_error(self, tile_id: int) -> Optional[str]:
+        """Raison pour laquelle aucune ville ne peut être fondée sur une tuile, ou None.
+
+        Une ville se fonde sur une terre libre de tout territoire, à CITY_MIN_SPACING tuiles
+        au moins de tout autre centre, allié ou étranger : le nombre de villes est borné par
+        la place, et deux villes ne récoltent jamais la même tuile.
+        """
+        tile = self.state.map.tiles.get(tile_id)
+        if tile is None:
+            return f"Tuile {tile_id} inexistante"
+        if tile.is_water():
+            return "Impossible de fonder une ville sur l'eau"
+        if any(tile_id in city.tile_ids for city in self.state.cities):
+            return "Cette tuile appartient déjà à une ville"
+        too_close = hop_distances(self.state.map, [tile_id], limit=gc.CITY_MIN_SPACING - 1)
+        if any(city.center_tile_id in too_close for city in self.state.cities):
+            return f"Une autre ville est à moins de {gc.CITY_MIN_SPACING} tuiles"
+        return None
+
+    def can_found_city(self, tile_id: int) -> bool:
+        """Indique si un colon peut fonder une ville sur cette tuile (voir found_city_error)."""
+        return self.found_city_error(tile_id) is None
+
     def found_city(self, colon_unit: Unit, city_name: Optional[str] = None) -> bool:
         """
         Fonde une ville à l'emplacement d'un colon.
@@ -480,22 +503,17 @@ class GameEngine:
             print(f"❌ Seul un colon peut fonder une ville")
             return False
 
-        # Vérifier que la tuile existe
-        tile = self.state.map.tiles.get(colon_unit.tile_id)
-        if not tile:
-            print(f"❌ Tuile {colon_unit.tile_id} inexistante")
+        # Vérifier que l'emplacement est permis
+        error = self.found_city_error(colon_unit.tile_id)
+        if error is not None:
+            self._log(f"❌ {error}")
             return False
 
-        # Vérifier qu'il n'y a pas déjà une ville sur cette tuile
-        if self.state.get_city_at_tile(colon_unit.tile_id):
-            print(f"❌ Il y a déjà une ville sur cette tuile")
-            return False
+        self._create_city(colon_unit, city_name)
+        return True
 
-        # Vérifier que la tuile n'est pas de l'eau
-        if tile.is_water():
-            print(f"❌ Impossible de fonder une ville sur l'eau")
-            return False
-
+    def _create_city(self, colon_unit: Unit, city_name: Optional[str] = None) -> None:
+        """Remplace un colon par une ville, sans vérifier l'emplacement."""
         # Générer un nom de ville si non fourni
         if city_name is None:
             city_name = self._generate_city_name(colon_unit.owner)
@@ -515,7 +533,6 @@ class GameEngine:
         self.remove_unit(colon_unit)
 
         print(f"✅ Ville '{city_name}' fondée sur la tuile {colon_unit.tile_id} par le royaume {colon_unit.owner}")
-        return True
 
     def _generate_city_name(self, owner: int) -> str:
         """
@@ -645,7 +662,8 @@ class GameEngine:
                 ai_params=dict(gc.CITY_STATE_AI_PARAMS),
             )
             self.state.add_kingdom(kingdom)
-            self.found_city(self.spawn_unit(UnitType.COLON, tile_id, kingdom.kingdom_id), name)
+            # Sans contrôle : sur une carte exiguë, la place manque pour l'écart entre villes
+            self._create_city(self.spawn_unit(UnitType.COLON, tile_id, kingdom.kingdom_id), name)
             self.spawn_unit(UnitType.SOLDIER, tile_id, kingdom.kingdom_id)
             created.append(kingdom)
         return created

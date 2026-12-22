@@ -658,9 +658,12 @@ def _hotseat_game():
     tiles = sorted(
         game.free_land_tiles(), key=lambda t: game.state.map.dist(first.center_tile_id, t.id)
     )
-    for owner, tile in ((1, tiles[-1]), (2, tiles[len(tiles) // 2])):
-        colon = game.engine.spawn_unit(UnitType.COLON, tile.id, owner)
-        assert game.engine.found_city(colon)
+    colon = game.engine.spawn_unit(UnitType.COLON, tiles[-1].id, 1)
+    assert game.engine.found_city(colon)
+    # Entre les deux, à l'écart qu'impose la fondation
+    between = next(t for t in tiles[len(tiles) // 2:] if game.engine.can_found_city(t.id))
+    colon = game.engine.spawn_unit(UnitType.COLON, between.id, 2)
+    assert game.engine.found_city(colon)
     game.state.settled_kingdoms = {0, 1, 2}
     return game
 
