@@ -35,7 +35,7 @@ class TestEffectivenessTable:
         assert eff[UnitType.SOLDIER][UnitType.CAVALRY] == 1.5
 
     def test_soldier_vs_archer_disadvantage(self):
-        assert Combat.EFFECTIVENESS[UnitType.SOLDIER][UnitType.ARCHER] == 0.7
+        assert Combat.EFFECTIVENESS[UnitType.SOLDIER][UnitType.ARCHER] == 0.6
 
     def test_cavalry_vs_archer_advantage(self):
         assert Combat.EFFECTIVENESS[UnitType.CAVALRY][UnitType.ARCHER] == 1.5
@@ -70,9 +70,9 @@ class TestComputeDamage:
         dfn = Colon(tile_id=1, owner=1)
         state = make_state_with_units(atk, dfn)
         dmg = combat.compute_damage(state, atk, dfn)
-        # Soldier BASE_ATTACK=8, Colon BASE_DEFENSE=3, terrain=1.0, hp_ratio=1.0
-        # damage = (8 - 3*1.0) * 1.0 * 1.0 = 5
-        assert dmg == pytest.approx(5.0)
+        # Soldier BASE_ATTACK=32, Colon BASE_DEFENSE=3, terrain=1.0, hp_ratio=1.0
+        # damage = (32 - 3*1.0) * 1.0 * 1.0 = 29
+        assert dmg == pytest.approx(29.0)
 
     def test_type_advantage_increases_damage(self, combat):
         """Soldat vs Cavalerie : modificateur 1.5 doit augmenter les dégâts."""
@@ -91,16 +91,16 @@ class TestComputeDamage:
         assert base_dmg == pytest.approx(no_mod_dmg * 1.5)
 
     def test_type_disadvantage_reduces_damage(self, combat):
-        """Soldat vs Archer : modificateur 0.7 doit réduire les dégâts."""
+        """Soldat vs Archer : modificateur 0.6 doit réduire les dégâts."""
         atk = Soldier(tile_id=0, owner=0)
         dfn = Archer(tile_id=1, owner=1)
         state = make_state_with_units(atk, dfn)
         dmg = combat.compute_damage(state, atk, dfn)
         no_mod_dmg = (Soldier.BASE_ATTACK - Archer.BASE_DEFENSE * 1.0) * 1.0 * 1.0
-        assert dmg == pytest.approx(no_mod_dmg * 0.7)
+        assert dmg == pytest.approx(no_mod_dmg * 0.6)
 
     def test_forest_defense_modifier(self, combat):
-        """La forêt donne +30% de défense au défenseur."""
+        """La forêt donne +50% de défense au défenseur."""
         atk = Cavalry(tile_id=0, owner=0)
         dfn = Archer(tile_id=1, owner=1)
         tiles = {
@@ -113,13 +113,13 @@ class TestComputeDamage:
         tiles[0].add_unit(atk)
         tiles[1].add_unit(dfn)
 
-        forest_dmg_formula = Cavalry.BASE_ATTACK - Archer.BASE_DEFENSE * 1.3
+        forest_dmg_formula = Cavalry.BASE_ATTACK - Archer.BASE_DEFENSE * 1.5
         dmg = combat.compute_damage(state, atk, dfn)
         # modificateur Cavalry vs Archer = 1.5, hp=1.0
         assert dmg == pytest.approx(forest_dmg_formula * 1.5)
 
     def test_mountain_defense_modifier(self, combat):
-        """La montagne donne +50% de défense."""
+        """La montagne double la défense."""
         atk = Cavalry(tile_id=0, owner=0)
         dfn = Archer(tile_id=1, owner=1)
         tiles = {
@@ -133,7 +133,7 @@ class TestComputeDamage:
         tiles[1].add_unit(dfn)
 
         dmg = combat.compute_damage(state, atk, dfn)
-        expected = (Cavalry.BASE_ATTACK - Archer.BASE_DEFENSE * 1.5) * 1.5 * 1.0
+        expected = (Cavalry.BASE_ATTACK - Archer.BASE_DEFENSE * 2.0) * 1.5 * 1.0
         assert dmg == pytest.approx(expected)
 
     def test_low_hp_reduces_damage(self, combat):
@@ -163,10 +163,11 @@ class TestComputeDamage:
         expected = (Baby.BASE_ATTACK - Colon.BASE_DEFENSE) * 1.0 * 1.0
         assert dmg == pytest.approx(expected)
 
-    def test_minimum_damage_when_defense_cancels_attack(self, combat):
-        """Soldat contre soldat (8 - 8) : le plancher évite un combat sans fin."""
+    def test_minimum_damage_when_defense_cancels_attack(self, combat, monkeypatch):
+        """Une défense supérieure à l'attaque ne rend pas invulnérable."""
         atk = Soldier(tile_id=0, owner=0)
         dfn = Soldier(tile_id=1, owner=1)
+        monkeypatch.setattr(dfn, "BASE_DEFENSE", 2 * Soldier.BASE_ATTACK, raising=False)
         state = make_state_with_units(atk, dfn)
         expected = Soldier.BASE_ATTACK * Combat.MIN_DAMAGE_RATIO
         assert combat.compute_damage(state, atk, dfn) == pytest.approx(expected)
@@ -202,7 +203,7 @@ class TestUnitTerrainBonus:
 
     def test_soldier_bonus_against_target_in_forest(self, combat):
         dmg = self.damage(combat, Soldier, Colon, Biome.PLAIN, Biome.FOREST)
-        assert dmg == pytest.approx((Soldier.BASE_ATTACK - Colon.BASE_DEFENSE * 1.3) * 1.25)
+        assert dmg == pytest.approx((Soldier.BASE_ATTACK - Colon.BASE_DEFENSE * 1.5) * 1.1)
 
     def test_archer_shoots_better_from_mountain(self, combat):
         low = self.damage(combat, Archer, Colon, Biome.PLAIN, Biome.PLAIN)
@@ -221,7 +222,7 @@ class TestUnitTerrainBonus:
 class TestFort:
     @pytest.mark.parametrize("dfn_cls", [Colon, Soldier])
     def test_fort_protects_defender(self, combat, dfn_cls):
-        """Le fort protège aussi quand le plancher de dégâts s'applique (Soldier)."""
+        """Le fort réduit d'une même part les dégâts, quelle que soit la défense."""
         atk, dfn = Soldier(tile_id=0, owner=0), dfn_cls(tile_id=1, owner=1)
         state = make_state_with_units(atk, dfn)
         tile = state.map.tiles[1]

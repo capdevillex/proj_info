@@ -9,7 +9,7 @@ class Combat:
 
     # Triangle d'acier : efficacité des unités les unes contre les autres
     EFFECTIVENESS = {
-        UnitType.SOLDIER: {UnitType.CAVALRY: 1.5, UnitType.ARCHER: 0.7},  # Soldat > Cavalerie
+        UnitType.SOLDIER: {UnitType.CAVALRY: 1.5, UnitType.ARCHER: 0.6},  # Soldat > Cavalerie
         UnitType.ARCHER: {UnitType.SOLDIER: 1.5, UnitType.CAVALRY: 0.7},  # Archer > Soldat
         UnitType.CAVALRY: {  # Cavalerie > Archer, Artillerie
             UnitType.ARCHER: 1.5, UnitType.SOLDIER: 0.7, UnitType.ARTILLERY: 1.5,
@@ -25,8 +25,8 @@ class Combat:
 
     # Modificateurs de terrain pour la défense
     TERRAIN_DEFENSE_MODIFIER = {
-        Biome.FOREST: 1.3,  # +30% défense en forêt
-        Biome.MOUNTAIN: 1.5,  # +50% défense en montagne
+        Biome.FOREST: 1.5,  # +50% défense en forêt
+        Biome.MOUNTAIN: 2.0,  # Défense doublée en montagne
         Biome.PLAIN: 1.0,  # Neutre
         Biome.WATER: 0.8,  # -20% défense sur l'eau
         Biome.DESERT: 0.9,  # -10% défense dans le désert
@@ -35,7 +35,7 @@ class Combat:
     # Spécialisation : bonus d'attaque selon le terrain de la CIBLE
     TARGET_TERRAIN_BONUS = {
         UnitType.CAVALRY: {Biome.PLAIN: 1.25, Biome.DESERT: 1.25},  # Charge à découvert
-        UnitType.SOLDIER: {Biome.FOREST: 1.25, Biome.MOUNTAIN: 1.25},  # Combat rapproché
+        UnitType.SOLDIER: {Biome.FOREST: 1.1, Biome.MOUNTAIN: 1.1},  # Combat rapproché
         UnitType.BOAT: {Biome.WATER: 1.25},  # Bataille navale
     }
 
@@ -47,7 +47,7 @@ class Combat:
     # Part des dégâts qui traverse un fort construit sur la tuile du défenseur.
     # Appliquée après le plancher, pour protéger même une unité déjà bien défendue.
     FORT_NAME = "Fort"
-    FORT_DAMAGE_MODIFIER = 0.6
+    FORT_DAMAGE_MODIFIER = 0.5
 
     # Part des dégâts normaux infligée par un défenseur qui riposte
     COUNTER_DAMAGE_RATIO = 0.5
@@ -56,7 +56,7 @@ class Combat:
     SPLASH_DAMAGE_RATIO = 0.5
 
     # Part de l'attaque toujours infligée, même contre une défense supérieure :
-    # sans ce plancher, deux soldats (8 - 8) ne pourraient jamais se blesser.
+    # sans ce plancher, une unité très bien protégée serait invulnérable.
     MIN_DAMAGE_RATIO = 0.25
 
     def resolve(self, state, attacker, defender):

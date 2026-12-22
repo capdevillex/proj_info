@@ -239,7 +239,7 @@ class TestConstruction:
         text = self.lines(state, "Université")
         assert "Science +3" in text and "Entretien : 2 or par tour" in text
 
-    @pytest.mark.parametrize("name, effect", [("Route", "divisé par 2"), ("Fort", "-40 %")])
+    @pytest.mark.parametrize("name, effect", [("Route", "divisé par 2"), ("Fort", "-50 %")])
     def test_special_effects(self, state, name, effect):
         text = self.lines(state, name)
         assert effect in text and "Entretien : aucun" in text

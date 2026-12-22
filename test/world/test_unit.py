@@ -20,7 +20,7 @@ class TestSoldierStats:
         assert soldier.attack_range == 1
 
     def test_base_attack(self):
-        assert Soldier.BASE_ATTACK == 8
+        assert Soldier.BASE_ATTACK == 32
 
     def test_base_defense(self):
         assert Soldier.BASE_DEFENSE == 8

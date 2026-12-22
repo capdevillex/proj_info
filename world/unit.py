@@ -144,7 +144,7 @@ class Soldier(Unit):
     UNIT_TYPE    = UnitType.SOLDIER
     MAX_DISTANCE = 3
     ATTACK_RANGE = 1
-    BASE_ATTACK  = 8
+    BASE_ATTACK  = 32
     BASE_DEFENSE = 8
     BASE_HP      = 100
     SIZE         = 4
@@ -155,7 +155,7 @@ class Cavalry(Unit):
     UNIT_TYPE    = UnitType.CAVALRY
     MAX_DISTANCE = 5
     ATTACK_RANGE = 1
-    BASE_ATTACK  = 12
+    BASE_ATTACK  = 36
     BASE_DEFENSE = 5
     BASE_HP      = 80
     SIZE         = 4
@@ -168,7 +168,7 @@ class Archer(Unit):
     UNIT_TYPE    = UnitType.ARCHER
     MAX_DISTANCE = 2
     ATTACK_RANGE = 2
-    BASE_ATTACK  = 10
+    BASE_ATTACK  = 28
     BASE_DEFENSE = 3
     BASE_HP      = 60
     SIZE         = 4
@@ -192,7 +192,7 @@ class Plane(Unit):
     UNIT_TYPE      = UnitType.PLANE
     MAX_DISTANCE   = 10
     ATTACK_RANGE   = MAX_DISTANCE
-    BASE_ATTACK    = 19
+    BASE_ATTACK    = 40
     BASE_DEFENSE   = 5
     BASE_HP        = 50
     WATER_AFFINITY = True
@@ -218,7 +218,7 @@ class Boat(Unit):
     UNIT_TYPE      = UnitType.BOAT
     MAX_DISTANCE   = 3
     ATTACK_RANGE   = 1
-    BASE_ATTACK    = 13
+    BASE_ATTACK    = 36
     BASE_DEFENSE   = 8
     BASE_HP        = 120
     SIZE           = 4
@@ -232,7 +232,7 @@ class Artillery(Unit):
     UNIT_TYPE      = UnitType.ARTILLERY
     MAX_DISTANCE   = 2
     ATTACK_RANGE   = 3
-    BASE_ATTACK    = 16
+    BASE_ATTACK    = 45
     BASE_DEFENSE   = 2
     BASE_HP        = 50
     SIZE           = 4
