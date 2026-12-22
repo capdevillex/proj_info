@@ -1,16 +1,18 @@
 {
   "equilibre": {
-    "description": "Sans contrainte de style : le plus fort.",
+    "description": "Mène de front croissance, armée et science, et saisit la victoire la plus proche.",
     "style": {},
     "regle": {
       "material_bias": 3.0,
       "food_horizon": 3.0,
       "science_share": 1.0,
-      "science_floor": 100
+      "science_floor": 100,
+      "army_share": 0.4,
+      "wealth_horizon": 30
     }
   },
   "agressif": {
-    "description": "S'étend, puis lève tôt une grande armée qui explore, harcèle et prend des villes.",
+    "description": "Lève tôt une grande armée, avec de la cavalerie, qui explore, harcèle et prend des villes ; n'épargne jamais.",
     "style": {
       "army_share": 0.6,
       "army_urgency": 0.3,
@@ -20,7 +22,8 @@
       "scouts": 2,
       "military_tech": 2.0,
       "archer_share": 0.5,
-      "cavalry_share": 0.25
+      "cavalry_share": 0.25,
+      "wealth_horizon": 0
     },
     "regle": {
       "material_bias": 3.0,
@@ -29,7 +32,7 @@
     }
   },
   "batisseur": {
-    "description": "Villes espacées et bien aménagées, gardées, peu belliqueuses ; riche plus que savant.",
+    "description": "Villes bien aménagées et gardées, armée réduite, peu de science : vise la Richesse.",
     "style": {
       "tile_bias": 2.5,
       "science_share": 0.15,
@@ -43,14 +46,14 @@
     }
   },
   "scientifique": {
-    "description": "Peu de villes, Universités et recherche, armée défensive.",
+    "description": "Grandit, puis met tout dans les Universités ; villes gardées. Vise la Technologie.",
     "style": {
       "science_share": 1.0,
-      "assault_ratio": 3.0,
-      "raid_turns": 4,
-      "exploration_tech": 0.5,
-      "science_floor": 80,
-      "wealth_horizon": 0
+      "assault_ratio": 2.0,
+      "science_floor": 110,
+      "wealth_horizon": 0,
+      "garrison": 0.8,
+      "army_share": 0.4
     },
     "regle": {
       "material_bias": 3.0,
