@@ -21,6 +21,7 @@ import pygame
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import GameState
+from core.new_game import LIMITS, GameSettings
 from core.systems.events import GameEvent
 from core.systems.logistics import Logistics
 from ui import main
@@ -28,6 +29,7 @@ from ui.camera import Camera
 from ui.end_screen import EndScreen
 from ui.renderer import RenderPipeline
 from ui.sprites import SPRITE_SIZE
+from ui.start_screen import StartScreen
 from ui.ui_manager import UIManager
 from ui.view_mode import ViewMode
 from world.biome import Biome
@@ -505,11 +507,12 @@ def _key(code):
 def _play(games, frames, before_frame=lambda ui: None):
     """Joue la vraie boucle de jeu avec des événements imposés, une liste par image.
 
-    Les parties créées sont celles de `games`, dans l'ordre, pour ne pas générer de grande
-    carte. `before_frame` reçoit l'UIManager avant chaque image. Retourne cet UIManager.
+    L'écran de démarrage est validé d'emblée. Les parties créées sont celles de `games`,
+    dans l'ordre, pour ne pas générer de grande carte. `before_frame` reçoit l'UIManager avant chaque image. Retourne cet UIManager.
     """
     managers = []
-    games, frames = iter(games), iter([*frames, [pygame.event.Event(pygame.QUIT)]])
+    games = iter(games)
+    frames = iter([_key(pygame.K_RETURN), *frames, [pygame.event.Event(pygame.QUIT)]])
     originals = main.UIManager, main._setup_game, pygame.event.get, pygame.quit
 
     class SpyManager(main.UIManager):
@@ -570,6 +573,64 @@ def new_game_deselects_the_unit():
     assert not ui.renderer.damage_numbers
 
 
+def start_screen_with_the_mouse():
+    """Les boutons changent les réglages dans leurs bornes, puis lancent la partie."""
+    start = StartScreen()
+    assert start.settings == GameSettings()
+    start.layout((gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT))
+
+    def click(button):
+        event = pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=button.rect.center)
+        return start.handle_event(event)
+
+    for name, (low, high) in LIMITS.items():
+        for _ in range(high + 1):
+            assert click(start.step_buttons[name, 1]) is None
+        assert getattr(start.settings, name) == high
+        for _ in range(high + 1):
+            click(start.step_buttons[name, -1])
+        assert getattr(start.settings, name) == low
+    start.settings = GameSettings(seed=12)
+    click(start.random_button)
+    assert start.settings.seed is None
+    assert click(start.start_button) == "start"
+    assert click(start.quit_button) == "quit"
+
+
+def start_screen_with_the_keyboard():
+    """Flèches et chiffres règlent la partie, Entrée la lance avec ces réglages."""
+    def key(code, unicode=""):
+        return pygame.event.Event(pygame.KEYDOWN, key=code, unicode=unicode)
+
+    screen = pygame.display.set_mode((gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT))
+    frames = iter([
+        [key(pygame.K_RIGHT), key(pygame.K_DOWN), key(pygame.K_LEFT)],
+        [key(pygame.K_4, "4"), key(pygame.K_2, "2"), key(pygame.K_BACKSPACE)],
+        [key(pygame.K_RIGHT), key(pygame.K_a, "a")],
+        [key(pygame.K_RETURN)],
+    ])
+    original = pygame.event.get
+    pygame.event.get = lambda: next(frames)
+    try:
+        settings = StartScreen().run(screen, pygame.time.Clock())
+    finally:
+        pygame.event.get = original
+    assert settings == GameSettings(humans=2, ai_kingdoms=1, seed=4)
+
+
+def start_screen_fits_in_the_default_window():
+    """Rien ne déborde du panneau ni ne se chevauche, même avec tous les royaumes."""
+    size = (gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT)
+    everything = {name: high for name, (_, high) in LIMITS.items()}
+    start = StartScreen(GameSettings(seed=999999, **everything))
+    start.draw(pygame.display.set_mode(size), (0, 0))
+    assert pygame.Rect((0, 0), size).contains(start._panel)
+    rects = [button.rect for button in start._buttons()]
+    assert all(start._panel.contains(rect) for rect in rects)
+    assert all(rect.collidelist(rects[:i]) == -1 for i, rect in enumerate(rects))
+    assert not start._row_rect(3).colliderect(start.start_button.rect)
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -601,6 +662,9 @@ SCENARIOS = {
         research_panel_fits_every_window,
         research_shortcuts,
         new_game_deselects_the_unit,
+        start_screen_with_the_mouse,
+        start_screen_with_the_keyboard,
+        start_screen_fits_in_the_default_window,
     )
 }
 

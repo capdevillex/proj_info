@@ -11,6 +11,7 @@ from core.persistence import save_game, load_game
 from ui.camera import Camera
 from ui.end_screen import EndScreen
 from ui.renderer import RenderPipeline
+from ui.start_screen import StartScreen
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
 from ui.view_mode import visible_tile_ids, visible_units
@@ -125,7 +126,10 @@ def main():
 
     save_path = Path("saves") / "autosave.json"
 
-    settings = GameSettings()
+    settings = StartScreen().run(screen, clock)
+    if settings is None:
+        pygame.quit()
+        return
     gs, game_engine = _setup_game(settings.draw_seed(), settings)
 
     camera = Camera()
