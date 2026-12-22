@@ -553,10 +553,15 @@ class Movement:
 
     @staticmethod
     def follow_path(
-        state: GameState, unit: Unit, target_tile_id: int, zone: Optional[ControlZone] = None
+        state: GameState, unit: Unit, target_tile_id: int, zone: Optional[ControlZone] = None,
+        path: Optional[Collection[int]] = None,
     ) -> list:
         """
         Déplace une unité comme execute_move. `zone` : comme get_reachable_tiles.
+
+        Args:
+            path: trajet d'un tour à suivre jusqu'à la cible, calculé avec les mêmes règles (voir
+                core/systems/routes.py). Par défaut, le moins coûteux.
 
         Returns:
             list: tuiles parcourues, de l'origine à celle où l'unité se trouve désormais ;
@@ -585,7 +590,7 @@ class Movement:
         if unit.FLY:
             path = Movement._landing(state, unit, target_tile_id)
         else:
-            path = Movement._trace(previous, unit.tile_id, target_tile_id)
+            path = list(path or Movement._trace(previous, unit.tile_id, target_tile_id))
             path = Movement._interrupted(state, unit, path)
         target_tile_id = path[-1]
 

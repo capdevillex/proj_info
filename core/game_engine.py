@@ -12,8 +12,9 @@ from core.systems.diplomacy import Diplomacy
 from core.systems.disband import DisbandPlan, disband_plan, materials_back
 from core.systems.forecast import warehouse_plan
 from core.systems.healing import heal_units
-from core.systems.unrest import appease_cost, unrest_in
 from core.systems.networks import Network, city_networks, network_of
+from core.systems.orders import Orders
+from core.systems.unrest import appease_cost, unrest_in
 from core.relations import Status, can_capture
 from core.treasury import MATERIALS
 from core.ai.base_ai import BaseAI
@@ -46,7 +47,8 @@ class GameEngine:
     et maintient la cohérence de l'état du jeu.
 
     Cycle de tour :
-        1. Tour joueur  → end_turn() appelé depuis l'UI, une fois par joueur humain
+        1. Tour joueur  → end_turn() appelé depuis l'UI, une fois par joueur humain ; ses unités
+                          en marche avancent alors (core/systems/orders.py)
         2. Tours IA     → _run_ai_turns() (une passe par royaume IA, dans l'ordre)
         3. Fin de round → _end_round() (économie, reset mouvement, compteur, FOW)
     """
@@ -68,6 +70,7 @@ class GameEngine:
         self.research = Research()
         self.events = Events(event_rng)
         self.diplomacy = Diplomacy(self)  # guerre, paix, commerce et cités-états
+        self.orders = Orders(self)  # marches de plusieurs tours
 
         # Événements du dernier round (GameEvent), à filtrer par visible_events() pour l'UI
         self.last_events: list = []
@@ -201,7 +204,8 @@ class GameEngine:
         return new_unit
 
     def move_unit(
-        self, unit: Unit, target_tile_id: int, zone: Optional[ControlZone] = None
+        self, unit: Unit, target_tile_id: int, zone: Optional[ControlZone] = None,
+        path: Optional[Iterable[int]] = None,
     ) -> bool:
         """Déplace une unité vers une tuile cible.
 
@@ -212,6 +216,8 @@ class GameEngine:
             unit: L'unité à déplacer
             target_tile_id: ID de la tuile de destination
             zone: ce que son royaume sait des zones de contrôle, si c'est déjà calculé
+            path: trajet qu'impose un ordre de marche. Sans lui, le joueur ou l'IA déplace l'unité
+                de son propre chef, ce qui annule l'ordre qu'elle suivait.
 
         Returns:
             True si le mouvement a réussi, False sinon
@@ -220,7 +226,10 @@ class GameEngine:
         """
         # Utiliser le système centralisé
         origin = unit.tile_id
-        path = self.movement.follow_path(self.state, unit, target_tile_id, zone)
+        ordered = path is not None
+        path = self.movement.follow_path(self.state, unit, target_tile_id, zone, path)
+        if path and not ordered:
+            self.orders.forget(unit)
         if len(path) > 1:
             captured = self._try_capture(unit)
             # Mettre à jour la visibilité après le mouvement
@@ -256,6 +265,7 @@ class GameEngine:
         # Retirer de la liste des unités
         if unit in self.state.units:
             self.state.units.remove(unit)
+            self.orders.forget(unit)
             self.visibility.update(self.state)
             self.state.update_fow()
             if unit.is_boat:
@@ -298,6 +308,8 @@ class GameEngine:
         """
         result = self.combat.execute_attack(self.state, attacker, target_tile_id)
         if result["success"]:
+            self.orders.forget(attacker)
+            self.orders.on_attack([result["defender"], *(u for u, _, _ in result["splash"])])
             self._announce(
                 UnitAttacked, attacker, result["defender"], result["damage"],
                 result["counter_damage"], result["splash"],
@@ -514,6 +526,7 @@ class GameEngine:
         """
         if self._ai_playing:
             return  # une IA ne peut pas terminer le round elle-même
+        self.orders.end_turn(self.state.current_player)
         self.diplomacy.close_turn(self.state.current_player)
 
         next_player = self._next_human()
@@ -554,6 +567,7 @@ class GameEngine:
         state.set_current_player(kingdom_id)
         if state.get_kingdom(kingdom_id) is not None:
             self.diplomacy.look(kingdom_id, state.visibility)
+        self.orders.start_turn(kingdom_id)
 
     def _run_ai_turns(self) -> None:
         """Fait jouer chaque contrôleur IA enregistré, dans l'ordre de turn_order.

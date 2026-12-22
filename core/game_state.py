@@ -85,6 +85,9 @@ class GameState(TreasuryHolder):
         # Liaisons maritimes coupées : ports -> royaumes prévenus (voir core/systems/blockade.py)
         self.blockades = {}
 
+        # Ordres de marche : {identifiant d'unité: MarchOrder}, voir core/systems/orders.py
+        self.orders: dict = {}
+
         # Événements à durée en cours (ActiveEvent, voir core/systems/events.py)
         self.active_events: list = []
 

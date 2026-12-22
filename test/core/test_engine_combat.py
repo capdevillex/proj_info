@@ -21,6 +21,7 @@ class EngineState(MockGameState):
         self.kingdoms = []
         self.diplomacy = DiplomacyState()
         self.history = History()
+        self.orders = {}
         self.visibility = 0
 
     def get_kingdom(self, kingdom_id):

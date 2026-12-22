@@ -108,6 +108,11 @@ class GameConfig:
     # Routes maritimes (voir core/systems/sea_routes.py)
     SEA_ROUTE_RANGE = 3  # tuiles d'eau au plus entre deux ports qui se relient
 
+    # Ordres de marche (voir core/systems/orders.py) ; distances en tuiles
+    ORDER_ALERT_RANGE = 4  # un ennemi armé qui apparaît à cette distance fait faire halte
+    ORDER_SPREAD_RADIUS = 8  # un groupe se répartit à cette distance au plus de sa destination
+    ORDER_SUPPLY_DETOUR = 2  # et s'en éloigne d'autant pour rester ravitaillé
+
     # Population des villes
     CITY_FOOD_PER_INHABITANT = 1  # nourriture consommée par habitant et par tour
     # Une ville croît si (production - consommation) / population dépasse ce seuil,

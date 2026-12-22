@@ -32,6 +32,7 @@ from core.placement import hop_distances
 from core.relations import DiplomacyState
 from core.systems.events import ActiveEvent
 from core.systems.networks import network_of
+from core.systems.orders import MarchOrder
 from world.biome import Biome
 from world.kingdom import Kingdom
 from world.resources import Resource
@@ -111,6 +112,8 @@ def serialize(state: GameState) -> dict:
         "active_events": [asdict(event) for event in state.active_events],
         # Courbes et moments marquants
         "history": state.history.serialize(),
+        # Ordres de marche, par unité
+        "orders": {str(uid): order.serialize() for uid, order in state.orders.items()},
         # Relations entre royaumes
         "diplomacy": state.diplomacy.serialize(),
         "blockades": [[*ports, informed] for ports, informed in state.blockades.items()],
@@ -287,6 +290,13 @@ def load_game(path: str) -> GameState:
         if ud["tile_id"] in state.map.tiles:
             state.map.tiles[ud["tile_id"]].add_unit(u)
         max_uid = max(max_uid, u.id)
+
+    # Ordres de marche, absents des anciennes sauvegardes
+    units = {u.id for u in state.units}
+    state.orders = {
+        int(uid): MarchOrder.deserialize(order) for uid, order in data.get("orders", {}).items()
+        if int(uid) in units
+    }
 
     # Trésor des royaumes, vide : il est la somme des inventaires restaurés ensuite
     state.player_resources = {int(kid): {} for kid in data["resources"]}
