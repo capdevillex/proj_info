@@ -194,6 +194,17 @@ def tooltips_draw_on_tile_and_menu():
     ui.draw(game.screen, UnitType.SOLDIER, on_entry)
 
 
+def menu_covers_the_buttons_below():
+    """Le menu ouvert reçoit les clics destinés aux boutons qu'il recouvre."""
+    game = Game()
+    city = game.found_player_city()
+    game.ui.open_construction_menu(game.state.map.tiles[city.center_tile_id])
+    entry = game.ui._context_all_btns[0][0]
+    game.ui.next_turn_button.rect.center = entry.rect.center
+    action = game.click(entry.rect.center)
+    assert isinstance(action, tuple) and action[0] == "build"
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -207,6 +218,7 @@ SCENARIOS = {
         placing_enemy_creates_a_kingdom_once,
         new_game_keeps_the_mode,
         tooltips_draw_on_tile_and_menu,
+        menu_covers_the_buttons_below,
     )
 }
 

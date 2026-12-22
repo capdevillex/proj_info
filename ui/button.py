@@ -56,6 +56,7 @@ class Button:
         self.text = text
         self.font = font or pygame.font.SysFont(None, 18)
         self.is_toggleable = is_toggleable
+        self.text_offset_y = 0  # décalage vertical du texte par rapport au centre
 
         self.is_active = False
         self.is_hovered = False
@@ -159,7 +160,7 @@ class Button:
 
         # Texte
         surf = self.font.render(self.text, True, tc)
-        r = surf.get_rect(center=self.rect.center)
+        r = surf.get_rect(center=(self.rect.centerx, self.rect.centery + self.text_offset_y))
         screen.blit(surf, r)
 
     # ------------------------------------------------------------------

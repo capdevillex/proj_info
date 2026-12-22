@@ -20,7 +20,7 @@ def tile_segments(state, tile) -> list[tuple[str, tuple]]:
         segments.append((f"[{', '.join(c.name for c in tile.constructions)}]", C_GOLD))
     for unit in visible_units(state, tile):
         color = C_GREEN if unit.owner == state.current_player else C_RED
-        segments.append((f"◆ {unit_label(unit.unit_type)} (j{unit.owner + 1})", color))
+        segments.append((f"{unit_label(unit.unit_type)} (j{unit.owner + 1})", color))
     if not is_tile_visible(state, tile.id):
         segments.append(("hors de vue", C_TEXT_DIM))
     return segments

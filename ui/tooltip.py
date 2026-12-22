@@ -13,12 +13,13 @@ from ui.palette import C_BORDER, C_BORDER_LIT, C_PANEL_BG2
 
 HOVER_DELAY = 0.35  # secondes de survol avant l'affichage
 _CURSOR_OFFSET = (16, 18)  # décalage par rapport au curseur
+_AVOID_GAP = 6  # écart avec l'élément à ne pas recouvrir
 _PADDING = 8
 _LINE_GAP = 3
 _SECTION_GAP = 13  # espace entre deux sections, traversé par un trait
 
 
-def place_tooltip(mouse_pos, size, bounds) -> tuple[int, int]:
+def place_tooltip(mouse_pos, size, bounds, avoid_x=None) -> tuple[int, int]:
     """Coin haut gauche d'une infobulle de taille `size` contenue dans `bounds`.
 
     Placée en bas à droite du curseur, elle bascule de l'autre côté si elle déborde.
@@ -27,13 +28,20 @@ def place_tooltip(mouse_pos, size, bounds) -> tuple[int, int]:
         mouse_pos: position du curseur (x, y)
         size: dimensions de l'infobulle (largeur, hauteur)
         bounds: zone autorisée (gauche, haut, droite, bas)
+        avoid_x: bande horizontale (gauche, droite) à ne pas recouvrir, si la place le permet
     """
+    # Pour chaque axe : bord à partir duquel s'étendre après, ou avant si cela déborde
+    before = [mouse_pos[axis] - _CURSOR_OFFSET[axis] for axis in (0, 1)]
+    after = [mouse_pos[axis] + _CURSOR_OFFSET[axis] for axis in (0, 1)]
+    if avoid_x is not None:
+        before[0], after[0] = avoid_x[0] - _AVOID_GAP, avoid_x[1] + _AVOID_GAP
+
     position = []
     for axis in (0, 1):
         low, high = bounds[axis], bounds[axis + 2]
-        start = mouse_pos[axis] + _CURSOR_OFFSET[axis]
+        start = after[axis]
         if start + size[axis] > high:
-            start = mouse_pos[axis] - _CURSOR_OFFSET[axis] - size[axis]
+            start = before[axis] - size[axis]
         position.append(max(low, min(start, high - size[axis])))
     return position[0], position[1]
 
@@ -63,7 +71,7 @@ class Tooltip:
         """True quand le délai de survol est écoulé."""
         return self._key is not None and self._elapsed >= self._delay
 
-    def draw(self, screen, mouse_pos, sections, bounds) -> None:
+    def draw(self, screen, mouse_pos, sections, bounds, avoid_x=None) -> None:
         """Dessine les sections près du curseur, sans sortir de `bounds`."""
         if not sections:
             return
@@ -71,7 +79,8 @@ class Tooltip:
         if sections != self._cached_sections:
             self._surface = self._build(sections)
             self._cached_sections = sections
-        screen.blit(self._surface, place_tooltip(mouse_pos, self._surface.get_size(), bounds))
+        position = place_tooltip(mouse_pos, self._surface.get_size(), bounds, avoid_x)
+        screen.blit(self._surface, position)
 
     def _build(self, sections):
         """Construit la surface opaque de l'infobulle."""

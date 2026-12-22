@@ -60,6 +60,13 @@ class TestPlacement:
         assert x + 300 < 790 and y + 200 < 590
 
 
+    def test_avoids_the_menu_on_either_side(self):
+        x, _ = place_tooltip((150, 100), (200, 80), BOUNDS, avoid_x=(100, 300))
+        assert x >= 300
+        x, _ = place_tooltip((700, 100), (200, 80), BOUNDS, avoid_x=(560, 780))
+        assert x + 200 <= 560
+
+
 class TestDelay:
     def test_changing_target_restarts_the_delay(self):
         tooltip = Tooltip(None, None, delay=0.3)

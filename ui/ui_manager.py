@@ -33,6 +33,7 @@ from ui.palette import (
     C_TEXT,
 )
 from ui.renderer import RenderPipeline
+from ui.sprites import load_sprite, resize
 from ui.status_bar import fit_hints, status_hints, tile_segments
 from ui.tooltip import Tooltip
 from ui.tooltip_content import cost_section, hover_sections, missing_resources, unit_class_lines
@@ -50,15 +51,6 @@ from world.resources import Resource
 from world.tile import Tile
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP, Soldier,Archer,Colon, Cavalry, Plane
 
-# Icônes textuelles pour chaque ressource (emoji visibles sur la plupart des OS)
-RESOURCE_ICONS = {
-    "food": "🌾",
-    "wood": "🪵",
-    "stone": "🪨",
-    "iron": "⛓️",
-    "gold": "💰",
-}
-
 RESOURCE_COLORS = {
     "food": (120, 200, 90),
     "wood": (160, 120, 60),
@@ -68,9 +60,12 @@ RESOURCE_COLORS = {
 }
 
 
+_RES_ICON_SIZE = 24  # côté des icônes de ressources de la sidebar
+
 # --- Context menu ---
 _CTX_HEADER_H = 20  # hauteur du bandeau de catégorie
 _CTX_ITEM_H = 40  # hauteur d'un item (bouton)
+_CTX_LABEL_OFFSET_Y = -8  # remonte le libellé pour laisser la place au coût
 _CTX_ITEM_GAP = 4  # espace entre items d'une même catégorie
 _CTX_CAT_GAP = 8  # espace de chaque côté du séparateur inter-catégorie
 _CTX_OUTER_PAD = 8  # padding haut/bas du menu
@@ -94,7 +89,7 @@ _TILE_BUY_COST = {"gold": 10}
 _SIDE_BTN_X = 12
 _SIDE_BTN_W = gc.SIDEBAR_WIDTH - 2 * _SIDE_BTN_X
 _SIDE_BTN_H = 26
-_SIDE_BTN_PITCH = 30  # écart vertical : 5 rangées tiennent dans la fenêtre par défaut
+_SIDE_BTN_PITCH = 32  # écart vertical : 5 rangées tiennent dans la fenêtre par défaut
 _SIDE_BTN_GAP = 6  # espace entre deux boutons d'une même rangée
 
 
@@ -142,6 +137,7 @@ class UIManager:
         self.camera = camera
 
         self.resource_images = {}
+        self.load_resource_images()
 
         #  Fonts
         pygame.font.init()
@@ -189,7 +185,7 @@ class UIManager:
             y=0,
             width=160,
             height=42,
-            text="Fin du tour  ▶",
+            text="Fin du tour",
             font=self._fnt_big,
             is_toggleable=False,
         )
@@ -200,7 +196,7 @@ class UIManager:
             y=0,
             width=90,
             height=26,
-            text="✕  Quitter",
+            text="Quitter",
             font=self._fnt_small,
             is_toggleable=False,
         )
@@ -313,12 +309,9 @@ class UIManager:
         Charge les images depuis le dossier img/ basé sur les noms des ressources.
         Author : Victor"""
         img_path = Path(".") / "img"
-        for res_name in ["food", "wood", "stone", "iron", "gold"]:
-            try:
-                img = pygame.image.load(img_path / f"{res_name}1.png").convert_alpha()
-                self.resource_images[res_name] = pygame.transform.scale(img, (20, 20))
-            except:
-                self.resource_images[res_name] = None
+        for res_name in RESOURCE_COLORS:
+            sprite = load_sprite(img_path / f"{res_name}1.png", res_name)
+            self.resource_images[res_name] = resize(sprite, (_RES_ICON_SIZE, _RES_ICON_SIZE))
 
     def mark_dirty(self):
         """
@@ -371,7 +364,7 @@ class UIManager:
         Y pour les boutons d'action dans la sidebar.
         Author : Victor
         """
-        base_y = self._resource_section_end() + 16
+        base_y = self._resource_section_end() + 20
         return base_y + index * _SIDE_BTN_PITCH
 
     def _resource_section_end(self):
@@ -439,19 +432,22 @@ class UIManager:
         # Indicateur de tour (pulse animé)
         self._draw_turn_indicator(screen, sw)
 
-        # --- Menu contextuel ---
-        self._draw_context_menu(screen)
-
         # Boutons : hover + active state changent à chaque frame
         for button in self._sidebar_buttons():
             button.draw(screen)
         self.next_turn_button.draw(screen)
         self.quit_button.draw(screen)
 
+        # Menu contextuel, au-dessus des boutons qu'il peut recouvrir
+        self._draw_context_menu(screen)
+
         # Infobulle, au-dessus de tout le reste
         if self.tooltip.visible:
             bounds = (4, 4, sw - 4, sh - gc.STATUS_H - 4)
-            self.tooltip.draw(screen, mouse_pos, self._tooltip_sections(mouse_pos), bounds)
+            sections = self._tooltip_sections(mouse_pos)
+            menu = self._get_context_menu_rect() if self._context_menu_visible else None
+            avoid_x = (menu.left, menu.right) if menu else None  # laisser le menu lisible
+            self.tooltip.draw(screen, mouse_pos, sections, bounds, avoid_x)
 
     # --- Infobulles ---
 
@@ -558,6 +554,8 @@ class UIManager:
                     font=self._fnt_normal,
                     is_toggleable=False,
                 )
+                if cost:
+                    btn.text_offset_y = _CTX_LABEL_OFFSET_Y
                 entry = (btn, action_type, payload, cost)
                 btns.append(entry)
                 self._context_all_btns.append(entry)
@@ -733,7 +731,7 @@ class UIManager:
                     ct = "  ".join(f"{a} {resource_label(r)}" for r, a in cost.items())
                     missing = missing_resources(cost, self._get_resources())
                     cs = self._fnt_tiny.render(ct, True, C_RED if missing else C_TEXT_DIM)
-                    screen.blit(cs, (btn.rect.x + 6, btn.rect.bottom - cs.get_height() - 4))
+                    screen.blit(cs, cs.get_rect(midbottom=(btn.rect.centerx, btn.rect.bottom - 4)))
 
     def _draw_player_header(self, screen, cw, alpha):
         """Author : Victor"""
@@ -774,21 +772,19 @@ class UIManager:
 
     def _draw_resource_row(self, screen, panel_w, name, disp, real, y):
         """Author : Victor"""
-        icon = RESOURCE_ICONS.get(name, "-")
-        color = RESOURCE_COLORS.get(name, C_TEXT)
-
         # Fond de la rangée : opaque, pas besoin de SRCALPHA
         row_rect = pygame.Rect(4, y, panel_w - 8, 30)
         pygame.draw.rect(screen, C_PANEL_BG2, row_rect)
         pygame.draw.rect(screen, C_BORDER, row_rect, 1)
 
         # Icône
-        icon_surf = self._fnt_normal.render(icon, True, color)
-        screen.blit(icon_surf, (12, y + 7))
+        icon = self.resource_images.get(name)
+        if icon is not None:
+            screen.blit(icon, icon.get_rect(center=(20, y + 15)))
 
         # Nom ressource
-        name_surf = self._fnt_small.render(name.upper(), True, C_TEXT_DIM)
-        screen.blit(name_surf, (30, y + 9))
+        name_surf = self._fnt_small.render(resource_label(name), True, C_TEXT_DIM)
+        screen.blit(name_surf, (36, y + 7))
 
         # Valeur (droite alignée)
         val_text = f"+{real}" if real >= 0 else str(real)
@@ -874,13 +870,13 @@ class UIManager:
             active_kingdom = state.get_kingdom(state.active_kingdom_id)
             kingdom_name = active_kingdom.name if active_kingdom else "IA"
             kingdom_color = active_kingdom.color if active_kingdom else (210, 80, 70)
-            t2 = self._fnt_tiny.render(f"⚔ Tour IA : {kingdom_name}", True, kingdom_color)
+            t2 = self._fnt_tiny.render(f"Tour IA : {kingdom_name}", True, kingdom_color)
         else:
             player = state.current_player
             active_kingdom = state.get_kingdom(player)
             kingdom_color = active_kingdom.color if active_kingdom else (80, 130, 210)
             kingdom_name = active_kingdom.name if active_kingdom else f"Joueur {player + 1}"
-            t2 = self._fnt_tiny.render(f"▶ {kingdom_name}", True, kingdom_color)
+            t2 = self._fnt_tiny.render(kingdom_name, True, kingdom_color)
         screen.blit(t2, (panel_x + 12, panel_y + 32))
 
     # Gestion des clics
@@ -890,22 +886,7 @@ class UIManager:
         cw = int(self._sidebar_cur_w)
         sh = self.screen_height
 
-        # Bouton de point de vue Joueur / Admin
-        if self.view_mode_button.is_clicked(mouse_pos):
-            return "toggle_view_mode"
-
-        if self.view_mode is ViewMode.ADMIN and self._handle_admin_click(mouse_pos):
-            return None
-
-        # Fin du tour
-        if self.next_turn_button.is_clicked(mouse_pos):
-            return "next_turn"
-
-        # Quitter
-        if self.quit_button.is_clicked(mouse_pos):
-            return "quit"
-
-        # Menu contextuel
+        # Menu contextuel, en premier car il est dessiné au-dessus des boutons
         if self._context_menu_visible:
             menu_rect = self._get_context_menu_rect()
             if menu_rect and menu_rect.collidepoint(mouse_pos):
@@ -922,6 +903,21 @@ class UIManager:
                 return None  # clic sur le fond du menu : consommer sans action
             else:
                 self._context_menu_visible = False
+
+        # Bouton de point de vue Joueur / Admin
+        if self.view_mode_button.is_clicked(mouse_pos):
+            return "toggle_view_mode"
+
+        if self.view_mode is ViewMode.ADMIN and self._handle_admin_click(mouse_pos):
+            return None
+
+        # Fin du tour
+        if self.next_turn_button.is_clicked(mouse_pos):
+            return "next_turn"
+
+        # Quitter
+        if self.quit_button.is_clicked(mouse_pos):
+            return "quit"
 
         return None
 
