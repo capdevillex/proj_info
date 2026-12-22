@@ -38,7 +38,9 @@ def make_grid_map(width: int, height: int, water=()) -> GraphMap:
             if y > 0:
                 tiles[tid].neighbors.add(tid - width)
                 tiles[tid - width].neighbors.add(tid)
-    return GraphMap(tiles)
+    map_ = GraphMap(tiles)
+    map_.width, map_.height = width, height
+    return map_
 
 
 def make_state(map_, ai_kingdoms: int = 0, **ai_params) -> GameState:

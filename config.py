@@ -10,6 +10,12 @@ class GameConfig:
     TILE_AVG_AREA = 35
     HEIGHT = 250
     WIDTH = (HEIGHT * 16) // 9
+    # Dimensions de la carte « Moyenne » ; celles de la « Grande » sont HEIGHT et WIDTH, qui
+    # fixent aussi la taille minimale de la fenêtre. En cours de partie, seules comptent celles
+    # de la carte jouée (GameState.map).
+    MEDIUM_HEIGHT = 200
+    MEDIUM_WIDTH = (MEDIUM_HEIGHT * 16) // 9
+    MEDIUM_MAX_CITY_STATES = 2
 
     FPS = 60
 
@@ -125,6 +131,7 @@ class GameConfig:
     # Taille minimale, en tuiles, de la masse terrestre de départ. Assez grande pour que des
     # royaumes partagent un continent : sur des îles séparées, il n'y a ni guerre ni Domination.
     START_MIN_LANDMASS = 300
+    MEDIUM_START_MIN_LANDMASS = 200  # même part des terres, sur la carte « Moyenne »
     START_LAND_RADIUS = 2  # rayon autour du départ dans lequel on compte les terres
     START_MIN_LAND_AROUND = 12  # nombre minimal de tuiles terrestres dans ce rayon
     START_MIN_SPACING = 20  # distance minimale souhaitée entre deux départs

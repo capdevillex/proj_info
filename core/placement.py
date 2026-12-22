@@ -9,6 +9,7 @@ from collections import deque
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from config import GameConfig as gc
+from core.map_size import MapSize
 from world.resources import Resource
 
 
@@ -108,9 +109,10 @@ def viable_start_tiles(map_) -> List[int]:
     if not masses:
         return list(map_.tiles)
 
+    min_landmass = MapSize.of(map_).start_min_landmass
     viable = []
     for mass in masses:
-        if len(mass) < gc.START_MIN_LANDMASS:
+        if len(mass) < min_landmass:
             break
         for tile_id in mass:
             around = hop_distances(map_, [tile_id], limit=gc.START_LAND_RADIUS, passable=mass.__contains__)

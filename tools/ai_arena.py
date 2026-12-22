@@ -49,6 +49,7 @@ import core.game_state as game_state  # noqa: E402
 from config import GameConfig as gc  # noqa: E402
 from core.ai.factory import AI_CLASSES, create_ai  # noqa: E402
 from core.game_engine import GameEngine  # noqa: E402
+from core.map_size import MapSize  # noqa: E402
 from core.systems.victory import DOMINATION, TECHNOLOGY, WEALTH  # noqa: E402
 from world.city import City  # noqa: E402
 from world.kingdom import Kingdom  # noqa: E402
@@ -116,7 +117,7 @@ def make_controller(spec: str, kingdom: Kingdom, rng: random.Random):
 # ---------- Partie ----------
 
 
-def load_map(seed: int, cache_dir: Path) -> Map:
+def load_map(seed: int, cache_dir: Path, map_size: MapSize = MapSize.LARGE) -> Map:
     """Carte d'une seed, générée une seule fois puis relue depuis le cache disque.
 
     La clé dépend du code qui la produit : modifier la génération invalide le cache.
@@ -124,11 +125,11 @@ def load_map(seed: int, cache_dir: Path) -> Map:
     digest = hashlib.sha256()
     for name in ("world/map.py", "world/tile.py", "world/resources.py", "utils/noise.py", "config.py"):
         digest.update((ROOT / name).read_bytes())
-    path = cache_dir / f"carte_{seed}_{digest.hexdigest()[:12]}.pkl"
+    path = cache_dir / f"carte_{map_size.value}_{seed}_{digest.hexdigest()[:12]}.pkl"
     if path.exists():
         return pickle.loads(path.read_bytes())
 
-    map_ = Map(gc.WIDTH, gc.HEIGHT, seed, avg_cells_per_tile=gc.TILE_AVG_AREA, log=False)
+    map_ = Map(*map_size.dimensions, seed, avg_cells_per_tile=gc.TILE_AVG_AREA, log=False)
     cache_dir.mkdir(parents=True, exist_ok=True)
     # Écriture atomique : plusieurs processus peuvent générer la même carte
     partial = path.with_suffix(f".{os.getpid()}")
@@ -145,7 +146,7 @@ def create_game(specs: Sequence[str], seed: int, map_: Map, city_states: int):
 
     original, game_state.Map = game_state.Map, lambda *args, **kwargs: map_
     try:
-        state = game_state.GameState(gc.WIDTH, gc.HEIGHT, seed, gc.TILE_AVG_AREA, False)
+        state = game_state.GameState(map_.width, map_.height, seed, gc.TILE_AVG_AREA, False)
     finally:
         game_state.Map = original
 
@@ -187,7 +188,8 @@ class _Clock:
             self.times.append(time.process_time() - start)
 
 
-def solo_race(spec: str, seed: int, seat: int, turns: int, cache_dir: Path) -> int:
+def solo_race(spec: str, seed: int, seat: int, turns: int, cache_dir: Path,
+              map_size: MapSize = MapSize.LARGE) -> int:
     """Nombre de tours que met une IA seule sur la carte pour gagner, `turns` au plus.
 
     Mesure pure de l'économie : sans adversaire, elle varie bien moins qu'un duel. Si le
@@ -197,7 +199,8 @@ def solo_race(spec: str, seed: int, seat: int, turns: int, cache_dir: Path) -> i
         seat: position de départ occupée ; les royaumes précédents restent inactifs.
     """
     with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
-        state, engine = create_game([spec] * (seat + 1), seed, load_map(seed, cache_dir), city_states=0)
+        map_ = load_map(seed, cache_dir, map_size)
+        state, engine = create_game([spec] * (seat + 1), seed, map_, city_states=0)
         for idle in range(seat):
             del engine._ai_controllers[idle]
         kingdom = state.get_kingdom(seat)
@@ -241,14 +244,14 @@ def measure(state, kingdom_id: int, captures: int) -> dict:
 
 
 def play_game(specs: Sequence[str], seed: int, turns: int, city_states: int, cache_dir: Path,
-              victory: bool = True) -> dict:
+              victory: bool = True, map_size: MapSize = MapSize.LARGE) -> dict:
     """Joue une partie complète et retourne le bilan de chaque royaume.
 
     Args:
         victory: arrête la partie à la première victoire ; sinon elle va jusqu'à `turns`.
     """
     with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
-        state, engine = create_game(specs, seed, load_map(seed, cache_dir), city_states)
+        state, engine = create_game(specs, seed, load_map(seed, cache_dir, map_size), city_states)
         clocks = [_Clock(engine._ai_controllers[i]) for i in range(len(specs))]
         captures = count_captures(engine)
         with contextlib.redirect_stderr(_ErrorCounter()) as counter:
@@ -342,9 +345,9 @@ class Arena:
     """Fait se rencontrer des IA sur un pool de processus réutilisable."""
 
     def __init__(self, turns=DEFAULT_TURNS, copies=DEFAULT_COPIES, city_states=gc.CITY_STATE_COUNT,
-                 jobs=DEFAULT_JOBS, cache_dir=DEFAULT_CACHE, victory=True):
+                 jobs=DEFAULT_JOBS, cache_dir=DEFAULT_CACHE, victory=True, map_size=MapSize.LARGE):
         self.turns, self.copies, self.city_states, self.victory = turns, copies, city_states, victory
-        self.cache_dir = Path(cache_dir)
+        self.cache_dir, self.map_size = Path(cache_dir), map_size
         self.pool = ProcessPoolExecutor(jobs) if jobs > 1 else None
 
     def __enter__(self):
@@ -359,7 +362,8 @@ class Arena:
 
     def race(self, spec: str, seeds: Sequence[int], seats: int = 2) -> List[float]:
         """Tours moyens d'une victoire en solo, par seed (moyenne des positions de départ)."""
-        jobs = [(spec, seed, seat, self.turns, self.cache_dir) for seed in seeds for seat in range(seats)]
+        jobs = [(spec, seed, seat, self.turns, self.cache_dir, self.map_size)
+                for seed in seeds for seat in range(seats)]
         results = self.map(_race, jobs)
         return [statistics.fmean(results[i:i + seats]) for i in range(0, len(results), seats)]
 
@@ -377,7 +381,8 @@ class Arena:
             for shift in range(count):
                 seats = tuple((seat + shift) % count for seat in range(count * self.copies))
                 table = [specs[c] for c in seats]
-                jobs.append((seats, (table, seed, self.turns, self.city_states, self.cache_dir, self.victory)))
+                jobs.append((seats, (table, seed, self.turns, self.city_states, self.cache_dir,
+                                     self.victory, self.map_size)))
         return summarize(specs, self.map(_play, jobs))
 
 
@@ -470,6 +475,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--turns", type=int, default=DEFAULT_TURNS)
     parser.add_argument("--copies", type=int, default=DEFAULT_COPIES, help="royaumes par concurrent et par partie")
     parser.add_argument("--city-states", type=int, default=gc.CITY_STATE_COUNT)
+    parser.add_argument("--map-size", type=MapSize, choices=list(MapSize), default=MapSize.LARGE,
+                        metavar="{medium,large}", help="taille de la carte (défaut : large)")
     parser.add_argument("--duels", action="store_true", help="rencontres deux à deux plutôt qu'une seule table")
     parser.add_argument("--solo", action="store_true", help="mesure le tour de victoire de chaque IA seule")
     parser.add_argument("--jobs", type=int, default=DEFAULT_JOBS)
@@ -478,11 +485,12 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                         help="joue tous les tours et ne compte que les points")
     parser.add_argument("--json", type=Path, help="écrit aussi les résultats dans ce fichier")
     args = parser.parse_args(argv)
+    args.city_states = min(args.city_states, args.map_size.max_city_states)
     if len(args.ia) < 2 and not args.solo:
         parser.error("il faut au moins deux concurrents")
 
     if args.solo:
-        with Arena(turns=args.turns, jobs=args.jobs, cache_dir=args.cache) as arena:
+        with Arena(turns=args.turns, jobs=args.jobs, cache_dir=args.cache, map_size=args.map_size) as arena:
             for spec in args.ia:
                 result = estimate(arena.race(spec, args.seeds))
                 print(f"{spec} : victoire en solo au tour {result.mean:.1f} ± {result.margin:.1f}", flush=True)
@@ -490,7 +498,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
 
     meetings = list(itertools.combinations(args.ia, 2)) if args.duels else [tuple(args.ia)]
     results = []
-    with Arena(args.turns, args.copies, args.city_states, args.jobs, args.cache, not args.no_victory) as arena:
+    with Arena(args.turns, args.copies, args.city_states, args.jobs, args.cache,
+               not args.no_victory, args.map_size) as arena:
         for specs in meetings:
             results.append(arena.meet(specs, args.seeds))
             print(format_result(results[-1]), end="\n\n", flush=True)
