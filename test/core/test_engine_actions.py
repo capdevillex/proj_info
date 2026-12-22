@@ -29,14 +29,14 @@ def test_spawn_and_move(engine, actions):
     soldier = engine.spawn_unit(UnitType.SOLDIER, 0, owner=0)
     assert engine.move_unit(soldier, 2)
     assert not engine.move_unit(soldier, 1)  # refusé : rien à annoncer
-    assert actions == [UnitSpawned(soldier), UnitMoved(soldier, 0, False)]
+    assert actions == [UnitSpawned(soldier), UnitMoved(soldier, 0, False, (0, 1, 2))]
 
 
 def test_capture_is_reported_with_the_move(engine, actions):
     add_city(engine.state, 1, 1)
     soldier = engine.spawn_unit(UnitType.SOLDIER, 3, owner=0)
     engine.move_unit(soldier, 1)
-    assert actions[-1] == UnitMoved(soldier, 3, captured=True)
+    assert actions[-1] == UnitMoved(soldier, 3, captured=True, path=(3, 2, 1))
 
 
 def test_attack_is_announced_before_the_dead_are_removed(engine, actions):

@@ -3,6 +3,7 @@ from typing import Callable, Dict, Iterable, List, Optional
 from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, UnitSpawned
 from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
+from core.systems.control_zone import ControlZone
 from core.systems.forecast import warehouse_plan
 from core.systems.networks import Network, city_networks, network_of
 from core.treasury import MATERIALS
@@ -181,11 +182,18 @@ class GameEngine:
         self._log(f"✅ Unité {unit_type.name} numéro {new_unit.id} créée sur tuile {tile_id} (owner={owner})")
         return new_unit
 
-    def move_unit(self, unit: Unit, target_tile_id: int) -> bool:
+    def move_unit(
+        self, unit: Unit, target_tile_id: int, zone: Optional[ControlZone] = None
+    ) -> bool:
         """Déplace une unité vers une tuile cible.
+
+        Un ennemi que son royaume ne voyait pas peut l'arrêter en chemin (voir
+        core/systems/control_zone.py) : unit.tile_id dit alors où elle se trouve.
+
         Args:
             unit: L'unité à déplacer
             target_tile_id: ID de la tuile de destination
+            zone: ce que son royaume sait des zones de contrôle, si c'est déjà calculé
 
         Returns:
             True si le mouvement a réussi, False sinon
@@ -194,14 +202,14 @@ class GameEngine:
         """
         # Utiliser le système centralisé
         origin = unit.tile_id
-        success = self.movement.execute_move(self.state, unit, target_tile_id)
-        if success:
+        path = self.movement.follow_path(self.state, unit, target_tile_id, zone)
+        if path:
             captured = self._try_capture(unit)
             # Mettre à jour la visibilité après le mouvement
             self.visibility.update(self.state)
             self.state.update_fow()
-            self._announce(UnitMoved, unit, origin, captured)
-        return success
+            self._announce(UnitMoved, unit, origin, captured, tuple(path))
+        return bool(path)
 
     def remove_unit(self, unit: Unit) -> bool:
         """

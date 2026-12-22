@@ -1,5 +1,6 @@
 from world.unit import UnitType, UNIT_CLASS_MAP
 from world.biome import Biome
+from core.systems import control_zone
 from core.systems.movement import Movement
 from world.technology import kingdom_effect
 
@@ -46,7 +47,7 @@ class Combat:
 
     # Part des dégâts qui traverse un fort construit sur la tuile du défenseur.
     # Appliquée après le plancher, pour protéger même une unité déjà bien défendue.
-    FORT_NAME = "Fort"
+    FORT_NAME = control_zone.FORT_NAME
     FORT_DAMAGE_MODIFIER = 0.5
 
     # Part des dégâts normaux infligée par un défenseur qui riposte
@@ -118,7 +119,7 @@ class Combat:
     @staticmethod
     def has_fort(tile):
         """Indique si un fort est construit sur la tuile."""
-        return any(c.name == Combat.FORT_NAME for c in tile.constructions)
+        return control_zone.has_fort(tile)
 
     @staticmethod
     def compute_damage(state, attacker, defender, attacker_hp=None):

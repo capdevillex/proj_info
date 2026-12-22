@@ -19,9 +19,7 @@ from dataclasses import dataclass
 from typing import Callable, NamedTuple, Optional
 
 from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, UnitSpawned
-from core.systems.movement import Movement
 from ui.view_mode import is_tile_visible
-from world.technology import kingdom_effect
 
 # --- Réglages. Durées en secondes, longueurs en pixels de l'image du monde, angles en degrés ---
 
@@ -586,6 +584,7 @@ class Animator:
 
     def _move(self, state, action) -> None:
         unit, origin, target = action.unit, action.origin, action.unit.tile_id
+        path = action.path or (origin, target)
         own = unit.owner == state.current_player
         ends = [own or is_tile_visible(state, tile_id) for tile_id in (origin, target)]
         start = max(self._free_at(unit), self._tiles.get(target, 0.0))
@@ -594,7 +593,7 @@ class Animator:
             if unit.FLY:
                 self._fly_over(state, unit, origin, target, own, start, slot)
             else:
-                self._walk_along(state, unit, origin, target, own, start, slot)
+                self._walk_along(state, unit, path, own, start, slot)
             self._tiles[origin] = start + 0.1
         if action.captured and ends[1]:
             place = self._place(state, target)
@@ -602,10 +601,8 @@ class Animator:
             self._burst("confetti", clip.start, place, _CONFETTI, 16, speed=65, duration=0.8,
                         spread=(0.4, math.pi - 0.4))
 
-    def _walk_along(self, state, unit, origin, target, own, start, slot) -> None:
-        reach = unit.max_distance + kingdom_effect(state, unit.owner, "movement_bonus")
-        path = Movement.get_path_between(state.map, unit, origin, target, reach)
-        path = path or [origin, target]
+    def _walk_along(self, state, unit, path, own, start, slot) -> None:
+        origin, target = path[0], path[-1]
         style = _style(unit)
         for run in _visible_runs(path, lambda t: own or is_tile_visible(state, t)):
             places = [self._place(state, t) for t in run]

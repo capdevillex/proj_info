@@ -66,5 +66,9 @@ class MockGameState(TreasuryHolder):
         self.discovered = (1 << 256) - 1
         self.use_fow = False
 
+    def get_kingdom_visibility(self, kingdom_id):
+        """Sans brouillard, chacun voit tout."""
+        return self.discovered
+
     def get_cities_by_owner(self, owner):
         return [city for city in self.cities if city.owner == owner]

@@ -94,7 +94,8 @@ class MarchMixin:
         key = (frozenset(targets), unit_type, limit)
         if key not in self._fields:
             self._fields[key] = travel_costs(
-                self.state.map.tiles, key[0], self._entry_costs(unit_type), limit
+                self.state.map.tiles, key[0], self._entry_costs(unit_type), limit,
+                self.fort_rings(unit_type),
             )
         return self._fields[key]
 
@@ -109,6 +110,7 @@ class MarchMixin:
                 costs,
                 unit.MAX_DISTANCE + bonus,
                 Logistics.GRACE_TURNS,
+                self.fort_rings(unit.unit_type),
             )
         return self._returns[unit.unit_type]
 
@@ -135,17 +137,29 @@ class MarchMixin:
         if not unit.can_move():
             return set()
         occupied = self._until_observation("occupied", self._occupied_tiles)
+        zone = self.control_zone()
+        stops = self._until_observation("stops", self._stopping_tiles)
         blocked = {t for t, owner in occupied.items() if owner != self.kingdom_id}
         bonus = kingdom_effect(self.state, self.kingdom_id, "movement_bonus")
         costs = self._entry_costs(unit.unit_type)
+        tiles = self.state.map.tiles
+        barred = Movement.barred_steps(self.state.map, unit.tile_id, unit.unit_type, zone)
         reach = tiles_within(
-            self.state.map.tiles, unit.tile_id, costs, unit.max_distance + bonus, blocked
+            tiles, unit.tile_id, costs, unit.max_distance + bonus, blocked, stops, barred
         )
         return {t for t in reach if t not in occupied}
 
     def _occupied_tiles(self) -> Dict[int, int]:
-        """Occupant de chaque tuile, comme le moteur l'opposera au déplacement."""
-        return {unit.tile_id: unit.owner for unit in self.state.units}
+        """Occupant de chaque tuile, pour autant que le royaume le sache."""
+        me = self.kingdom_id
+        return {
+            u.tile_id: u.owner for u in self.state.units if u.owner == me or self._sees(u.tile_id)
+        }
+
+    def _stopping_tiles(self) -> Set[int]:
+        """Tuiles où une zone de contrôle ennemie arrête les unités du royaume."""
+        zone = self.control_zone()
+        return zone.tiles_held_by_units() | zone.tiles_held_by_forts()
 
     def _safe_reach(self, unit) -> Set[int]:
         tiles = self._reach(unit)
@@ -164,7 +178,7 @@ class MarchMixin:
             return False
         turns = self._return_turns(unit)
         options = [(turns[t], t) for t in self._reach(unit) if t in turns]
-        if not options or not self.engine.move_unit(unit, min(options)[1]):
+        if not options or not self.engine.move_unit(unit, min(options)[1], self.control_zone()):
             return False
         self.observe()
         return True

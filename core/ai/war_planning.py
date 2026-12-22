@@ -145,7 +145,7 @@ class WarMixin:
             ]
             takers.sort(key=lambda u: (u.unit_type != UnitType.SOLDIER, u.has_attacked, -u.hp, u.id))
             for unit in takers:
-                if center in self._reach(unit) and self.engine.move_unit(unit, center):
+                if center in self._reach(unit) and self.engine.move_unit(unit, center, self.control_zone()):
                     self._on_conquest()
                     break
 
@@ -169,7 +169,7 @@ class WarMixin:
         best = self.tactics.best_attack(unit, positions, enemies, self.params["aggression"])
         if best is None:
             return False
-        if best.position != unit.tile_id and not self.engine.move_unit(unit, best.position):
+        if best.position != unit.tile_id and not self.engine.move_unit(unit, best.position, self.control_zone()):
             return False
         result = self.engine.attack_unit(unit, best.target)
         self.observe()
@@ -258,7 +258,7 @@ class WarMixin:
         )
         if best is None or self.tactics.danger(unit, best) >= danger:
             return False
-        if not self.engine.move_unit(unit, best):
+        if not self.engine.move_unit(unit, best, self.control_zone()):
             return False
         self.observe()
         return True
@@ -328,7 +328,7 @@ class WarMixin:
             score = field[tile_id] + DANGER_AVERSION * self.tactics.danger(unit, tile_id)
             if (score, tile_id) < (best_score, best if best is not None else math.inf):
                 best, best_score = tile_id, score
-        if best is None or not self.engine.move_unit(unit, best):
+        if best is None or not self.engine.move_unit(unit, best, self.control_zone()):
             return False
         self.observe()
         return True

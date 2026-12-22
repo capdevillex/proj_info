@@ -6,19 +6,31 @@ Gère :
 - Pénalités de mouvement basées sur le biome (montagne, forêt, etc.)
 - Détermination des zones accessibles pour une unité
 - Validation et exécution des mouvements
+
+Les zones de contrôle ennemies (voir core/systems/control_zone.py) interrompent un trajet. Il
+est prévu d'après ce que sait le royaume, puis parcouru dans la situation réelle : une unité
+cachée par le brouillard peut donc l'arrêter plus tôt que prévu.
 """
 
 import heapq
 from collections import deque
+from functools import lru_cache
 from typing import Optional
 
 from world.unit import Unit, UnitType, Soldier, Cavalry, Colon, Baby, Archer, Plane, Boat
 from core.game_state import GameState
-from world.unit import Unit, UnitType
+from core.systems.control_zone import ControlZone
+from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.map import Map
 from world.tile import Tile
 from world.biome import Biome
 from world.technology import kingdom_effect
+
+
+@lru_cache(maxsize=None)
+def _terrain_costs(unit_type: UnitType) -> dict:
+    """Coût d'entrée de chaque biome, hors routes, pour un type d'unité."""
+    return {biome: Movement.get_movement_cost(biome, unit_type) for biome in Biome}
 
 
 class Movement:
@@ -155,10 +167,14 @@ class Movement:
     @staticmethod
     def _dijkstra(
         map_: Map, start_tile_id: int, max_movement: float, unit_type: UnitType,
-        owner: Optional[int] = None,
+        owner: Optional[int] = None, zone: Optional[ControlZone] = None,
     ) -> tuple:
         """
         Cœur de Dijkstra, commun aux tuiles accessibles et à la recherche de chemin.
+
+        Args:
+            zone: zones de contrôle à respecter ; seules les unités qu'elle voit font alors
+                obstacle. Sans elle, toutes les unités des autres royaumes que `owner`.
 
         Returns:
             tuple: ({tile_id: mouvement_consommé}, {tile_id: tuile précédente}),
@@ -170,7 +186,8 @@ class Movement:
         previous = {}
         visited = set()
         # Coûts sans route, relevés une fois : la boucle passe des milliers de fois ici par tour
-        terrain_costs = {biome: Movement.get_movement_cost(biome, unit_type) for biome in Biome}
+        terrain_costs = _terrain_costs(unit_type)
+        barred = Movement.barred_steps(map_, start_tile_id, unit_type, zone) if zone else ()
 
         while heap:
             current_cost, current_tile_id = heapq.heappop(heap)
@@ -182,16 +199,18 @@ class Movement:
 
             # Vérifier les voisins
             current_tile = map_.tiles[current_tile_id]
+            at_start = current_tile_id == start_tile_id
+            if not at_start and zone is not None and zone.stops_at(current_tile):
+                continue  # on peut y entrer, pas la traverser
             for neighbor_tile_id in current_tile.neighbors:
-                if neighbor_tile_id in visited:
+                if neighbor_tile_id in visited or (at_start and neighbor_tile_id in barred):
                     continue
 
                 neighbor_tile = map_.tiles[neighbor_tile_id]
 
-                if (
-                    owner is not None
-                    and neighbor_tile.units
-                    and Movement.is_enemy_occupied(neighbor_tile, owner)
+                if neighbor_tile.units and (
+                    zone.occupies(neighbor_tile) if zone is not None
+                    else owner is not None and Movement.is_enemy_occupied(neighbor_tile, owner)
                 ):
                     continue
 
@@ -218,6 +237,26 @@ class Movement:
                     heapq.heappush(heap, (new_cost, neighbor_tile_id))
 
         return distances, previous
+
+    @staticmethod
+    def barred_steps(map_: Map, tile_id: int, unit_type: UnitType, zone: ControlZone) -> set:
+        """
+        Tuiles voisines où les forts interdisent à une unité d'aller depuis sa tuile.
+
+        Une unité sans arme passe entre les tuiles d'un fort, comme une unité armée qui
+        n'aurait pas d'autre issue : personne ne reste piégé.
+        """
+        if UNIT_CLASS_MAP[unit_type].BASE_ATTACK <= 0:
+            return set()
+        tile = map_.tiles[tile_id]
+        barred = zone.barred_from(tile)
+        if barred and all(
+            Movement.get_movement_cost(map_.tiles[n].biome, unit_type) == float("inf")
+            or zone.occupies(map_.tiles[n])
+            for n in tile.neighbors - barred
+        ):
+            return set()
+        return barred
 
     @staticmethod
     def get_reachable_tiles_fly(game_state: GameState, unit: Unit) -> set:
@@ -255,15 +294,19 @@ class Movement:
         return reachable
 
     @staticmethod
-    def get_reachable_tiles(game_state: GameState, unit: Unit) -> set:
+    def get_reachable_tiles(
+        game_state: GameState, unit: Unit, zone: Optional[ControlZone] = None
+    ) -> set:
         """
         Récupère toutes les tuiles accessibles pour une unité donnée.
 
         Utilise maintenant Dijkstra pour respecter les coûts de terrain !
+        Ne tient compte que des unités vues par son royaume : rien ne trahit les autres.
 
         Args:
-            map_: L'objet Map
+            game_state: L'état du jeu
             unit: L'unité à vérifier
+            zone: zones de contrôle que connaît son royaume, si elles sont déjà calculées
 
         Returns:
             set: IDs des tuiles accessibles
@@ -277,47 +320,53 @@ class Movement:
         # Utiliser Dijkstra au lieu du BFS simple
         if unit.FLY :
             return Movement.get_reachable_tiles_fly(game_state,unit)
-        else:
-            max_distance = unit.max_distance + kingdom_effect(game_state, unit.owner, "movement_bonus")
+        return Movement._plan(game_state, unit, zone or ControlZone(game_state, unit.owner))[0]
 
-            distances = Movement.dijkstra_reachable(
-                map_, unit.tile_id, max_distance, unit.unit_type, unit.owner
-            )
+    @staticmethod
+    def _plan(game_state: GameState, unit: Unit, zone: ControlZone) -> tuple:
+        """Tuiles accessibles à une unité terrestre ou navale, et {tuile: tuile précédente}."""
+        map_ = game_state.map
+        max_distance = unit.max_distance + kingdom_effect(game_state, unit.owner, "movement_bonus")
 
-            # Retourner toutes les tuiles accessibles
-            reachable = set()
-            for tile_id, movement_cost in distances.items():
-                # On exclut la tuile de départ (distance > 0)
-                if movement_cost == 0:
+        distances, previous = Movement._dijkstra(
+            map_, unit.tile_id, max_distance, unit.unit_type, unit.owner, zone
+        )
+
+        # Retourner toutes les tuiles accessibles
+        reachable = set()
+        for tile_id, movement_cost in distances.items():
+            # On exclut la tuile de départ (distance > 0)
+            if movement_cost == 0:
+                continue
+
+            # La terra incognita affichée est celle du joueur : elle ne borne pas les IA
+            if (
+                game_state.use_ti
+                and unit.owner == game_state.current_player
+                and not (game_state.discovered & (1 << tile_id))
+            ):
                     continue
 
-                # La terra incognita affichée est celle du joueur : elle ne borne pas les IA
-                if (
-                    game_state.use_ti
-                    and unit.owner == game_state.current_player
-                    and not (game_state.discovered & (1 << tile_id))
-                ):
-                        continue
+            # On ne dépasse pas le mouvement max
+            if movement_cost > max_distance:
+                continue
 
-                # On ne dépasse pas le mouvement max
-                if movement_cost > max_distance:
-                    continue
+            tile = map_.tiles[tile_id]
 
-                tile = map_.tiles[tile_id]
+            # On ne peut pas aller sur une tuile avec une unité (les étrangères visibles
+            # sont déjà écartées)
+            if any(other.owner == unit.owner for other in tile.units):
+                continue
 
-                # On ne peut pas aller sur une tuile avec une unité
-                if tile.has_units():
-                    continue
+            # On respecte l'affinité avec la terre et avec l'eau
+            if not unit.land_affinity and not tile.is_water():
+                continue
+            if not unit.water_affinity and tile.is_water():
+                continue
 
-                # On respecte l'affinité avec la terre et avec l'eau
-                if not unit.land_affinity and not tile.is_water():
-                    continue
-                if not unit.water_affinity and tile.is_water():
-                    continue
+            reachable.add(tile_id)
 
-                reachable.add(tile_id)
-
-        return reachable
+        return reachable, previous
 
 
     #Pour animations
@@ -359,7 +408,11 @@ class Movement:
         if target_tile_id not in distances:
             return []  # Pas de chemin trouvé
 
-        # Remonter les prédécesseurs depuis la cible
+        return Movement._trace(previous, start_tile_id, target_tile_id)
+
+    @staticmethod
+    def _trace(previous: dict, start_tile_id: int, target_tile_id: int) -> list:
+        """Remonte les prédécesseurs depuis la cible pour donner le chemin."""
         path = [target_tile_id]
         while path[-1] != start_tile_id:
             path.append(previous[path[-1]])
@@ -473,7 +526,7 @@ class Movement:
         1. Vérifier que l'unité peut bouger
         2. Vérifier que la tuile cible est accessible
         3. Retirer l'unité de son ancienne tuile
-        4. Ajouter l'unité à la nouvelle tuile
+        4. Ajouter l'unité à la nouvelle tuile, ou à celle où un ennemi caché l'arrête
         5. Marquer l'unité comme ayant bougé
 
         Args:
@@ -486,17 +539,44 @@ class Movement:
 
         Author : Xavier
         """
+        return bool(Movement.follow_path(state, unit, target_tile_id))
+
+    @staticmethod
+    def follow_path(
+        state: GameState, unit: Unit, target_tile_id: int, zone: Optional[ControlZone] = None
+    ) -> list:
+        """
+        Déplace une unité comme execute_move. `zone` : comme get_reachable_tiles.
+
+        Returns:
+            list: tuiles parcourues, de l'origine à celle où l'unité se trouve désormais ;
+                vide si le mouvement est refusé
+        """
         map_ = state.map
 
         # Vérifier que l'unité peut bouger
         if not unit.can_move():
             print(f"❌ L'unité {unit.id} ne peut pas bouger ce tour")
-            return False
+            return []
 
         # Vérifier que la nouvelle tuile est accessible
-        if target_tile_id not in Movement.get_reachable_tiles(state, unit):
+        if unit.FLY:
+            reachable, previous = Movement.get_reachable_tiles_fly(state, unit), {}
+        else:
+            reachable, previous = Movement._plan(
+                state, unit, zone or ControlZone(state, unit.owner)
+            )
+        if target_tile_id not in reachable:
             print(f"❌ La tuile {target_tile_id} n'est pas accessible pour l'unité {unit.id}")
-            return False
+            return []
+
+        path = [unit.tile_id, target_tile_id]
+        if not unit.FLY:
+            path = Movement._trace(previous, unit.tile_id, target_tile_id)
+            path = Movement._interrupted(state, unit, path)
+            if len(path) < 2:
+                return []
+        target_tile_id = path[-1]
 
         # Retirer de l'ancienne tuile
         old_tile = map_.tiles[unit.tile_id]
@@ -509,4 +589,21 @@ class Movement:
         # Marquer comme ayant bougé
         unit.move_to_tile(target_tile_id)
 
-        return True
+        return path
+
+    @staticmethod
+    def _interrupted(state: GameState, unit: Unit, path: list) -> list:
+        """Écourte un trajet prévu là où l'arrête ce que le royaume ne voyait pas."""
+        map_ = state.map
+        reality = ControlZone.actual(state, unit.owner)
+        for i, tile_id in enumerate(path[1:], 1):
+            if reality.occupies(map_.tiles[tile_id]):
+                path = path[:i]
+                break
+            if reality.stops_at(map_.tiles[tile_id]):
+                path = path[:i + 1]
+                break
+        # Un allié posté sur le trajet aurait vu l'ennemi : par prudence, ne jamais s'empiler
+        while len(path) > 1 and map_.tiles[path[-1]].units:
+            path.pop()
+        return path

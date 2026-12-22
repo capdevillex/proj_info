@@ -11,6 +11,7 @@ import math
 from typing import Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from core.placement import hop_distances
+from core.systems.control_zone import ControlZone
 from core.systems.movement import Movement
 from world.biome import Biome
 from world.technology import kingdom_effect
@@ -50,6 +51,7 @@ class WorldView:
         self._balls: Dict[Tuple[int, int], int] = {}  # le même, en masque
         self._territories: Dict[Tuple[int, int], Tuple[int, int]] = {}
         self._fields: Dict[Tuple[FrozenSet[int], UnitType], Dict[int, float]] = {}
+        self._rings: Optional[Dict[int, FrozenSet[int]]] = None  # voir fort_rings
         self._reach: Dict[int, Set[int]] = {}  # id d'unité -> tuiles accessibles, jusqu'à la prochaine action
         self._costs: Dict[UnitType, Dict[int, float]] = {}  # coût d'entrée des tuiles, hors routes
 
@@ -59,6 +61,7 @@ class WorldView:
         self.state, self.engine, self.tiles = state, engine, state.map.tiles
         self._learn(engine.refresh_discovery(self.kingdom_id))
         self._fields.clear()
+        self._rings = None
         self.vision_bonus = int(self.effect("vision_bonus"))
         self.movement_bonus = self.effect("movement_bonus")
         self.refresh()
@@ -80,6 +83,7 @@ class WorldView:
         for city in self.cities:
             visible |= self._city_masks(city)[1]
         self.visible = visible
+        self.zone = ControlZone(state, me, visible)  # zones de contrôle ennemies
         self._learn(self._known_mask | visible)
 
         self.enemies = {
@@ -164,6 +168,14 @@ class WorldView:
         """Distances en nombre de tuiles."""
         return hop_distances(self.state.map, sources, limit, passable)
 
+    def fort_rings(self, unit_type: UnitType) -> Dict[int, FrozenSet[int]]:
+        """Tuiles entre lesquelles les forts ennemis connus interdisent à ce type de passer."""
+        if UNIT_CLASS_MAP[unit_type].BASE_ATTACK <= 0:
+            return {}
+        if self._rings is None:
+            self._rings = self.zone.fort_rings()
+        return self._rings
+
     def field(self, sources: Iterable[int], unit_type: UnitType = UnitType.SOLDIER) -> Dict[int, float]:
         """Coût de trajet de chaque tuile découverte vers la plus proche des sources.
 
@@ -177,6 +189,7 @@ class WorldView:
             by_biome = {b: Movement.get_movement_cost(b, unit_type) for b in Biome}
             self._costs[unit_type] = {t: by_biome[tile.biome] for t, tile in self.tiles.items()}
         costs, tiles, known = self._costs[unit_type], self.tiles, self.known
+        rings, no_fort = self.fort_rings(unit_type), frozenset()
 
         distances = {t: 0.0 for t in key[0]}
         heap = [(0.0, t) for t in sorted(key[0])]
@@ -192,7 +205,10 @@ class WorldView:
             elif tile.constructions and Movement.has_road(tile):
                 cost /= Movement.ROAD_COST_DIVISOR
             distance += cost
+            forts = rings.get(current, no_fort)
             for neighbor in tile.neighbors:
+                if forts and forts & rings.get(neighbor, no_fort):
+                    continue
                 if distance < distances.get(neighbor, math.inf) and neighbor in known:
                     if costs[neighbor] < math.inf:
                         distances[neighbor] = distance
@@ -213,11 +229,13 @@ class WorldView:
     def reach(self, unit) -> Set[int]:
         """Tuiles découvertes où l'unité peut aller ce tour-ci."""
         if unit.id not in self._reach:
-            self._reach[unit.id] = Movement.get_reachable_tiles(self.state, unit) & self.known
+            self._reach[unit.id] = (
+                Movement.get_reachable_tiles(self.state, unit, self.zone) & self.known
+            )
         return self._reach[unit.id]
 
     def move(self, unit, tile_id: int) -> bool:
-        if not self.engine.move_unit(unit, tile_id):
+        if not self.engine.move_unit(unit, tile_id, self.zone):
             return False
         self.refresh()
         return True

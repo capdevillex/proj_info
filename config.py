@@ -94,6 +94,11 @@ class GameConfig:
     CITY_CONVERSION_PER_INHABITANT = 2  # unités transformées par habitant
     CITY_CONVERSION_RATE = 10  # unités de ressource pour une pièce d'or
 
+    # Zones de contrôle : ce qui arrête un ennemi sur les tuiles voisines (voir
+    # core/systems/control_zone.py)
+    UNIT_CONTROL_ZONE = True  # les unités armées, hors avions
+    FORT_CONTROL_ZONE = True  # les forts, même sans garnison
+
     # Routes maritimes (voir core/systems/sea_routes.py)
     SEA_ROUTE_RANGE = 3  # tuiles d'eau au plus entre deux ports qui se relient
 

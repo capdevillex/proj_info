@@ -3,12 +3,13 @@ import random
 
 import pytest
 
-from ai_helpers import make_grid_map, make_state
+from ai_helpers import add_city, make_grid_map, make_state
 from core.ai.paths import tiles_within, travel_costs, turns_to_reach
 from core.game_engine import GameEngine
+from core.systems.control_zone import EVERYTHING, ControlZone
 from core.systems.movement import Movement
 from world.biome import Biome
-from world.construction import Road
+from world.construction import Fort, Road
 from world.unit import UnitType
 
 W, H = 9, 7
@@ -40,11 +41,29 @@ def test_tiles_within_matches_the_engine(seed):
     for tile_id in rng.sample(range(1, W * H), 12):
         if not map_.tiles[tile_id].is_water():
             engine.spawn_unit(UnitType.SOLDIER, tile_id, owner=rng.choice([0, 1]))
+    fort = next(t for t in (1, 2, W, W + 1) if not map_.tiles[t].is_water())
+    map_.tiles[fort].constructions.append(Fort(map_.tiles[fort]))
+    add_city(engine.state, 0, fort)
     blocked = {u.tile_id for u in engine.state.units if u.owner == 0}
     occupied = {u.tile_id for u in engine.state.units}
+    zone = ControlZone(engine.state, 1, EVERYTHING)
+    stops = zone.tiles_held_by_units() | zone.tiles_held_by_forts()
+    barred = Movement.barred_steps(map_, 0, unit.unit_type, zone)
 
-    reach = tiles_within(map_.tiles, 0, entry_costs(map_, UnitType.CAVALRY), unit.max_distance, blocked)
-    assert reach - occupied == Movement.get_reachable_tiles(engine.state, unit)
+    reach = tiles_within(
+        map_.tiles, 0, entry_costs(map_, UnitType.CAVALRY), unit.max_distance, blocked, stops, barred
+    )
+    assert reach - occupied == Movement.get_reachable_tiles(engine.state, unit, zone)
+
+
+def test_travel_goes_around_forts():
+    """Entre deux tuiles d'un même fort, le trajet ressort de sa zone ou passe par le fort."""
+    map_ = make_grid_map(5, 5)
+    costs = entry_costs(map_, UnitType.SOLDIER)
+    rings = {t: frozenset({12}) for t in (6, 7, 8, 11, 13)}
+    assert travel_costs(map_.tiles, [8], costs)[6] == 2
+    assert travel_costs(map_.tiles, [8], costs, rings=rings)[6] == 4
+    assert turns_to_reach(map_.tiles, [8], costs, 2, 3, rings)[6] == 2
 
 
 def test_travel_costs_reads_the_trip_towards_the_source():

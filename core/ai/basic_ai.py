@@ -22,6 +22,7 @@ from core.ai.base_ai import BaseAI
 from core.ai.local_economy import link_cities, recruit, upgrade_warehouses
 from core.placement import hop_distances, resource_level
 from core.systems.combat import Combat
+from core.systems.control_zone import ControlZone
 from core.systems.movement import Movement
 from world.biome import Biome
 from world.resources import Resource
@@ -106,6 +107,8 @@ class BasicAI(BaseAI):
         self._known_mask = 0
         self.known: Set[int] = set()  # ids des tuiles découvertes
         self._fields: Dict[tuple, Dict[int, float]] = {}
+        self._rings: Optional[Dict[int, FrozenSet[int]]] = None  # voir fort_rings
+        self._zone: Optional[ControlZone] = None  # voir control_zone
         self._wealth: Dict[int, float] = {}
 
     # ---------- Déroulé du tour ----------
@@ -113,6 +116,7 @@ class BasicAI(BaseAI):
     def play_turn(self, state, engine) -> None:
         self.state, self.engine = state, engine
         self._fields.clear()
+        self._rings = None
         self._wealth.clear()
         self.observe()
         self.manage_constructions()
@@ -126,6 +130,7 @@ class BasicAI(BaseAI):
         """Rafraîchit ce que le royaume voit et ce qu'il a découvert."""
         discovered = self.engine.refresh_discovery(self.kingdom_id)
         self.visible = self.get_visible_tiles(self.state)
+        self._zone = None
 
         new_tiles = discovered & ~self._known_mask
         while new_tiles:
@@ -509,7 +514,7 @@ class BasicAI(BaseAI):
         if unit.FLY or not targets or not unit.can_move():
             return False
         for tile_id in sorted(targets & self.reachable(unit)):
-            if self.engine.move_unit(unit, tile_id):
+            if self.engine.move_unit(unit, tile_id, self.control_zone()):
                 self.observe()
                 return True
         return False
@@ -586,7 +591,21 @@ class BasicAI(BaseAI):
 
     def reachable(self, unit) -> Set[int]:
         """Tuiles découvertes où l'unité peut aller ce tour-ci."""
-        return Movement.get_reachable_tiles(self.state, unit) & self.known
+        return Movement.get_reachable_tiles(self.state, unit, self.control_zone()) & self.known
+
+    def fort_rings(self, unit_type: UnitType) -> Dict[int, FrozenSet[int]]:
+        """Tuiles entre lesquelles les forts ennemis connus interdisent à ce type de passer."""
+        if UNIT_CLASS_MAP[unit_type].BASE_ATTACK <= 0:
+            return {}
+        if self._rings is None:
+            self._rings = self.control_zone().fort_rings()
+        return self._rings
+
+    def control_zone(self) -> ControlZone:
+        """Zones de contrôle ennemies, d'après ce que le royaume voit en ce moment."""
+        if self._zone is None:
+            self._zone = ControlZone(self.state, self.kingdom_id, self.visible)
+        return self._zone
 
     def step_towards(self, unit, targets: Iterable[int]) -> bool:
         """Déplace l'unité vers la plus proche des cibles, si cela l'en rapproche."""
@@ -600,7 +619,7 @@ class BasicAI(BaseAI):
         if not options:
             return False
         distance, tile_id = min(options)
-        if distance >= here or not self.engine.move_unit(unit, tile_id):
+        if distance >= here or not self.engine.move_unit(unit, tile_id, self.control_zone()):
             return False
         self.observe()
         return True
@@ -617,7 +636,7 @@ class BasicAI(BaseAI):
         if key in self._fields:
             return self._fields[key]
 
-        tiles = self.state.map.tiles
+        tiles, rings, no_fort = self.state.map.tiles, self.fort_rings(unit_type), frozenset()
         costs = {b: Movement.get_movement_cost(b, unit_type) for b in Biome}
         # Une cible peut être inaccessible en soi (bateau en mer) : on s'en approche seulement
         costs = {b: 1.0 if cost == math.inf else cost for b, cost in costs.items()}
@@ -631,7 +650,10 @@ class BasicAI(BaseAI):
             next_distance = distance + costs[tiles[current].biome]
             if next_distance > limit:
                 continue
+            forts = rings.get(current, no_fort)
             for neighbor in tiles[current].neighbors:
+                if forts and forts & rings.get(neighbor, no_fort):
+                    continue
                 if neighbor not in self.known or not self._can_enter(unit_type, tiles[neighbor]):
                     continue
                 if next_distance < distances.get(neighbor, math.inf):

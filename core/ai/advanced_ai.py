@@ -86,6 +86,7 @@ class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
         """Oublie les calculs du tour précédent."""
         for cache in (self._fields, self._wealth, self._costs, self._returns, self._yields):
             cache.clear()
+        self._rings = None
         alive = {u.id for u in self.get_own_units(self.state) if u.unit_type == UnitType.COLON}
         self._claimed_sites = {u: s for u, s in self._claimed_sites.items() if u in alive}
         self._turn_open = False
@@ -143,6 +144,7 @@ class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
         self.visible |= seen
         self._learn(seen)
         self._observed.clear()
+        self._zone = None
         self.tactics.watch(u for u in self.visible_enemies() if is_military(u))
         for city in self.state.cities:
             if city.owner == self.kingdom_id or any(self._sees(t) for t in city.tile_ids):
