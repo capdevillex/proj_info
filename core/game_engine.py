@@ -5,7 +5,7 @@ from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events, Trade
 from core.systems.networks import Network, city_networks, network_of
 from core.ai.base_ai import BaseAI
-from core.placement import hop_distances, hops_by_land, pick_city_state_tile, viable_start_tiles
+from core.placement import hop_distances, pick_city_state_tile, too_close_tiles, viable_start_tiles
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.construction import CONSTRUCTION_CLASSES, available_constructions
 from world.city import City
@@ -595,7 +595,7 @@ class GameEngine:
             return "Impossible de fonder une ville sur l'eau"
         if any(tile_id in city.tile_ids for city in self.state.cities):
             return "Cette tuile appartient déjà à une ville"
-        too_close = hops_by_land(self.state.map, [tile_id], limit=gc.CITY_MIN_SPACING - 1)
+        too_close = too_close_tiles(self.state.map, tile_id)
         if any(city.center_tile_id in too_close for city in self.state.cities):
             return f"Une autre ville est à moins de {gc.CITY_MIN_SPACING} tuiles par la terre"
         return None

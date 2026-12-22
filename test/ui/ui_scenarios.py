@@ -22,6 +22,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 os.chdir(_ROOT)
 sys.path.insert(0, _ROOT)
 
+import numpy as np
 import pygame
 
 from config import GameConfig as gc
@@ -32,6 +33,7 @@ from core.systems.events import GameEvent
 from core.systems.logistics import Logistics
 from ui import main, ui_manager
 from ui.camera import Camera, world_to_screen
+from ui.city_sites import FOREIGN, OWN, hatch_codes
 from ui.end_screen import EndScreen
 from ui.labels import unit_label
 from ui.renderer import RenderPipeline
@@ -1112,6 +1114,80 @@ def the_menu_finds_the_colon_of_a_stack():
     assert [city.owner for city in state.cities] == [1]
 
 
+def _hatched_kinds(game, selector):
+    """Dessine la carte et rend les sortes de hachures présentes sur chaque tuile."""
+    renderer, sites = game.renderer, game.renderer._city_sites
+    sites._scaled = None
+    renderer.render(game.screen, game.state, game.camera, 2, None, 0.016, selector)
+    if sites._scaled is None:  # rien n'a été dessiné
+        return {}
+    surface, (left, top) = sites._image
+    ids = renderer.world.ids
+    kinds = {}
+    for y in range(surface.get_height()):
+        for x in range(surface.get_width()):
+            red, green, _, alpha = surface.get_at((x, y))
+            if alpha > 200:
+                kind = "rouge" if red > 2 * green else "gris"
+                kinds.setdefault(int(ids[top + y, left + x]), set()).add(kind)
+    return kinds
+
+
+def forbidden_sites_are_hatched_for_a_colon():
+    """Gris pour ses villes, rouge pour les autres, rien sur l'eau ni sans colon sélectionné."""
+    game = Game()
+    state, engine = game.state, game.engine
+    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    capital = game.found_player_city()
+    tiles = game.free_land_tiles()
+    far = max(tiles, key=lambda t: state.map.dist(capital.center_tile_id, t.id))
+    foreign_city = City("Loin", 1, far.id, state)
+    state.add_city(foreign_city)
+    colon = engine.spawn_unit(UnitType.COLON, capital.center_tile_id, 0)
+    selector = UnitSelector()
+    main._select_unit(colon, game.ui, selector)
+
+    # Mode Joueur : la ville étrangère, inconnue, ne se trahit pas
+    game.renderer.clear_cache()
+    kinds = _hatched_kinds(game, selector)
+    assert kinds and all(kind == {"gris"} for kind in kinds.values())
+    assert all(state.discovered >> tile_id & 1 for tile_id in kinds)
+
+    # Mode Admin : toutes les terres refusées, et elles seules
+    game.ui.set_view_mode(ViewMode.ADMIN)
+    kinds = _hatched_kinds(game, selector)
+    refused = {t.id for t in state.map.tiles.values()
+               if not t.is_water() and engine.found_city_error(t.id)}
+    assert set(kinds) == refused
+    assert kinds[far.id] == {"rouge"} and {"gris"} in kinds.values()
+    assert all(len(kind) == 1 for kind in kinds.values())
+
+    # L'image ne change qu'avec les villes, et disparaît avec la sélection
+    image = game.renderer._city_sites._image
+    game.renderer.clear_cache()
+    _hatched_kinds(game, selector)
+    assert game.renderer._city_sites._image is image
+    foreign_city.owner = 0
+    game.renderer.clear_cache()
+    assert _hatched_kinds(game, selector)[far.id] == {"gris"}
+    selector.deselect_unit()
+    assert not _hatched_kinds(game, selector)
+    soldier = engine.spawn_unit(UnitType.SOLDIER, tiles[0].id, 0)
+    selector.select_unit(soldier, state)
+    assert not _hatched_kinds(game, selector)
+
+
+def hatchings_differ_without_color():
+    """Les deux hachures ont des traits de sens opposés, même sur une carte réduite."""
+    for step in (1, 2):
+        codes = {kind: hatch_codes(np.full((64, 64), kind, np.uint8), step) for kind in (OWN, FOREIGN)}
+        rising, falling = codes[OWN] == OWN, codes[FOREIGN] == FOREIGN
+        assert 0 < rising.mean() < 0.3 and 0 < falling.mean() < 0.3
+        assert (rising[step:, :-step] == rising[:-step, step:]).all()
+        assert (falling[step:, step:] == falling[:-step, :-step]).all()
+        assert not (rising[step:, step:] == rising[:-step, :-step]).all()
+
+
 def research_shortcuts():
     """T ouvre le panneau, Échap ne ferme que lui, à travers la vraie boucle de jeu."""
     seen = []
@@ -1404,6 +1480,8 @@ SCENARIOS = {
         cities_are_founded_from_the_menu,
         refused_foundation_stays_in_the_menu,
         the_menu_finds_the_colon_of_a_stack,
+        forbidden_sites_are_hatched_for_a_colon,
+        hatchings_differ_without_color,
         new_game_deselects_the_unit,
         start_screen_with_the_mouse,
         start_screen_with_the_keyboard,

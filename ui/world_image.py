@@ -48,7 +48,7 @@ def city_sprite(population: int) -> str:
     return [name for minimum, name in CITY_SPRITES if population >= minimum or minimum == 1][-1]
 
 
-def _neighbour_differs(values):
+def neighbour_differs(values):
     """Pixels dont l'un des quatre voisins a une autre valeur."""
     differs = np.zeros(values.shape, dtype=bool)
     rows = values[1:] != values[:-1]
@@ -93,9 +93,9 @@ def territory_codes(owner_of, city_of, ids):
     """
     owner = owner_of[ids]
     owned = owner > 0
-    outline = _neighbour_differs(owner) & owned
+    outline = neighbour_differs(owner) & owned
     border = _grow(_grow(outline)) & owned
-    line = _neighbour_differs(city_of[ids]) & owned
+    line = neighbour_differs(city_of[ids]) & owned
     codes = np.where(owned, owner * 3 - 1, 0).astype(np.uint16)
     codes += line & ~border
     codes[border] += 2
@@ -124,7 +124,7 @@ def fog_codes(fog_of, ids, texture):
     """
     codes = fog_of[ids]
     unknown = codes == 2
-    rim = _neighbour_differs(unknown) & unknown
+    rim = neighbour_differs(unknown) & unknown
     codes += (texture >> 6) * unknown
     codes[rim] = len(_FOG_COLORS) - 1
     return codes
@@ -314,8 +314,8 @@ def highlight_surface(ids, tiles, fill, edge):
     inside = np.isin(window, [tile.id for tile in tiles])
     per_tile = np.where(inside, window, -1)
     codes = inside.astype(np.uint8)
-    codes[_neighbour_differs(per_tile) & inside] = 2
-    codes[_neighbour_differs(inside) & inside] = 3
+    codes[neighbour_differs(per_tile) & inside] = 2
+    codes[neighbour_differs(inside) & inside] = 3
     inner = (*edge[:3], (fill[3] + edge[3]) // 2)
     surface = pygame.Surface(codes.shape[::-1], pygame.SRCALPHA)
     paint_codes(surface, codes, [(0, 0, 0, 0), fill, inner, edge])

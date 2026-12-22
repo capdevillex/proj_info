@@ -198,6 +198,18 @@ class Bench:
         finally:
             self.selector.deselect_unit()
 
+    def colon(self, zoom):
+        """Colon sélectionné, donc carte hachurée, caméra en déplacement."""
+        from world.unit import create_unit
+
+        city = next(c for c in self.state.cities if c.owner == self.state.current_player)
+        colon = create_unit(self.main.UnitType.COLON, city.center_tile_id, city.owner)
+        self.selector.select_unit(colon, self.state)
+        try:
+            return self.pan(zoom)
+        finally:
+            self.selector.deselect_unit()
+
     def after_action(self, zoom):
         """Image qui suit une action du joueur : une unité bouge et les caches sont vidés."""
         self.look(zoom)
@@ -249,6 +261,8 @@ class Bench:
             "pan_zoom10": lambda: self.pan(10),
             "zoom": self.zoom_sweep,
             "selection_zoom3": lambda: self.selection(3),
+            "colon_zoom1": lambda: self.colon(1),
+            "colon_zoom3": lambda: self.colon(3),
             "animations_zoom1": lambda: self.animations(1),
             "animations_zoom3": lambda: self.animations(3),
             "animations_zoom10": lambda: self.animations(10),

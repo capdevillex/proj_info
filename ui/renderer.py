@@ -13,11 +13,13 @@ from core.systems.logistics import Logistics
 from ui.animation import Animator, idle_lift, unit_shift
 from ui.animation_sprites import TransformCache, effect_image
 from ui.camera import world_to_screen
+from ui.city_sites import CitySites
 from ui.labels import kingdom_map_label
 from ui.sprites import load_image, scaled_team_image, shade, team_image
 from ui.terrain import PIXELS_PER_CELL
 from ui.view_mode import is_tile_known, visible_units
 from ui.world_image import WorldImage, highlight_surface
+from world.unit import UnitType
 
 # Images des unités, par nom de UnitType. Un type absent reçoit un repli générique.
 UNIT_SPRITES = {
@@ -115,6 +117,7 @@ class RenderPipeline:
         self._still_frames = 0
 
         self._highlights = {}  # usage -> (clé, surface, position)
+        self._city_sites = CitySites()  # hachures affichées avec un colon sélectionné
         self._labels = {}  # (nom, couleur, petite) -> surface
         self._units = {}  # (type, couleur, facteur, épuisée) -> (image, socle)
         self._supply_icons = {}  # facteur -> icône « hors ravitaillement »
@@ -135,6 +138,7 @@ class RenderPipeline:
         """
         self._stale = True
         self._supplied_tiles = None
+        self._city_sites.mark_stale()
 
     def clear_effects(self):
         """Oublie les animations et les dégâts affichés, qui trahiraient la partie d'avant."""
@@ -217,7 +221,7 @@ class RenderPipeline:
     # --- Surbrillances ---
 
     def render_highlights(self, screen, game_state, view, hovered_tile, selector=None):
-        """Dessine les tuiles accessibles, attaquables et survolée."""
+        """Dessine les tuiles accessibles, attaquables, interdites à un colon, et survolée."""
         tiles = game_state.map.tiles
         if selector is not None and selector.is_unit_selected():
             for usage, tile_ids, colors in (
@@ -225,6 +229,9 @@ class RenderPipeline:
                 ("attackable", selector.get_attackable_tiles(), _ATTACKABLE),
             ):
                 self._draw_highlight(screen, view, usage, frozenset(tile_ids), tiles, colors)
+            unit = selector.selected_unit
+            if unit.unit_type is UnitType.COLON:
+                self._city_sites.draw(screen, game_state, self.world.ids, view, unit.owner)
         if hovered_tile is not None and is_tile_known(game_state, hovered_tile.id):
             self._draw_highlight(
                 screen, view, "hover", frozenset((hovered_tile.id,)), tiles, _HOVER

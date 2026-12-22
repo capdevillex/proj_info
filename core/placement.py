@@ -6,7 +6,7 @@ place les unités et les villes.
 """
 
 from collections import deque
-from typing import Callable, Dict, Iterable, List, Optional, Set
+from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from config import GameConfig as gc
 from world.resources import Resource
@@ -46,6 +46,41 @@ def hop_distances(
 def hops_by_land(map_, sources: Iterable[int], limit: Optional[int] = None) -> Dict[int, int]:
     """Comme hop_distances, sans jamais traverser l'eau : c'est la distance entre deux villes."""
     return hop_distances(map_, sources, limit, lambda t: not map_.tiles[t].is_water())
+
+
+def too_close_tiles(map_, tile_id: int) -> Set[int]:
+    """Tuiles trop proches de celle-ci, par la terre, pour porter chacune un centre de ville."""
+    return set(hops_by_land(map_, [tile_id], limit=gc.CITY_MIN_SPACING - 1))
+
+
+def forbidden_city_sites(
+    map_, cities, owner: int, is_known: Callable[[int], bool] = lambda tile_id: True
+) -> Tuple[Set[int], Set[int]]:
+    """Terres où un royaume ne peut pas fonder, selon les villes qui l'en empêchent.
+
+    Ce sont les refus de GameEngine.found_city_error, vus depuis les villes : leur territoire,
+    et les alentours de leur centre.
+
+    Args:
+        owner: royaume qui voudrait fonder
+        is_known: filtre sur l'id des tuiles connues. Une ville dont le centre est inconnu
+            n'interdit que les tuiles connues de son territoire.
+
+    Returns:
+        (tuiles interdites par ses propres villes, tuiles interdites par celles des autres),
+        une tuile interdite par les deux n'étant que dans la seconde
+    """
+    own, foreign = set(), set()
+    for city in cities:
+        sites = own if city.owner == owner else foreign
+        sites |= city.tile_ids
+        if is_known(city.center_tile_id):
+            sites |= too_close_tiles(map_, city.center_tile_id)
+    own -= foreign
+    return tuple(
+        {t for t in sites if is_known(t) and not map_.tiles[t].is_water()}
+        for sites in (own, foreign)
+    )
 
 
 def land_masses(map_) -> List[Set[int]]:
