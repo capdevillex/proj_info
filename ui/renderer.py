@@ -270,7 +270,7 @@ class RenderPipeline:
         chaque action et fin de tour. L'ensemble est vide pour un royaume sans ville,
         qui est exempté d'attrition, comme les unités volantes.
         """
-        if unit.owner != game_state.current_player or unit.FLY:
+        if unit.owner != game_state.current_player or unit.FLY or unit.SELF_SUPPLIED:
             return False
         if self._supplied_tiles is None:
             self._supplied_tiles = Logistics.get_supplied_tiles(game_state, unit.owner)

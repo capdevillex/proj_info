@@ -135,7 +135,7 @@ class MarchMixin:
 
     def _sustainable(self, unit, tile_ids: Iterable[int]) -> Set[int]:
         """Tuiles où l'unité peut finir son tour et d'où elle rentrera avant l'attrition."""
-        if unit.FLY or unit.unit_type == UnitType.COLON or not self.get_own_cities(self.state):
+        if unit.FLY or unit.SELF_SUPPLIED or not self.get_own_cities(self.state):
             return set(tile_ids)
         margin = max(0, Logistics.GRACE_TURNS - unit.turns_without_supply)
         turns = self._return_turns(unit)

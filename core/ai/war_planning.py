@@ -227,7 +227,7 @@ class WarMixin:
         """Va vers l'inconnu, sans s'éloigner du ravitaillement ni suivre un autre éclaireur."""
         tiles = self.state.map.tiles
         costs = self._entry_costs(unit.unit_type)
-        bound = self.supplied and not unit.FLY and unit.unit_type != UnitType.COLON
+        bound = self.supplied and not unit.FLY and not unit.SELF_SUPPLIED
         turns = self._return_turns(unit) if bound else None
         frontier = [
             t

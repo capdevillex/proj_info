@@ -16,6 +16,8 @@ Vérifier la mise à l’échelle de l’interface sur un écran 4K sous Wayland
 
 ----------FAIT-----------------
 
+Les colons sont exemptés de l’attrition et des alertes de ravitaillement.
+
 Économie par ville
     Inventaire propre à chaque ville (20 par ressource, 100 or)
     Entrepôts à trois niveaux (+10/+20/+35 par ressource, +25/+50/+75 or)

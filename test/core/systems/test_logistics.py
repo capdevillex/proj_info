@@ -2,7 +2,7 @@
 import pytest
 from world.city import City
 from world.construction import Farm, Road
-from world.unit import Soldier, Plane, Boat
+from world.unit import Soldier, Plane, Boat, Colon
 from core.systems.logistics import Logistics
 from helpers import make_linear_map, MockGameState
 
@@ -110,6 +110,14 @@ class TestUpdate:
         self.run(state, 20)
         assert plane.hp == Plane.BASE_HP
         assert homeless.hp == Soldier.BASE_HP
+
+    def test_colon_can_settle_far_from_an_existing_city(self, state):
+        colon = add_unit(state, Colon, 19)
+        assert colon.tile_id not in Logistics.get_supplied_tiles(state, colon.owner)
+        assert Logistics.is_supplied(state, colon)
+        self.run(state, 20)
+        assert colon.hp == Colon.BASE_HP
+        assert colon.turns_without_supply == 0
 
     def test_returns_dead_units(self, state):
         u = add_unit(state, Soldier, 19)

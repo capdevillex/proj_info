@@ -180,6 +180,7 @@ class Archer(Unit):
 
 class Colon(Unit):
     UNIT_TYPE      = UnitType.COLON
+    SELF_SUPPLIED  = True
     MAX_DISTANCE   = 1
     ATTACK_RANGE   = 0
     BASE_ATTACK    = 0

@@ -34,3 +34,11 @@ def test_old_save_without_counter_still_loads(saved_unit):
     saved_unit.write_text(json.dumps(data), encoding="utf-8")
     [unit] = load_game(str(saved_unit)).units
     assert unit.turns_without_supply == 0
+
+
+def test_old_colon_supply_warning_is_cleared_on_load(saved_unit):
+    data = json.loads(saved_unit.read_text(encoding="utf-8"))
+    data["units"][0]["type"] = "COLON"
+    saved_unit.write_text(json.dumps(data), encoding="utf-8")
+    [colon] = load_game(str(saved_unit)).units
+    assert colon.turns_without_supply == 0

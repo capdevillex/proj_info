@@ -3,7 +3,7 @@ Module de logistique : ravitaillement des unités et attrition.
 
 Le ravitaillement part des tuiles des villes d'un royaume, se prolonge le long
 des routes qui leur sont reliées, et rayonne de quelques tuiles autour de ce
-réseau. Une unité non volante qui reste trop longtemps en dehors perd des PV.
+réseau. Une unité dépendante du ravitaillement qui reste trop longtemps en dehors perd des PV.
 """
 
 from collections import deque
@@ -63,8 +63,8 @@ class Logistics:
         """
         Indique si une unité échappe à l'attrition.
 
-        C'est toujours le cas d'une unité volante ou d'un marchand, et de celles d'un royaume
-        sans ville (début de partie, avant que le colon ne s'installe).
+        Les colons, les marchands et les unités volantes sont autonomes.
+        Les royaumes sans ville sont aussi exemptés.
         """
         if Logistics._is_exempt(state, unit):
             return True
