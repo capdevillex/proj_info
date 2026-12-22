@@ -314,6 +314,9 @@ def construction_lines(state, construction_class, tile) -> tuple[Line, ...]:
         lines.append((f"Déplacement : coût divisé par {Movement.ROAD_COST_DIVISOR}", C_TEXT))
         lines.append(("Prolonge le ravitaillement des villes", C_TEXT))
         lines.append(("Les villes reliées partagent leurs matériaux", C_TEXT))
+    elif construction.name == "Port":
+        lines.append((f"Relie deux ports séparés par {gc.SEA_ROUTE_RANGE} tuiles d'eau au plus", C_TEXT))
+        lines.append(("Leurs villes partagent leurs matériaux", C_TEXT))
     elif construction.name == Combat.FORT_NAME:
         reduction = round((1 - Combat.FORT_DAMAGE_MODIFIER) * 100)
         lines.append((f"Dégâts subis sur la tuile : -{reduction} %", C_TEXT))

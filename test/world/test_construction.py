@@ -3,8 +3,8 @@ import pytest
 from world.biome import Biome
 from world.resources import Resource
 from world.construction import (
-    CONSTRUCTION_CLASSES, Farm, Fort, Mine, Scierie, Road, University,
-    available_constructions,
+    CONSTRUCTION_CLASSES, Farm, Fort, Mine, Port, Scierie, Road, University,
+    available_constructions, is_coastal,
 )
 from helpers import make_tile
 
@@ -192,6 +192,25 @@ class TestAvailableConstructions:
         t = make_tile(0)
         t.constructions.append(Farm(t))
         assert available_constructions(t, self.CITY) == [Road]
+
+    def test_port_only_on_the_coast_of_a_territory(self):
+        t = make_tile(0)
+        assert available_constructions(t, None, coastal=True) == [Road]
+        assert Port not in available_constructions(t, self.CITY)
+        assert available_constructions(t, self.CITY, coastal=True)[:2] == [Road, Port]
+
+    def test_building_leaves_road_and_port(self):
+        t = make_tile(0)
+        t.constructions.append(Farm(t))
+        assert available_constructions(t, self.CITY, coastal=True) == [Road, Port]
+        t.constructions.append(Port(t))
+        assert available_constructions(t, self.CITY, coastal=True) == [Road]
+
+    def test_coast_is_land_next_to_water(self):
+        land, shore, sea = make_tile(0), make_tile(1), make_tile(2, biome=Biome.WATER)
+        land.neighbors, shore.neighbors, sea.neighbors = {1}, {0, 2}, {1}
+        tiles = {0: land, 1: shore, 2: sea}
+        assert [is_coastal(t, tiles) for t in tiles.values()] == [False, True, False]
 
     def test_road_cannot_be_doubled(self):
         t = make_tile(0)

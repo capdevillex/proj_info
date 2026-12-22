@@ -90,6 +90,19 @@ class Road(Construction):
         )
 
 
+class Port(Construction):
+    """Relie sa ville par la mer à celles qui ont un port proche (core/systems/sea_routes.py)."""
+
+    # Payable par une seule ville sans entrepôt ; il en faut un à chaque bout, soit autant
+    # de bois que vingt tuiles de route
+    COST = {"wood": 10, "stone": 5}
+    UPKEEP = 1  # une liaison coûte deux pièces par tour, le double d'un marchand
+    IS_BUILDING = False
+
+    def __init__(self, tile: Tile):
+        super().__init__("Port", Port.COST, tile)
+
+
 class University(Construction):
     """Génère de la science, tant que le trésor du royaume peut la financer."""
 
@@ -114,6 +127,7 @@ class Fort(Construction):
 # Table nom affiché -> classe, unique source pour le moteur et la persistance.
 CONSTRUCTION_CLASSES = {
     "Route": Road,
+    "Port": Port,
     "Ferme": Farm,
     "Scierie": Scierie,
     "Mine": Mine,
@@ -125,16 +139,22 @@ CONSTRUCTION_CLASSES = {
 _MINE_RESOURCES = ("STONE", "IRON", "GOLD")
 
 
-def available_constructions(tile: Tile, owning_city) -> list[type]:
+def is_coastal(tile: Tile, tiles: dict) -> bool:
+    """Indique si une tuile terrestre borde au moins une tuile d'eau."""
+    return not tile.is_water() and any(tiles[n].is_water() for n in tile.neighbors)
+
+
+def available_constructions(tile: Tile, owning_city, coastal: bool = False) -> list[type]:
     """
     Liste les constructions autorisées sur une tuile, indépendamment de leur coût.
 
-    Une tuile porte au plus une route et un bâtiment. Hors du territoire d'une ville,
-    seule la route est possible. Rien ne se construit sur l'eau.
+    Une tuile porte au plus une route, un port et un bâtiment. Hors du territoire d'une
+    ville, seule la route est possible. Rien ne se construit sur l'eau.
 
     Args:
         tile: la tuile à aménager
         owning_city: la ville dont la tuile fait partie du territoire, ou None
+        coastal: la tuile borde l'eau (voir is_coastal), condition d'un port
 
     Returns:
         list[type]: classes de Construction, dans l'ordre d'affichage
@@ -145,7 +165,11 @@ def available_constructions(tile: Tile, owning_city) -> list[type]:
     options = []
     if not any(isinstance(c, Road) for c in tile.constructions):
         options.append(Road)
-    if owning_city is None or tile.building is not None:
+    if owning_city is None:
+        return options
+    if coastal and not any(isinstance(c, Port) for c in tile.constructions):
+        options.append(Port)
+    if tile.building is not None:
         return options
 
     if tile.biome in (Biome.PLAIN, Biome.FOREST):

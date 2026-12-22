@@ -1,10 +1,11 @@
 """
-Réseaux de villes : celles d'un royaume que la route relie partagent leurs matériaux.
+Réseaux de villes : celles d'un royaume que la route ou la mer relie partagent leurs matériaux.
 
 Deux villes sont reliées par une suite de tuiles voisines portant une route, dont une au
 moins dans le territoire de chacune, et de proche en proche par les autres villes du
-réseau. Une route dans le territoire d'un autre royaume ne relie rien. L'or, lui, est
-commun à tout le royaume.
+réseau. Un port vaut une route, et touche de plus les ports du royaume que la mer met à sa
+portée (voir sea_routes.py). Une route dans le territoire d'un autre royaume ne relie rien.
+L'or, lui, est commun à tout le royaume.
 
 Rien n'est stocké ici : un réseau est une vue sur les City.stock de ses villes. Ces parts
 sont rééquilibrées à chaque tour selon les capacités (Network.balance), si bien qu'un réseau
@@ -16,6 +17,7 @@ from typing import Dict, Iterator, List
 
 from config import GameConfig as gc
 from core.systems.movement import Movement
+from core.systems.sea_routes import has_port, sea_reach
 from core.treasury import MATERIALS, RESOURCES, shares, withdraw_shared
 from world.city import City
 
@@ -156,30 +158,46 @@ def all_networks(state) -> List[Network]:
 
 
 def _linked_cities(state, start: City, kingdom: List[City]) -> List[City]:
-    """Villes du royaume que la route relie à l'une d'elles, celle-ci comprise.
+    """Villes du royaume que la route ou la mer relie à l'une d'elles, celle-ci comprise.
 
-    Recalculé à chaque demande : le parcours ne visite que les routes du réseau, et rien
+    Recalculé à chaque demande : le parcours ne visite que les liens du réseau, et rien
     n'est à tenir à jour quand une route, un territoire ou une ville change.
     """
     if len(kingdom) == 1:
         return kingdom
-    tiles, has_road = state.map.tiles, Movement.has_road
-    roads = [t for t in start.tile_ids if t in tiles and has_road(tiles[t])]
-    if not roads:
+    tiles = state.map.tiles
+
+    def links_of(city):
+        return [t for t in city.tile_ids if t in tiles and _is_link(tiles[t])]
+
+    links = links_of(start)
+    if not links:
         return [start]
     city_at = {t: city for city in state.cities for t in city.tile_ids}
-    linked, seen = {start.id}, set(roads)
-    while roads:
-        for tile_id in tiles[roads.pop()].neighbors:
-            if tile_id in seen or not has_road(tiles[tile_id]):
+    linked, seen = {start.id}, set(links)
+    while links:
+        link = links.pop()
+        nearby = [n for n in tiles[link].neighbors if _is_link(tiles[n])]
+        if link in city_at and has_port(tiles[link]):
+            nearby += [n for n in sea_reach(tiles, link) if n in city_at and has_port(tiles[n])]
+        for tile_id in nearby:
+            if tile_id in seen:
                 continue
             city = city_at.get(tile_id)
-            if city is not None and city.owner != start.owner:
+            if city is None:
+                if not Movement.has_road(tiles[tile_id]):
+                    continue  # un port hors de tout territoire n'est à personne
+            elif city.owner != start.owner:
                 continue
             reached = [tile_id]
             if city is not None and city.id not in linked:
-                linked.add(city.id)  # ses autres routes comptent, même séparées de celle-ci
-                reached += [t for t in city.tile_ids if t not in seen and has_road(tiles[t])]
+                linked.add(city.id)  # ses autres liens comptent, même séparés de celui-ci
+                reached += [t for t in links_of(city) if t not in seen]
             seen.update(reached)
-            roads += reached
+            links += reached
     return [city for city in kingdom if city.id in linked]
+
+
+def _is_link(tile) -> bool:
+    """Indique si la tuile porte une route ou un port."""
+    return Movement.has_road(tile) or has_port(tile)

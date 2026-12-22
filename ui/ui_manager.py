@@ -79,7 +79,7 @@ from ui.view_mode import (
 from ui.widgets import banner, gauge, heading, keycap, keycap_width, pennant
 from ui.world_image import BUILDING_SPRITES
 from world.biome import Biome
-from world.construction import CONSTRUCTION_CLASSES, available_constructions
+from world.construction import CONSTRUCTION_CLASSES, available_constructions, is_coastal
 from world.technology import TECH_TREE
 from world.tile import Tile
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP, Soldier,Archer,Colon, Cavalry, Plane
@@ -800,9 +800,10 @@ class UIManager:
     def _construction_options(self, tile: Tile) -> list:
         """Constructions autorisées par le moteur sur la tuile."""
         names = {cls: name for name, cls in CONSTRUCTION_CLASSES.items()}
+        coastal = is_coastal(tile, self.game_engine.state.map.tiles)
         return [
             ("build", names[cls], cls.COST, names[cls])
-            for cls in available_constructions(tile, self._get_city_owning_tile(tile.id))
+            for cls in available_constructions(tile, self._get_city_owning_tile(tile.id), coastal)
         ]
 
     def _buy_unit_options(self, tile: Tile) -> list:

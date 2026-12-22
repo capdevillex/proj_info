@@ -9,7 +9,7 @@ from core.treasury import MATERIALS
 from core.ai.base_ai import BaseAI
 from core.placement import hop_distances, pick_city_state_tile, too_close_tiles, viable_start_tiles
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
-from world.construction import CONSTRUCTION_CLASSES, available_constructions
+from world.construction import CONSTRUCTION_CLASSES, available_constructions, is_coastal
 from world.city import City
 from world.biome import Biome
 from world.kingdom import Kingdom
@@ -823,7 +823,7 @@ class GameEngine:
         owning_city = next((c for c in self.state.cities if tile.id in c.tile_ids), None)
         if owning_city is not None and owning_city.owner != player:
             return False
-        if cls not in available_constructions(tile, owning_city):
+        if cls not in available_constructions(tile, owning_city, is_coastal(tile, self.state.map.tiles)):
             return False
 
         if not self.can_afford(player, cls.COST, tile.id):
