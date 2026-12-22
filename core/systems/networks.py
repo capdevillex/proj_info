@@ -83,13 +83,9 @@ class Network(Mapping):
         """Unités de ressources que les habitants du réseau peuvent changer en or par tour."""
         return sum(city.population for city in self.cities) * gc.CITY_CONVERSION_PER_INHABITANT
 
-    def convert_surplus(self) -> int:
-        """Transforme en or les ressources au-delà des minimums, les plus abondantes d'abord.
-
-        Returns:
-            L'or gagné. Un reste inférieur à une pièce compte pour le tour suivant.
-        """
-        surplus = {name: int(self[name] - self.reserve(name)) for name in MATERIALS}
+    def planned_conversion(self, stock: Mapping) -> Dict[str, int]:
+        """Unités qu'un tour changerait en or avec ce stock, les plus abondantes d'abord."""
+        surplus = {name: int(stock[name] - self.reserve(name)) for name in MATERIALS}
         taken = dict.fromkeys(MATERIALS, 0)
         for _ in range(self.conversion_limit):
             resource = max(surplus, key=surplus.get)
@@ -97,6 +93,15 @@ class Network(Mapping):
                 break
             surplus[resource] -= 1
             taken[resource] += 1
+        return taken
+
+    def convert_surplus(self) -> int:
+        """Transforme en or les ressources au-delà des minimums, les plus abondantes d'abord.
+
+        Returns:
+            L'or gagné. Un reste inférieur à une pièce compte pour le tour suivant.
+        """
+        taken = self.planned_conversion(self)
         self.pay(taken)
         units = sum(city.converted for city in self.cities) + sum(taken.values())
         for city in self.cities:

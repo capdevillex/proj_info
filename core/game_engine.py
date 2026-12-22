@@ -3,7 +3,9 @@ from typing import Callable, Dict, Iterable, List, Optional
 from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, UnitSpawned
 from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events, Trade
+from core.systems.forecast import warehouse_plan
 from core.systems.networks import Network, city_networks, network_of
+from core.treasury import MATERIALS
 from core.ai.base_ai import BaseAI
 from core.placement import hop_distances, pick_city_state_tile, too_close_tiles, viable_start_tiles
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
@@ -395,6 +397,23 @@ class GameEngine:
             return False
         network_of(self.state, city).set_reserve(resource, amount)
         return True
+
+    def set_all_reserves(self, resource: str, share: float, owner: int) -> bool:
+        """Fait garder à chaque réseau du royaume la même part (0 à 1) de sa capacité."""
+        if resource not in MATERIALS:
+            return False
+        for network in city_networks(self.state, owner):
+            network.set_reserve(resource, int(network.capacity(resource) * share))
+        return True
+
+    def upgrade_all_warehouses(self, owner: int) -> int:
+        """Améliore d'un niveau tous les entrepôts que warehouse_plan() retient.
+
+        Returns:
+            Le nombre d'entrepôts améliorés.
+        """
+        cities, _ = warehouse_plan(self.state, owner)
+        return sum(self.upgrade_warehouse(city, owner) for city in cities)
 
     # ========== GESTION DES TOURS ==========
 
