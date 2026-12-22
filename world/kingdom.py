@@ -23,6 +23,8 @@ class Kingdom:
     # Clés typiques : "aggression", "expansion", "defense", "exploration". (j'en sais rien, j'écris juste ce qui me vient à l'esprit)
     # Valeurs : float dans [0, 1] ; une valeur élevée augmente le poids de ce comportement.
     ai_params: dict = field(default_factory=dict)
+    # Cité-état : royaume IA à une seule ville, défensif et sans expansion.
+    is_city_state: bool = False
 
     # Arbre technologique (IDs de world/technology.py)
     researched: Set[str] = field(default_factory=set)

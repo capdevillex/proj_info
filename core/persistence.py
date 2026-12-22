@@ -57,6 +57,7 @@ def save_game(state: GameState, path: str) -> dict:
         "use_fow": state.use_fow,
         "discovered": state.discovered,
         "visibility": state.visibility,
+        "kingdom_discovered": {str(kid): m for kid, m in state.kingdom_discovered.items()},
         # Royaumes (joueur + IA)
         "kingdoms": [
             {
@@ -69,6 +70,7 @@ def save_game(state: GameState, path: str) -> dict:
                 "researched": sorted(k.researched),
                 "current_research": k.current_research,
                 "research_progress": k.research_progress,
+                "is_city_state": k.is_city_state,
             }
             for k in state.kingdoms
         ],
@@ -160,6 +162,9 @@ def load_game(path: str) -> GameState:
     state.use_fow = data["use_fow"]
     state.discovered = data["discovered"]
     state.visibility = data["visibility"]
+    state.kingdom_discovered = {
+        int(kid): mask for kid, mask in data.get("kingdom_discovered", {}).items()
+    }
 
     # Royaumes (on remplace le royaume joueur créé par défaut).
     state.kingdoms = [
@@ -173,6 +178,7 @@ def load_game(path: str) -> GameState:
             researched=set(k.get("researched", ())),
             current_research=k.get("current_research"),
             research_progress=k.get("research_progress", 0.0),
+            is_city_state=k.get("is_city_state", False),
         )
         for k in data["kingdoms"]
     ]

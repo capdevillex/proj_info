@@ -81,6 +81,18 @@ class GameEngine:
         self._ai_controllers[ai.kingdom_id] = ai
         print(f"[IA] Contrôleur enregistré pour '{kingdom.name}' (id={ai.kingdom_id})")
 
+    def refresh_discovery(self, kingdom_id: int) -> int:
+        """Ajoute ce qu'un royaume voit actuellement à ce qu'il a déjà découvert.
+
+        Returns:
+            Le bitmask des tuiles découvertes par ce royaume. Celui du joueur humain,
+            state.discovered, est tenu à part par update_fow().
+        """
+        discovered = self.state.kingdom_discovered.get(kingdom_id, 0)
+        discovered |= self.state.get_kingdom_visibility(kingdom_id)
+        self.state.kingdom_discovered[kingdom_id] = discovered
+        return discovered
+
     #  Gestion des unités
     def spawn_unit(self, unit_type: UnitType, tile_id: int, owner: int = 0) -> Optional[Unit]:
         """Place une nouvelle unité du type spécifié sur la tuile donnée.

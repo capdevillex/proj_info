@@ -1,5 +1,5 @@
 from enum import Enum, auto
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from world.map import Map
 from world.unit import Unit
@@ -55,6 +55,8 @@ class GameState:
         # Bitmasks pour la gestion de visibilité des tuiles
         self.discovered = 0  # Terra Incognita
         self.visibility = 0  # Fog of war
+        # Tuiles découvertes par les autres royaumes (kingdom_id -> bitmask)
+        self.kingdom_discovered: Dict[int, int] = {}
         self.use_ti = False
         self.use_fow = False
 
