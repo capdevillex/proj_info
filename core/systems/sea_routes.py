@@ -56,26 +56,31 @@ def sea_reach(tiles: Dict[int, Tile], start: int) -> Dict[int, Tuple[int, ...]]:
 
 def sea_routes(state) -> List[SeaRoute]:
     """Routes maritimes de tous les royaumes, une seule fois chacune."""
-    tiles = state.map.tiles
-    ports = {
-        t: city for city in state.cities for t in city.tile_ids if t in tiles and has_port(tiles[t])
-    }
+    ports = _ports(state)
     return [
-        SeaRoute((city, ports[end]), (port, end), water)
-        for port, city in sorted(ports.items())
-        for end, water in _facing(tiles, ports, port) if port < end
+        route for port in sorted(ports) for route in _routes(state, ports, port)
+        if port < route.ports[1]
     ]
 
 
 def sea_routes_from(state, port: int) -> List[SeaRoute]:
-    """Routes maritimes d'un seul port."""
-    return [route for route in sea_routes(state) if port in route.ports]
+    """Routes maritimes qui partent d'un port, vide s'il n'appartient à personne."""
+    ports = _ports(state)
+    return list(_routes(state, ports, port)) if port in ports else []
 
 
-def _facing(tiles, ports: Dict[int, City], port: int) -> Iterator[Tuple[int, Tuple[int, ...]]]:
-    """Ports d'autres villes du royaume que la mer relie à celui-ci, et les trajets."""
+def _ports(state) -> Dict[int, City]:
+    """Tuiles des ports et ville de chacun."""
+    tiles = state.map.tiles
+    return {
+        t: city for city in state.cities for t in city.tile_ids if t in tiles and has_port(tiles[t])
+    }
+
+
+def _routes(state, ports: Dict[int, City], port: int) -> Iterator[SeaRoute]:
+    """Routes d'un port vers ceux des autres villes du même royaume."""
     city = ports[port]
-    for end, water in sea_reach(tiles, port).items():
+    for end, water in sea_reach(state.map.tiles, port).items():
         other = ports.get(end)
         if other is not None and other is not city and other.owner == city.owner:
-            yield end, water
+            yield SeaRoute((city, other), (port, end), water)

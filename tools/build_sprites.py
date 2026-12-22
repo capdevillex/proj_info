@@ -256,6 +256,9 @@ def buildings(pack: Pack) -> dict:
     tower = pack.cut(cyan + "Tower", 0, 64)
     keep = pack.cut(cyan + "Keep", 0, 0, 32, 32)
     log = drawing(WOOD, (66, 42, 28))
+    port = compose(  # le ponton s'avance vers la droite
+        (26, 16), (pack.cut(cyan + "Docks", 21, 16, 11), 15, 0), (pack.cut(cyan + "Docks", 0, 16), 0, 0),
+    )
     return {
         "ferme": compose(
             (27, 17), (wheat_field(13, 11), 14, 5),
@@ -266,6 +269,8 @@ def buildings(pack: Pack) -> dict:
         "universite": compose(
             (28, 18), (house[0], 0, 0), (house[2], 12, 0), (pack.cut(cyan + "Chapels", 16, 16), 6, 2),
         ),
+        "port_est": port,
+        "port_ouest": pygame.transform.flip(port, True, False),
         "fort": compose((26, 16), (tower, 0, 0), (tower, 10, 0)),
         "ville1": compose((28, 24), (hut[1], 10, 0), (hut[3], 0, 7)),
         "ville2": compose(

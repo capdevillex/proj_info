@@ -1,7 +1,8 @@
 """
 Image du monde : tout ce qui ne bouge pas entre deux actions, réuni en une seule surface.
 
-De bas en haut : terrain, territoires, routes, ressources, bâtiments et villes, brouillard.
+De bas en haut : terrain, territoires, routes de terre et de mer, ressources, bâtiments, ports
+et villes, brouillard.
 Dessiner la carte ne coûte alors qu'un agrandissement par image, quel que soit le nombre de
 couches.
 """
@@ -9,7 +10,9 @@ couches.
 import numpy as np
 import pygame
 
+from core.systems.sea_routes import has_port
 from ui.roads import draw_roads, road_segments
+from ui.sea_lanes import draw_sea_lanes, port_place, sea_lanes
 from ui.sprites import load_image, team_image
 from ui.terrain import PIXELS_PER_CELL, Terrain
 from ui.view_mode import is_tile_known
@@ -22,6 +25,7 @@ BUILDING_SPRITES = {
     "Scierie": "buildings/scierie",
     "Université": "buildings/universite",
     "Fort": "buildings/fort",
+    "Port": "buildings/port_est",
 }
 # Images des villes : (population minimale, image)
 CITY_SPRITES = (
@@ -166,6 +170,8 @@ class WorldImage:
         self._slots = {}  # propriétaire -> numéro, à partir de 1
         self._objects = []
         self._roads = []
+        self._sea_lanes = []
+        self._port_places = {}  # tuile -> position du port, qui ne dépend que de la carte
         self._road_layer = None
 
     def update(self, state) -> None:
@@ -177,22 +183,35 @@ class WorldImage:
         terrain_changes = self._terrain.refresh()
         zones += terrain_changes
         zones += self._update_territory(state)
-        previous_roads = self._roads
+        previous_roads = self._roads, self._sea_lanes
         zones += self._update_objects(state)
-        if previous_roads != self._roads or terrain_changes:
-            self._road_layer = None
-            if self._roads:
-                layer = pygame.Surface(self.surface.get_size(), pygame.SRCALPHA)
-                draw_roads(layer, self._roads, PIXELS_PER_CELL)
-                # Même sur une côte concave, les traits et leurs extrémités restent à terre.
-                alpha = pygame.surfarray.pixels_alpha(layer)
-                alpha[self._terrain.water_pixels().T] = 0
-                del alpha
-                self._road_layer = layer
+        if previous_roads != (self._roads, self._sea_lanes) or terrain_changes:
+            self._road_layer = self._draw_links()
         zones += self._update_fog(state)
         if zones:
             self._compose(zones[0].unionall(zones[1:]).clip(self.surface.get_rect()))
             self.version += 1
+
+    def _draw_links(self):
+        """Couche des routes de terre et de mer, None s'il n'y en a pas."""
+        if not self._roads and not self._sea_lanes:
+            return None
+        size, water = self.surface.get_size(), self._terrain.water_pixels().T
+        layers = []
+        # Même sur une côte concave, chaque tracé reste sur son élément
+        for links, draw, outside in (
+            (self._roads, draw_roads, water), (self._sea_lanes, draw_sea_lanes, ~water),
+        ):
+            if links:
+                layer = pygame.Surface(size, pygame.SRCALPHA)
+                draw(layer, links, PIXELS_PER_CELL)
+                alpha = pygame.surfarray.pixels_alpha(layer)
+                alpha[outside] = 0
+                del alpha
+                layers.append(layer)
+        for layer in layers[1:]:
+            layers[0].blit(layer, (0, 0))
+        return layers[0]
 
     def _repaint(self, surface, changed, make_codes, colors) -> list:
         """Repeint une couche autour des tuiles changées (booléens par tuile).
@@ -244,12 +263,23 @@ class WorldImage:
             _FOG_COLORS,
         )
 
+    def _port_place(self, tile) -> tuple:
+        if tile.id not in self._port_places:
+            self._port_places[tile.id] = port_place(self._map.tiles, tile)
+        return self._port_places[tile.id]
+
     def _update_objects(self, state) -> list:
         """Liste ce qui est posé sur les tuiles connues, du fond vers l'avant."""
         owner_of = {t: city.owner for city in state.cities for t in city.tile_ids}
         centers = {city.center_tile_id: city for city in state.cities}
         objects = []
         for tile in state.map.tiles.values():
+            if tile.constructions and has_port(tile) and is_tile_known(state, tile.id):
+                (x, y), side = self._port_place(tile)
+                owner = owner_of.get(tile.id)
+                color = _NO_OWNER if owner is None else tuple(self._get_color(state, owner))
+                objects.append((round(y * PIXELS_PER_CELL), round(x * PIXELS_PER_CELL),
+                                f"buildings/port_{side}", "Port", color))
             building = tile.building
             city = centers.get(tile.id)
             has_resource = tile.resource and tile.resource != Resource.NONE
@@ -268,7 +298,7 @@ class WorldImage:
             x, y = (round(value * PIXELS_PER_CELL) for value in tile.center)
             objects.append((y, x, *item))
         objects.sort(key=lambda item: item[:2])
-        roads = road_segments(state)
+        roads, lanes = road_segments(state), sea_lanes(state, self._port_place)
 
         zones = [
             pygame.Rect(x - _OBJECT_REACH, y - _OBJECT_REACH, 2 * _OBJECT_REACH, 2 * _OBJECT_REACH)
@@ -278,7 +308,11 @@ class WorldImage:
             (x1, y1), (x2, y2) = start, end
             zone = pygame.Rect(min(x1, x2), min(y1, y2), abs(x1 - x2) + 1, abs(y1 - y2) + 1)
             zones.append(pygame.Rect([v * PIXELS_PER_CELL for v in zone]).inflate(16, 16))
-        self._objects, self._roads = objects, roads
+        for lane in set(lanes).symmetric_difference(self._sea_lanes):
+            left, top = (min(axis) * PIXELS_PER_CELL for axis in zip(*lane))
+            right, bottom = (max(axis) * PIXELS_PER_CELL for axis in zip(*lane))
+            zones.append(pygame.Rect(left, top, right - left, bottom - top).inflate(16, 16))
+        self._objects, self._roads, self._sea_lanes = objects, roads, lanes
         return zones
 
     def _compose(self, zone) -> None:

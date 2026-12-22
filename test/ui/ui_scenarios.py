@@ -29,9 +29,11 @@ from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import GameState
 from core.new_game import LIMITS, GameSettings
+from core.persistence import load_game, save_game
 from core.systems.events import GameEvent
 from core.systems.logistics import Logistics
 from core.systems.movement import Movement
+from core.systems.sea_routes import sea_reach
 from ui import main, ui_manager
 from ui.camera import Camera, world_to_screen
 from ui.city_sites import FOREIGN, OWN, hatch_codes
@@ -48,7 +50,7 @@ from ui.ui_utils import compute_tile_size
 from ui.view_mode import ViewMode
 from world.biome import Biome
 from world.city import City
-from world.construction import Construction, Road
+from world.construction import Construction, Port, Road
 from world.resources import Resource
 from world.kingdom import Kingdom
 from world.selector import UnitSelector
@@ -200,6 +202,76 @@ def roads_stay_on_land():
         tile.constructions.pop()
     world.update(state)
     assert pygame.image.tobytes(world.surface, "RGB") == initial
+
+
+def _two_shores(game):
+    """Deux villes du joueur 0 aux territoires d'une tuile, séparées par une à trois tuiles d'eau."""
+    tiles = game.state.map.tiles
+    for start in sorted(tiles):
+        if not tiles[start].is_water():
+            for end, water in sea_reach(tiles, start).items():
+                if end not in tiles[start].neighbors:
+                    for name, tile_id in (("Rive", start), ("Large", end)):
+                        game.state.add_city(City(name, 0, tile_id, game.state))
+                    return tiles[start], tiles[end], water
+    raise AssertionError("aucun détroit sur cette carte")
+
+
+def sea_lanes_follow_the_ports():
+    """Le tracé reste en mer, et suit construction, capture, brouillard et chargement."""
+    game = Game()
+    state, world = game.state, game.renderer.world
+    state.use_ti = state.use_fow = False
+    west, east, water = _two_shores(game)
+    world.update(state)
+    initial = pygame.image.tobytes(world.surface, "RGB")
+
+    def matches_rebuild():
+        world.update(state)
+        fresh = WorldImage(game.renderer.get_owner_color)
+        fresh.update(state)
+        shown = pygame.image.tobytes(world.surface, "RGB")
+        assert shown == pygame.image.tobytes(fresh.surface, "RGB")
+        return shown
+
+    west.constructions += [Road(west), Construction("Ferme", {}, west), Port(west)]
+    matches_rebuild()
+    assert not world._sea_lanes
+    labels = [label for *_, label, _ in world._objects]
+    assert labels.count("Port") == 1 and "Rive" in labels  # le port ne masque pas la ville
+    east.constructions.append(Port(east))
+    linked = matches_rebuild()
+    [lane] = world._sea_lanes
+    assert len(lane) == len(water) + 2
+    west.constructions.pop(0)  # sans route, il ne reste que le tracé maritime
+    world.update(state)
+    alpha = pygame.surfarray.array_alpha(world._road_layer)
+    sea = world._terrain.water_pixels().T
+    assert alpha[sea].any() and not alpha[~sea].any()
+    west.constructions.insert(0, Road(west))
+
+    with tempfile.TemporaryDirectory() as folder:
+        save_game(state, f"{folder}/partie.json")
+        loaded = load_game(f"{folder}/partie.json")
+    loaded.use_ti = loaded.use_fow = False
+    fresh = WorldImage(game.renderer.get_owner_color)
+    fresh.update(loaded)
+    assert fresh._sea_lanes == world._sea_lanes
+
+    state.cities[-1].owner = 1  # prise par un autre royaume
+    assert matches_rebuild() != linked and not world._sea_lanes
+    state.cities[-2].owner = 1
+    matches_rebuild()
+    assert len(world._sea_lanes) == 1
+    state.use_ti = True  # liaison adverse : cachée tant qu'une tuile du trajet est inconnue
+    state.discovered = ~(1 << water[0]) & (1 << len(state.map.tiles)) - 1
+    matches_rebuild()
+    assert not world._sea_lanes
+    state.use_ti = False
+    state.cities[-2].owner = state.cities[-1].owner = 0
+    west.constructions.clear()
+    east.constructions.clear()
+    assert matches_rebuild() == initial
 
 
 def stacked_units_have_distinct_positions():
@@ -1777,6 +1849,7 @@ SCENARIOS = {
         terrain_refresh_matches_rebuild,
         world_fog_matches_rebuild,
         roads_stay_on_land,
+        sea_lanes_follow_the_ports,
         stacked_units_have_distinct_positions,
         merchant_uses_team_colors,
         unit_without_image_gets_a_placeholder,
