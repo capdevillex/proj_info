@@ -72,6 +72,16 @@ class GameConfig:
     # Inventaire de chaque ville : ce qui dépasse à la fin du tour est perdu
     CITY_STORAGE = 20  # de chaque ressource, sauf l'or
     CITY_GOLD_STORAGE = 100
+    # Entrepôt d'une ville : supplément de stockage total à chaque niveau (0 = sans entrepôt)
+    WAREHOUSE_STORAGE = [0, 10, 20, 35]
+    WAREHOUSE_GOLD_STORAGE = [0, 25, 50, 75]
+    # Prix pour atteindre les niveaux 1, 2 et 3. Chacun doit tenir dans l'inventaire du niveau
+    # précédent, sans quoi il serait impossible à réunir.
+    WAREHOUSE_COSTS = [
+        {"wood": 15, "stone": 15},
+        {"wood": 25, "stone": 25, "iron": 10},
+        {"wood": 35, "stone": 35, "iron": 20, "gold": 50},
+    ]
 
     # Population des villes
     CITY_FOOD_PER_INHABITANT = 1  # nourriture consommée par habitant et par tour

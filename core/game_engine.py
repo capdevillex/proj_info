@@ -337,6 +337,22 @@ class GameEngine:
         self.visibility.update(self.state)
         return True
 
+    # ========== INVENTAIRE DES VILLES ==========
+
+    def upgrade_warehouse(self, city: City, owner: int) -> bool:
+        """Bâtit l'entrepôt d'une ville ou l'améliore d'un niveau, aux frais de cette ville.
+
+        Returns:
+            False si c'est refusé (rien n'est alors débité).
+        """
+        cost = city.warehouse_cost
+        if city.owner != owner or cost is None or not city.can_pay(cost):
+            return False
+        city.pay(cost)
+        city.warehouse += 1
+        self._log(f"Entrepôt de '{city.name}' : niveau {city.warehouse}")
+        return True
+
     # ========== GESTION DES TOURS ==========
 
     def end_turn(self):

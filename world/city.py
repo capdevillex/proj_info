@@ -37,6 +37,7 @@ class City:
         center_tile_id (int): ID de la tuile centrale où se trouve la ville.
         production (Dict[str, float]): Production de ressources au tour courant.
         stock (Dict[str, float]): Inventaire de la ville.
+        warehouse (int): Niveau de l'entrepôt, 0 sans entrepôt.
     """
 
     _next_id = 0
@@ -60,10 +61,20 @@ class City:
         # Production de ressources par tour
         self.production: Dict[str, int] = dict(gc.CITY_BASE_PRODUCTION)
         self.stock: Dict[str, float] = dict.fromkeys(gc.CITY_BASE_PRODUCTION, 0)
+        self.warehouse = 0
 
     def capacity(self, resource: str) -> int:
         """Quantité d'une ressource que la ville peut garder d'un tour à l'autre."""
-        return gc.CITY_GOLD_STORAGE if resource == "gold" else gc.CITY_STORAGE
+        if resource == "gold":
+            return gc.CITY_GOLD_STORAGE + gc.WAREHOUSE_GOLD_STORAGE[self.warehouse]
+        return gc.CITY_STORAGE + gc.WAREHOUSE_STORAGE[self.warehouse]
+
+    @property
+    def warehouse_cost(self) -> Optional[Dict[str, int]]:
+        """Prix du prochain niveau de l'entrepôt, None au niveau maximal."""
+        if self.warehouse >= len(gc.WAREHOUSE_COSTS):
+            return None
+        return gc.WAREHOUSE_COSTS[self.warehouse]
 
     def can_pay(self, cost: Dict[str, int]) -> bool:
         """Indique si l'inventaire de la ville couvre un coût."""

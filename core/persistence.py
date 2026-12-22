@@ -127,6 +127,7 @@ def save_game(state: GameState, path: str) -> dict:
                 "age": c.age,
                 "production": c.production,
                 "stock": c.stock,
+                "warehouse": c.warehouse,
             }
             for c in state.cities
         ],
@@ -254,6 +255,7 @@ def load_game(path: str) -> GameState:
         c.age = cd["age"]
         c.production = cd["production"]
         c.stock.update(cd.get("stock", {}))
+        c.warehouse = cd.get("warehouse", 0)
         state.cities.append(c)
         max_cid = max(max_cid, c.id)
 
