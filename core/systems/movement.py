@@ -16,6 +16,7 @@ from world.unit import Unit, UnitType
 from world.map import Map
 from world.tile import Tile
 from world.biome import Biome
+from world.technology import kingdom_effect
 
 
 class Movement:
@@ -165,6 +166,7 @@ class Movement:
         map_ = game_state.map
         origin_tile = map_.tiles[unit.tile_id]
         ox, oy = origin_tile.center
+        max_distance = unit.MAX_DISTANCE + kingdom_effect(game_state, unit.owner, "movement_bonus")
 
         reachable = set()
 
@@ -177,7 +179,7 @@ class Movement:
             dy = abs(tile.center[1] - oy)
             manhattan = (dx + dy)/6
 
-            if manhattan > unit.MAX_DISTANCE:
+            if manhattan > max_distance:
                 continue
 
             # Pas d'atterrissage sur une tuile occupée
@@ -214,9 +216,10 @@ class Movement:
             print("Bisous je m'envole")
             return Movement.get_reachable_tiles_fly(game_state,unit)
         else:
+            max_distance = unit.max_distance + kingdom_effect(game_state, unit.owner, "movement_bonus")
 
             distances = Movement.dijkstra_reachable(
-                map_, unit.tile_id, unit.max_distance, unit.unit_type
+                map_, unit.tile_id, max_distance, unit.unit_type
             )
 
             # Retourner toutes les tuiles accessibles
@@ -230,7 +233,7 @@ class Movement:
                         continue
 
                 # On ne dépasse pas le mouvement max
-                if movement_cost > unit.max_distance:
+                if movement_cost > max_distance:
                     continue
 
                 tile = map_.tiles[tile_id]
