@@ -9,16 +9,16 @@ Le contenu vient de ui/tooltip_content.py. Utilisation, à chaque image :
 
 import pygame
 
+from ui.fonts import HEADING, text_image, text_width
+from ui.frames import parchment
 from ui.notifications import wrap_text
-from ui.frames import panel as draw_panel
-
-from ui.palette import C_BORDER, C_BORDER_LIT, C_PANEL_BG2
+from ui.palette import PARCHMENT_EDGE, ink
 
 HOVER_DELAY = 0.35  # secondes de survol avant l'affichage
 _CURSOR_OFFSET = (16, 18)  # décalage par rapport au curseur
 _AVOID_GAP = 6  # écart avec l'élément à ne pas recouvrir
-_PADDING = 8
-_LINE_GAP = 3
+_PADDING = 13
+_LINE_GAP = -3  # les lignes de la police comptent la place des accents
 _SECTION_GAP = 13  # espace entre deux sections, traversé par un trait
 
 
@@ -52,9 +52,7 @@ def place_tooltip(mouse_pos, size, bounds, avoid_x=None) -> tuple[int, int]:
 class Tooltip:
     """Infobulle unique, affichée quand le même élément reste survolé assez longtemps."""
 
-    def __init__(self, title_font, line_font, delay: float = HOVER_DELAY):
-        self._title_font = title_font
-        self._line_font = line_font
+    def __init__(self, delay: float = HOVER_DELAY):
         self._delay = delay
         self._key = None
         self._elapsed = 0.0
@@ -90,12 +88,12 @@ class Tooltip:
         screen.blit(self._surface, position)
 
     def _build(self, sections, max_width):
-        """Construit la surface opaque de l'infobulle."""
+        """Écrit les sections à l'encre sur une feuille de parchemin."""
         blocks = [
-            [self._title_font.render(section.title, True, section.title_color)]
-            + [self._line_font.render(line, True, color)
+            [text_image(section.title, ink(section.title_color), HEADING)]
+            + [text_image(line, ink(color))
                for text, color in section.lines
-               for line in wrap_text(text, max_width, lambda s: self._line_font.size(s)[0])]
+               for line in wrap_text(text.replace("   ", " · "), max_width, text_width)]
             for section in sections
         ]
         width = max(row.get_width() for rows in blocks for row in rows) + 2 * _PADDING
@@ -103,13 +101,14 @@ class Tooltip:
         for rows in blocks:
             height += sum(row.get_height() for row in rows) + _LINE_GAP * (len(rows) - 1)
 
-        surface = pygame.Surface((width, height))
-        draw_panel(surface, surface.get_rect(), C_PANEL_BG2, C_BORDER_LIT)
+        surface = parchment((width, height))
         y = _PADDING
         for i, rows in enumerate(blocks):
             if i > 0:
                 line_y = y + _SECTION_GAP // 2
-                pygame.draw.line(surface, C_BORDER, (_PADDING, line_y), (width - _PADDING, line_y))
+                pygame.draw.line(
+                    surface, PARCHMENT_EDGE, (_PADDING, line_y), (width - _PADDING - 1, line_y)
+                )
                 y += _SECTION_GAP
             for j, row in enumerate(rows):
                 if j > 0:

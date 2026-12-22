@@ -13,13 +13,15 @@ from config import GameConfig as gc
 from core.systems.economy import Economy
 from core.systems.networks import network_of
 from core.treasury import MATERIALS
+from ui.fonts import HEADING, TEXT, draw_text
 from ui.frames import panel
 from ui.labels import names_label, resource_label
 from ui.palette import (
-    C_BORDER, C_BORDER_LIT, C_GOLD, C_GREEN, C_PANEL_BG, C_PANEL_BG2, C_RED,
-    C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM,
+    C_BORDER_LIT, C_GOLD, C_GREEN, C_PANEL_BG, C_PANEL_BG2, C_RED, C_TEXT, C_TEXT_BRIGHT,
+    C_TEXT_DIM,
 )
 from ui.sprites import load_image
+from ui.widgets import button_face, gauge, small_button
 
 RESERVE_STEP = 5  # par ville du réseau
 
@@ -58,9 +60,7 @@ class CityPanel:
     def __init__(self):
         self.city = None
         self.rect = pygame.Rect((0, 0), _SIZE)
-        self._title = pygame.font.SysFont("consolas,monospace", 17, bold=True)
-        self._text = pygame.font.SysFont("consolas,monospace", 14)
-        self._small = pygame.font.SysFont("consolas,monospace", 12)
+        self._title, self._text, self._small = HEADING, TEXT, TEXT  # voir ui/fonts.py
 
     @property
     def visible(self) -> bool:
@@ -83,7 +83,7 @@ class CityPanel:
     # Zones sensibles, en coordonnées de l'écran
 
     def _close_rect(self) -> pygame.Rect:
-        return pygame.Rect(self.rect.right - 28, self.rect.y + 10, 18, 18)
+        return pygame.Rect(self.rect.right - 36, self.rect.y + 12, 24, 24)
 
     def warehouse_rect(self) -> pygame.Rect:
         return pygame.Rect(self.rect.x + _PAD, self.rect.bottom - 58, _SIZE[0] - 2 * _PAD, 44)
@@ -159,9 +159,8 @@ class CityPanel:
         self._draw_warehouse(screen, network, mouse_pos, draw_cost)
 
     @staticmethod
-    def _write(screen, font, text, color, pos, anchor="center") -> None:
-        image = font.render(text, True, color)
-        screen.blit(image, image.get_rect(**{anchor: pos}))
+    def _write(screen, role, text, color, pos, anchor="center") -> None:
+        draw_text(screen, text, color, role, **{anchor: pos})
 
     def _change(self, network, resource: str) -> float:
         """Variation attendue par tour ; pour l'or, tout le royaume, entretien déduit."""
@@ -180,13 +179,16 @@ class CityPanel:
         pygame.draw.rect(screen, C_PANEL_BG, row)
         middle = row.centery
         icon = load_image(f"resources/{resource}1", resource)
+        icon = pygame.transform.scale_by(icon, 2)
         screen.blit(icon, icon.get_rect(center=(x + _PAD + 14, middle)))
         label = "Or du royaume" if resource == "gold" else resource_label(resource)
         self._write(screen, self._text, label, C_TEXT, (x + _PAD + 28, middle), "midleft")
         stock, capacity = network[resource], network.capacity(resource)
         color = C_GOLD if stock >= capacity else C_TEXT_BRIGHT
+        gauge(screen, pygame.Rect(x + _STOCK_X - 76, row.bottom - 8, 76, 6),
+              stock / capacity, C_GOLD if stock >= capacity else C_BORDER_LIT)
         self._write(
-            screen, self._text, f"{stock:g}/{capacity}", color, (x + _STOCK_X, middle), "midright"
+            screen, self._text, f"{stock:g}/{capacity}", color, (x + _STOCK_X, middle - 4), "midright"
         )
         change = self._change(network, resource)
         color = C_RED if change < 0 else C_GREEN if change else C_TEXT_DIM
@@ -200,29 +202,18 @@ class CityPanel:
     def _draw_step(self, screen, network, box, direction: int, resource: str, hovered: bool) -> None:
         reserve = network.reserve(resource)
         usable = reserve > 0 if direction < 0 else reserve < network.capacity(resource)
-        color = C_BORDER if not usable else C_GOLD if hovered else C_TEXT
-        pygame.draw.rect(screen, color, box, 1)
-        cx, cy = box.center
-        pygame.draw.line(screen, color, (cx - 4, cy), (cx + 4, cy), 2)
-        if direction > 0:
-            pygame.draw.line(screen, color, (cx, cy - 4), (cx, cy + 4), 2)
+        small_button(screen, box, "plus" if direction > 0 else "minus", hovered, not usable)
 
     def _draw_close(self, screen, hovered: bool) -> None:
-        box = self._close_rect()
-        color = C_TEXT_BRIGHT if hovered else C_TEXT_DIM
-        pygame.draw.rect(screen, color, box, 1)
-        cross = box.inflate(-10, -10)
-        pygame.draw.line(screen, color, cross.topleft, cross.bottomright, 2)
-        pygame.draw.line(screen, color, cross.topright, cross.bottomleft, 2)
+        small_button(screen, self._close_rect(), "cross", hovered)
 
     def _draw_warehouse(self, screen, network, mouse_pos, draw_cost) -> None:
         box, cost = self.warehouse_rect(), self.city.warehouse_cost
         payable = cost is not None and network.can_pay(cost)
-        border = C_GOLD if payable and box.collidepoint(mouse_pos) else C_BORDER_LIT
-        pygame.draw.rect(screen, C_PANEL_BG, box)
-        pygame.draw.rect(screen, border if payable else C_BORDER, box, 1)
-        y = box.centery if cost is None else box.y + 14
-        color = C_TEXT_BRIGHT if payable else C_TEXT_DIM
-        self._write(screen, self._text, warehouse_label(self.city), color, (box.centerx, y))
+        hovered = payable and box.collidepoint(mouse_pos)
+        pressed = hovered and pygame.mouse.get_pressed()[0]
+        face, color = button_face(screen, box, float(hovered), pressed, muted=not payable)
+        y = face.centery if cost is None else face.y + 13
+        self._write(screen, self._text, warehouse_label(self.city), color, (face.centerx, y))
         if cost is not None:
-            draw_cost(screen, box, cost, network)
+            draw_cost(screen, face, cost, network)

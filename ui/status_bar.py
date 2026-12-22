@@ -4,8 +4,6 @@ from ui.labels import biome_label, tile_resource_label, unit_label
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_DIM
 from ui.view_mode import ViewMode, is_tile_known, is_tile_visible, visible_units
 
-HINT_SEPARATOR = "  |  "
-
 
 def tile_segments(state, tile) -> list[tuple[str, tuple]]:
     """Textes colorés décrivant la tuile, sans rien révéler de ce qui est caché."""
@@ -48,15 +46,15 @@ def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
     ]
 
 
-def fit_hints(hints: list[str], max_width: int, measure) -> str:
-    """Assemble autant de raccourcis que possible sans dépasser `max_width`.
+def fit_hints(hints: list[str], max_width: int, measure) -> list[str]:
+    """Garde autant de raccourcis que possible, dans l'ordre, sans dépasser `max_width`.
 
-    `measure` donne la largeur en pixels d'un texte.
+    `measure` donne la largeur en pixels d'un raccourci, espace qui le suit compris.
     """
-    line = ""
+    fitting = []
     for hint in hints:
-        candidate = line + HINT_SEPARATOR + hint if line else hint
-        if measure(candidate) > max_width:
+        max_width -= measure(hint)
+        if max_width < 0:
             break
-        line = candidate
-    return line
+        fitting.append(hint)
+    return fitting

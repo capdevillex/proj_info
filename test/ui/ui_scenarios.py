@@ -10,6 +10,7 @@ import sys
 import tempfile
 import traceback
 from enum import Enum
+from types import SimpleNamespace
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
@@ -29,14 +30,16 @@ from core.game_state import GameState
 from core.new_game import LIMITS, GameSettings
 from core.systems.events import GameEvent
 from core.systems.logistics import Logistics
-from ui import main
+from ui import main, ui_manager
 from ui.camera import Camera, world_to_screen
 from ui.end_screen import EndScreen
 from ui.labels import unit_label
 from ui.renderer import RenderPipeline
 from ui.terrain import Terrain, PIXELS_PER_CELL
 from ui.world_image import WorldImage
+from ui.scale import SCALES, logical_size
 from ui.start_screen import StartScreen
+from ui.fonts import TITLE, text_width
 from ui.ui_manager import UIManager
 from ui.ui_utils import compute_tile_size
 from ui.view_mode import ViewMode
@@ -368,7 +371,7 @@ def end_screen_texts_fit_in_the_panel():
     game.state.victory_turn = 999
     for winner, kind in [(0, k) for k in VICTORY_LABELS] + [(None, "elimination")]:
         game.state.winner, game.state.victory_type = winner, kind
-        assert end_screen._fnt_text.size(end_summary(game.state).reason)[0] < _PANEL_SIZE[0] - 20
+        assert text_width(end_summary(game.state).reason) < _PANEL_SIZE[0] - 20
 
     # À quatre joueurs humains, le vainqueur et tous les vaincus sont nommés
     for kid in (1, 2, 3):
@@ -377,10 +380,80 @@ def end_screen_texts_fit_in_the_panel():
     for winner, kind in ((3, "domination"), (4, "technology"), (None, "elimination")):
         game.state.winner, game.state.victory_type = winner, kind
         summary = end_summary(game.state)
-        assert end_screen._fnt_long_title.size(summary.title)[0] < _PANEL_SIZE[0] - 20
+        assert text_width(summary.title, TITLE) < _PANEL_SIZE[0] - 20
         for text in (summary.reason, summary.defeats):
-            assert end_screen._fnt_text.size(text)[0] < _PANEL_SIZE[0] - 20
+            assert text_width(text) < _PANEL_SIZE[0] - 20
         end_screen.draw(game.screen, game.state)
+
+
+def hud_fits_every_window():
+    """À toutes les échelles, rien ne se chevauche et chaque bouton répond là où il est dessiné."""
+    game = Game()
+    game.found_player_city()
+    sizes = {logical_size(window, scale) for scale in SCALES
+             for window in ((888, 500), (1366, 768), (1920, 1080), (3840, 2160))}
+    for size in sorted(sizes):
+        screen = pygame.Surface(size)
+        for mode in ViewMode:
+            ui = game.ui
+            ui.set_view_mode(mode)
+            ui.update_positions(*size)
+            ui.draw(screen, UnitType.ARTILLERY, (0, 0))
+            status = pygame.Rect(0, size[1] - gc.STATUS_H, size[0], gc.STATUS_H)
+            rects = [b.rect for b in (*ui._sidebar_buttons(), ui.quit_button, ui.next_turn_button)]
+            rects += [ui._turn_indicator_rect(), status]
+            if ui._sidebar_hints:  # sinon les raccourcis passent dans la barre de statut
+                top = ui._hints_top(len(ui._sidebar_hints))
+                rects.append(pygame.Rect(0, top, gc.SIDEBAR_WIDTH, status.y - top))
+            for i, rect in enumerate(rects):
+                assert screen.get_rect().contains(rect), (size, mode, rect)
+                assert rect.collidelist(rects[:i]) == -1, (size, mode, rect)
+                for x, y in (rect.topleft, (rect.right - 1, rect.bottom - 1)):
+                    assert ui.is_mouse_over_ui((x, y)), (size, mode, rect)
+            assert not ui.is_mouse_over_ui((gc.SIDEBAR_WIDTH, size[1] // 2))  # déjà la carte
+            assert not ui.is_mouse_over_ui((gc.SIDEBAR_WIDTH, status.y - 1))
+
+
+def sidebar_survives_large_numbers_and_long_names():
+    """Nom, quantité et capacité d'une ressource gardent chacun leur place."""
+    game = Game()
+    ui, written = game.ui, []
+    original = ui_manager.draw_text
+
+    def spy(*args, **kwargs):
+        written.append(original(*args, **kwargs))
+        return written[-1]
+
+    ui_manager.draw_text = spy
+    try:
+        game.state.kingdoms[0].name = "Saint-Empire de Constantinople"
+        for value, capacity in ((0, 10), (749, 800), (144, 3325), (99999, 99999), (-12345.5, 99999)):
+            ui._get_resources = lambda: SimpleNamespace(capacity=lambda name: capacity)
+            written.clear()
+            ui._draw_resource_row(game.screen, 196, "food", value, 100)
+            assert all(196 >= r.right and r.left >= 0 for r in written)
+            assert all(r.collidelist(written[:i]) == -1 for i, r in enumerate(written)), written
+        written.clear()
+        ui._draw_player_header(game.screen, gc.SIDEBAR_WIDTH)
+        ui._draw_turn_indicator(game.screen)
+        header, indicator = pygame.Rect(0, 0, gc.SIDEBAR_WIDTH, 60), ui._turn_indicator_rect()
+        assert all(header.contains(r) or indicator.contains(r) for r in written), written
+    finally:
+        ui_manager.draw_text = original
+
+
+def city_tooltip_fits_the_default_window():
+    """L'infobulle la plus longue, une ville et son unité, reste entière en 888x500."""
+    game = Game()
+    city = game.found_player_city()
+    tile = game.state.map.tiles[city.center_tile_id]
+    size = gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT
+    assert game.engine.spawn_unit(UnitType.SOLDIER, tile.id, 0)
+    game.ui.update_positions(*size)
+    game.ui.hovered_tile = tile
+    game.ui.tooltip.draw(pygame.Surface(size), (400, 200), game.ui._tooltip_sections((400, 200)),
+                         (4, 4, size[0] - 4, size[1] - gc.STATUS_H - 4))
+    assert game.ui.tooltip._surface.get_height() <= size[1] - gc.STATUS_H - 8
 
 
 def supply_is_computed_once_per_action():
@@ -1180,6 +1253,9 @@ def hotseat_through_the_real_loop():
 SCENARIOS = {
     f.__name__: f
     for f in (
+        hud_fits_every_window,
+        sidebar_survives_large_numbers_and_long_names,
+        city_tooltip_fits_the_default_window,
         menu_background_click_is_consumed,
         draw_smoke,
         kingdoms_are_drawn_in_their_own_color,

@@ -18,17 +18,11 @@ from ui.scale import Display
 from core.new_game import LIMITS, Difficulty, GameSettings
 from ui.backdrop import draw_backdrop
 from ui.button import Button
+from ui.fonts import DISPLAY, HEADING, draw_text
 from ui.palette import (
-    C_BLUE_ACC,
-    C_BORDER,
-    C_BORDER_LIT,
-    C_GOLD,
-    C_PANEL_BG,
-    C_PANEL_BG2,
-    C_TEXT,
-    C_TEXT_BRIGHT,
-    C_TEXT_DIM,
+    C_BORDER, C_GOLD, C_PANEL_BG, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM,
 )
+from ui.widgets import heading, pennant
 
 START, QUIT = "start", "quit"
 
@@ -53,17 +47,16 @@ _STEP_KEYS = {pygame.K_LEFT: -1, pygame.K_RIGHT: 1}
 _MOVE_KEYS = {pygame.K_UP: -1, pygame.K_DOWN: 1}
 _SEED_ERASE_KEYS = (pygame.K_BACKSPACE, pygame.K_DELETE)
 
-_BACKGROUND = (6, 8, 14)
 _PANEL_SIZE = (600, 450)
-_ROWS_Y = 112  # première ligne, depuis le haut du panneau
-_ROW_PITCH = 50
-_ROW_HEIGHT = 42
+_ROWS_Y = 114  # première ligne, depuis le haut du panneau
+_ROW_PITCH = 48
+_ROW_HEIGHT = 44
 _CONTROL_X = 226  # bord gauche des commandes, depuis celui du panneau
 _STEP_SIZE = 30
 _LEVEL_WIDTH = 112
 _VALUE_WIDTH = 44
-_SWATCH = 16
-_BUTTON_SIZE = (220, 40)
+_SWATCH = 18
+_BUTTON_SIZE = (244, 42)
 _BUTTON_GAP = 20
 
 
@@ -107,14 +100,9 @@ class StartScreen:
     def __init__(self, settings: GameSettings = GameSettings()):
         self.settings = settings
         self.selected_row = 0
-        family = "consolas,monospace"
-        self._fnt_title = pygame.font.SysFont(family, 36, bold=True)
-        self._fnt_row = pygame.font.SysFont(family, 18)
-        self._fnt_value = pygame.font.SysFont(family, 20, bold=True)
-        self._fnt_hint = pygame.font.SysFont(family, 13)
 
         def step_button(text):
-            return Button(0, 0, _STEP_SIZE, _STEP_SIZE, text, self._fnt_value)
+            return Button(0, 0, _STEP_SIZE, _STEP_SIZE, text, HEADING)
 
         self.step_buttons = {
             (name, delta): step_button("+" if delta > 0 else "-")
@@ -122,12 +110,12 @@ class StartScreen:
             for delta in (-1, 1)
         }
         self.difficulty_buttons = {
-            level: Button(0, 0, _LEVEL_WIDTH, _STEP_SIZE, label, self._fnt_row)
+            level: Button(0, 0, _LEVEL_WIDTH, _STEP_SIZE, label)
             for level, label in DIFFICULTY_LABELS.items()
         }
-        self.random_button = Button(0, 0, 110, _STEP_SIZE, "Aléatoire", self._fnt_hint)
-        self.start_button = Button(0, 0, *_BUTTON_SIZE, "Commencer (Entrée)", self._fnt_row, primary=True)
-        self.quit_button = Button(0, 0, *_BUTTON_SIZE, "Quitter", self._fnt_row)
+        self.random_button = Button(0, 0, 110, _STEP_SIZE, "Aléatoire")
+        self.start_button = Button(0, 0, *_BUTTON_SIZE, "Commencer (Entrée)", HEADING, primary=True)
+        self.quit_button = Button(0, 0, *_BUTTON_SIZE, "Quitter", HEADING)
         self._panel = pygame.Rect((0, 0), _PANEL_SIZE)
 
     def _buttons(self) -> list[Button]:
@@ -210,7 +198,7 @@ class StartScreen:
                 self.step_buttons[name, -1].set_position(x, y)
                 self.step_buttons[name, 1].set_position(x + _STEP_SIZE + _VALUE_WIDTH, y)
         x = self._panel.centerx - _BUTTON_SIZE[0] - _BUTTON_GAP // 2
-        y = self._panel.bottom - _BUTTON_SIZE[1] - 38
+        y = self._panel.bottom - _BUTTON_SIZE[1] - 40
         self.start_button.set_position(x, y)
         self.quit_button.set_position(x + _BUTTON_SIZE[0] + _BUTTON_GAP, y)
 
@@ -219,65 +207,60 @@ class StartScreen:
         self.layout(screen.get_size())
         panel = self._panel
         draw_backdrop(screen)
-        draw_panel(screen, panel, C_PANEL_BG, C_BORDER_LIT)
-        pygame.draw.rect(screen, C_GOLD, (panel.x, panel.y, panel.width, 4))
-        self._draw_text(screen, self._fnt_title, "Imperium Novum", C_GOLD,
-                        center=(panel.centerx, panel.y + 42))
-        self._draw_text(screen, self._fnt_row, "Nouvelle partie", C_TEXT,
-                        center=(panel.centerx, panel.y + 80))
+        draw_panel(screen, panel)
+        draw_text(screen, "Imperium Novum", C_GOLD, DISPLAY, center=(panel.centerx, panel.y + 44))
+        heading(screen, "Nouvelle partie", panel.x + 20, panel.y + 94, panel.right - 20, C_TEXT)
 
         for i, (name, label) in enumerate(ROWS):
             self._draw_row(screen, i, name, label)
         for level, button in self.difficulty_buttons.items():
-            button.primary = level is self.settings.difficulty
+            button.set_active(level is self.settings.difficulty)
+        for (name, delta), button in self.step_buttons.items():
+            button.muted = step(self.settings, name, delta) == self.settings
         for button in self._buttons():
             button.update(mouse_pos, dt)
             button.draw(screen)
-        self._draw_text(
-            screen, self._fnt_hint,
-            "Flèches : choisir et modifier  |  Chiffres : fixer la seed", C_TEXT_DIM,
-            center=(panel.centerx, panel.bottom - 18),
+        draw_text(
+            screen, "Flèches : choisir et modifier  ·  Chiffres : fixer la seed", C_TEXT_DIM,
+            center=(panel.centerx, panel.bottom - 22),
         )
 
     def _draw_row(self, screen, index: int, name: str, label: str) -> None:
         rect = self._row_rect(index)
         selected = index == self.selected_row
-        pygame.draw.rect(screen, C_PANEL_BG2, rect)
-        pygame.draw.rect(screen, C_BLUE_ACC if selected else C_BORDER, rect, 1)
-        self._draw_text(screen, self._fnt_row, label, C_TEXT_BRIGHT if selected else C_TEXT,
-                        midleft=(rect.x + 12, rect.centery))
+        if selected:  # ligne en creux, repérée par un trait doré à gauche
+            pygame.draw.rect(screen, C_PANEL_BG, rect)
+            pygame.draw.rect(screen, C_BORDER, rect, 1)
+            pygame.draw.rect(screen, C_GOLD, (rect.x, rect.y, 4, rect.height))
+        draw_text(screen, label, C_TEXT_BRIGHT if selected else C_TEXT, HEADING,
+                  midleft=(rect.x + 16, rect.centery))
         x = self._panel.x + _CONTROL_X
         if name == DIFFICULTY_ROW:
             if not self.settings.ai_kingdoms:
-                self._draw_text(screen, self._fnt_row, "Aucun royaume IA", C_TEXT_DIM,
-                                midleft=(x, rect.centery))
+                draw_text(screen, "Aucun royaume IA", C_TEXT_DIM, midleft=(x, rect.centery))
             return
         if name == SEED_ROW:
             seed = self.settings.seed
             text, color = ("au hasard", C_TEXT_DIM) if seed is None else (str(seed), C_TEXT_BRIGHT)
-            self._draw_text(screen, self._fnt_value, text, color, midleft=(x, rect.centery))
+            draw_text(screen, text, color, HEADING, midleft=(x, rect.centery))
             return
         value = str(getattr(self.settings, name))
         value_x = x + _STEP_SIZE + _VALUE_WIDTH // 2
-        self._draw_text(screen, self._fnt_value, value, C_TEXT_BRIGHT,
-                        center=(value_x, rect.centery))
+        draw_text(screen, value, C_TEXT_BRIGHT, HEADING, center=(value_x, rect.centery))
         # Une pastille par royaume, à sa couleur sur la carte
         x += 2 * _STEP_SIZE + _VALUE_WIDTH + 20
         for color in kingdom_colors(self.settings, name):
             swatch = pygame.Rect(x, rect.centery - _SWATCH // 2, _SWATCH, _SWATCH)
-            pygame.draw.rect(screen, color, swatch)
+            pennant(screen, swatch, color)
             x += _SWATCH + 8
-
-    @staticmethod
-    def _draw_text(screen, font, text: str, color, **anchor) -> None:
-        surface = font.render(text, True, color)
-        screen.blit(surface, surface.get_rect(**anchor))
 
     def draw_loading(self, screen) -> None:
         """Message affiché pendant la génération de la carte, qui prend quelques secondes."""
-        screen.fill(_BACKGROUND)
-        self._draw_text(screen, self._fnt_row, "Génération de la carte...", C_TEXT,
-                        center=screen.get_rect().center)
+        draw_backdrop(screen)
+        box = pygame.Rect(0, 0, 320, 64)
+        box.center = screen.get_rect().center
+        draw_panel(screen, box)
+        draw_text(screen, "Génération de la carte…", C_TEXT_BRIGHT, HEADING, center=box.center)
 
     def run(self, screen, clock, display=None) -> Optional[GameSettings]:
         """Affiche l'écran jusqu'au choix. Retourne les réglages, ou None si l'on quitte."""

@@ -13,11 +13,11 @@ from typing import NamedTuple
 
 import pygame
 
-from ui.frames import panel as draw_panel
-
 from core.systems.victory import DOMINATION, ELIMINATION, TECHNOLOGY, WEALTH
 from ui.button import Button
-from ui.palette import C_BORDER_LIT, C_GOLD, C_PANEL_BG, C_RED, C_TEXT, C_TEXT_DIM
+from ui.fonts import DISPLAY, HEADING, TEXT, TITLE, draw_text, text_width
+from ui.frames import panel as draw_panel
+from ui.palette import C_GOLD, C_RED, C_TEXT, C_TEXT_DIM
 
 # Raccourci de la boucle principale qui lance une nouvelle partie
 NEW_GAME_KEY = pygame.K_r
@@ -32,7 +32,7 @@ _PANEL_SIZE = (520, 280)
 _DEFEATS_HEIGHT = 30  # ligne ajoutée au panneau pour nommer les joueurs vaincus
 _BUTTON_SIZE = (220, 40)
 _BUTTON_GAP = 20
-_VEIL = (4, 6, 12, 170)  # voile assombrissant la partie en arrière-plan
+_VEIL = (16, 9, 8, 175)  # voile assombrissant la partie en arrière-plan
 
 VICTORY_LABELS = {
     DOMINATION: "Domination",
@@ -101,13 +101,8 @@ class EndScreen:
     """Panneau modal centré, avec ses deux boutons."""
 
     def __init__(self):
-        family = "consolas,monospace"
-        self._fnt_title = pygame.font.SysFont(family, 44, bold=True)
-        self._fnt_long_title = pygame.font.SysFont(family, 30, bold=True)
-        self._fnt_kind = pygame.font.SysFont(family, 22, bold=True)
-        self._fnt_text = pygame.font.SysFont(family, 16)
-        self.continue_button = Button(0, 0, *_BUTTON_SIZE, "Continuer (Entrée)", self._fnt_text)
-        self.new_game_button = Button(0, 0, *_BUTTON_SIZE, "Nouvelle partie (R)", self._fnt_text)
+        self.continue_button = Button(0, 0, *_BUTTON_SIZE, "Continuer (Entrée)", HEADING, primary=True)
+        self.new_game_button = Button(0, 0, *_BUTTON_SIZE, "Nouvelle partie (R)", HEADING)
         self._veil = None
 
     def handle_event(self, event, engine) -> bool:
@@ -144,23 +139,20 @@ class EndScreen:
         if summary.defeats:
             panel.height += _DEFEATS_HEIGHT
         panel.center = screen.get_rect().center
-        draw_panel(screen, panel, C_PANEL_BG, C_BORDER_LIT)
+        draw_panel(screen, panel)
 
         accent = C_GOLD if summary.won else C_RED
-        pygame.draw.rect(screen, accent, (panel.x, panel.y, panel.width, 4))
-        title_font = self._fnt_title
-        if title_font.size(summary.title)[0] > panel.width - 40:
-            title_font = self._fnt_long_title
+        long_title = text_width(summary.title, DISPLAY) > panel.width - 60
         lines = (
-            (title_font, summary.title, accent, 58),
-            (self._fnt_kind, summary.kind, C_TEXT, 106),
-            (self._fnt_text, summary.reason, C_TEXT, 146),
-            (self._fnt_text, summary.turn, C_TEXT_DIM, 174),
-            (self._fnt_text, summary.defeats, C_RED, 206),
+            (TITLE if long_title else DISPLAY, summary.title, accent, 52),
+            (HEADING, summary.kind, C_TEXT, 96),
+            (TEXT, summary.reason, C_TEXT, 136),
+            (TEXT, summary.turn, C_TEXT_DIM, 162),
+            (TEXT, summary.defeats, C_RED, 192),
         )
-        for font, text, color, y in lines:
-            surface = font.render(text, True, color)
-            screen.blit(surface, surface.get_rect(center=(panel.centerx, panel.y + y)))
+        for role, text, color, y in lines:
+            draw_text(screen, text, color, role, panel.width - 40,
+                      center=(panel.centerx, panel.y + y))
 
         mouse_pos = mouse_pos or pygame.mouse.get_pos()
         x = panel.centerx - _BUTTON_SIZE[0] - _BUTTON_GAP // 2

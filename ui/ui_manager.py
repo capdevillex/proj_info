@@ -1,10 +1,9 @@
 """
-UIManager - Design stratégique sombre, style 4X.
+UIManager - Mobilier de bois et de laiton, informations sur parchemin.
 
 Layout :
-  - Sidebar gauche rétractable, ressources du joueur
-  - Barre de statut bas gauche, infos tuile survolée
-  - Boutons action haut gauche, recherche, placement, etc.
+  - Sidebar gauche : bannière du royaume, ressources, recherche, mode, raccourcis
+  - Barre de statut en bas, infos tuile survolée
   - Arbre des technologies, par-dessus la carte (touche T)
   - Bouton "Fin du tour" bas droite (grand, bien visible)
   - Indicateur tour / joueur , coin haut droit
@@ -15,7 +14,8 @@ import math
 import pygame
 
 from ui.button import Button
-from ui.frames import panel as _draw_panel
+from ui.fonts import HEADING, TEXT, draw_text, text_width
+from ui.frames import RAIL, panel as _draw_panel, rail, wood
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
@@ -24,6 +24,7 @@ from core.systems.networks import Network, network_of
 from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
 from ui.city_panel import CityPanel
+from ui.glyphs import draw_glyph, glyph
 from ui.handoff_screen import HandoffScreen
 from ui.labels import names_label, resource_label, unit_label
 from ui.notifications import Notifications
@@ -33,14 +34,16 @@ from ui.palette import (
     C_BORDER_LIT,
     C_GOLD,
     C_GREEN,
-    C_PANEL_BG,
     C_PANEL_BG2,
     C_RED,
     C_TEXT_BRIGHT,
     C_TEXT_DIM,
     C_TEXT,
+    SHADOW,
+    mix,
+    text_on,
 )
-from ui.renderer import RenderPipeline
+from ui.renderer import RenderPipeline, UNIT_SPRITES
 from ui.research_panel import (
     ResearchPanel,
     estimated_turns,
@@ -48,7 +51,7 @@ from ui.research_panel import (
     technology_section,
     turns_label,
 )
-from ui.sprites import load_image
+from ui.sprites import load_image, team_image
 from ui.status_bar import fit_hints, status_hints, tile_segments
 from ui.tooltip import Tooltip
 from ui.tooltip_content import (
@@ -68,18 +71,21 @@ from ui.view_mode import (
     is_tile_known,
     next_enemy_id,
 )
+from ui.widgets import banner, gauge, heading, keycap, keycap_width, pennant
+from ui.world_image import BUILDING_SPRITES
 from world.biome import Biome
 from world.construction import CONSTRUCTION_CLASSES, available_constructions
 from world.technology import TECH_TREE
 from world.tile import Tile
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP, Soldier,Archer,Colon, Cavalry, Plane
 
+# Couleurs des jauges de ressources
 RESOURCE_COLORS = {
-    "food": (120, 200, 90),
-    "wood": (160, 120, 60),
-    "stone": (160, 160, 170),
-    "iron": (180, 180, 200),
-    "gold": (210, 175, 90),
+    "food": (148, 184, 72),
+    "wood": (186, 124, 66),
+    "stone": (156, 152, 156),
+    "iron": (122, 158, 196),
+    "gold": (238, 182, 62),
 }
 
 
@@ -88,18 +94,14 @@ _RES_ICON_SCALE = 2  # agrandissement des icônes de ressources de la sidebar
 # --- Context menu ---
 _CTX_HEADER_H = 20  # hauteur du bandeau de catégorie
 _CTX_ITEM_H = 40  # hauteur d'un item (bouton)
-_CTX_LABEL_OFFSET_Y = -8  # remonte le libellé pour laisser la place au coût
-_CTX_ITEM_GAP = 4  # espace entre items d'une même catégorie
-_CTX_CAT_GAP = 8  # espace de chaque côté du séparateur inter-catégorie
-_CTX_OUTER_PAD = 8  # padding haut/bas du menu
-_CTX_WIDTH = 210  # largeur du menu
-_CTX_INNER_PAD = 8  # padding gauche/droite intérieur
+_CTX_ITEM_GAP = 3  # espace entre items d'une même catégorie
+_CTX_CAT_GAP = 4  # espace de chaque côté de la limite inter-catégorie
+_CTX_OUTER_PAD = 10  # padding haut/bas du menu
+_CTX_WIDTH = 214  # largeur du menu
+_CTX_INNER_PAD = 11  # padding gauche/droite intérieur
 _CTX_SCREEN_MARGIN = 4  # écart minimal avec les bords de la zone de carte
-
-_CAT_BUILD_COLOR = (70, 130, 180)  # bleu acier : construction
-_CAT_UNITS_COLOR = (180, 35, 45)  # vert        : unités
-_CAT_TERRITORY_COLOR = (200, 160, 70)  # or     : territoire
-_CAT_CITY_COLOR = (90, 160, 90)  # vert   : gestion de la ville
+_CTX_ICON_W = 42  # colonne de l'illustration, à gauche de chaque item
+_CTX_ICON_MAX_H = 32  # hauteur maximale de l'illustration
 
 _UNIT_BUY_OPTIONS = [
     (UnitType.SOLDIER, "Soldat", GameEngine.unit_cost(UnitType.SOLDIER)),
@@ -114,30 +116,19 @@ _UNIT_BUY_OPTIONS = [
 _TILE_BUY_COST = gc.TILE_BUY_COST
 _PAYER_CHARS = 36  # longueur de l'énumération des villes qui paient
 
-# --- Boutons de la sidebar ---
-_SIDE_BTN_X = 12
-_SIDE_BTN_W = gc.SIDEBAR_WIDTH - 2 * _SIDE_BTN_X
-_SIDE_BTN_H = 24
-_SIDE_BTN_PITCH = 28  # écart vertical : la recherche et 5 rangées tiennent à 888x500
-_RESEARCH_BTN_H = 36  # bouton de recherche, sur deux lignes
+# --- Sidebar : tout doit tenir dans la fenêtre de 888x500 en mode Admin ---
+_SIDE_BTN_X = 10
+_SIDE_BTN_W = gc.SIDEBAR_WIDTH - RAIL - 2 * _SIDE_BTN_X
+_SIDE_BTN_H = 25
+_SIDE_BTN_PITCH = 28
+_RESEARCH_BTN_H = 62  # bouton de recherche : deux lignes et une jauge
 _SIDE_BTN_GAP = 6  # espace entre deux boutons d'une même rangée
+_BANNER_H = 54
+_RESOURCES_Y = 80  # première ressource, sous la bannière et l'intitulé
+_RESOURCE_PITCH = 32
+_HINT_PITCH = 22
 
 _KINGDOM_ZOOM = 3.0  # zoom de la caméra centrée sur un royaume
-
-
-def _lerp_color(a, b, t):
-    """
-    Author : Victor
-    """
-    t = max(0.0, min(1.0, t))
-    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
-
-
-def _draw_separator(surface, x1, y, x2, color=C_BORDER):
-    """
-    Author : Victor
-    """
-    pygame.draw.line(surface, color, (x1, y), (x2, y), 1)
 
 
 class UIManager:
@@ -161,14 +152,6 @@ class UIManager:
         self.resource_images = {}
         self.load_resource_images()
 
-        #  Fonts
-        pygame.font.init()
-        self._fnt_tiny = pygame.font.SysFont("consolas,monospace", 13)
-        self._fnt_small = pygame.font.SysFont("consolas,monospace", 15)
-        self._fnt_normal = pygame.font.SysFont("consolas,monospace", 17)
-        self._fnt_big = pygame.font.SysFont("consolas,monospace", 20, bold=True)
-        self._fnt_title = pygame.font.SysFont("consolas,monospace", 22, bold=True)
-
         #  Sidebar state
         self._sidebar_cur_w = float(gc.SIDEBAR_WIDTH)
 
@@ -180,7 +163,6 @@ class UIManager:
                 width=width,
                 height=_SIDE_BTN_H,
                 text=text,
-                font=self._fnt_small,
                 is_toggleable=is_toggleable,
             )
 
@@ -207,11 +189,11 @@ class UIManager:
         self.next_turn_button = Button(
             x=0,
             y=0,
-            width=160,
-            height=42,
+            width=168,
+            height=44,
             text="Fin du tour",
             primary=True,
-            font=self._fnt_big,
+            role=HEADING,
             is_toggleable=False,
         )
         self._end_turn_confirmation = False
@@ -223,7 +205,6 @@ class UIManager:
             width=90,
             height=26,
             text="Quitter",
-            font=self._fnt_small,
             is_toggleable=False,
         )
 
@@ -234,8 +215,8 @@ class UIManager:
         self.hovered_tile = None
         self.selected_unit = None  # pour afficher le coût de déplacement qui la concerne
         self.attackable_tiles = set()  # et l'issue prévue de ses attaques
-        self.tooltip = Tooltip(self._fnt_normal, self._fnt_tiny)
-        self.notifications = Notifications(self._fnt_tiny)
+        self.tooltip = Tooltip()
+        self.notifications = Notifications()
         self.research_panel = ResearchPanel()
         self.city_panel = CityPanel()
         self.handoff = HandoffScreen()
@@ -248,13 +229,15 @@ class UIManager:
         self._sidebar_dirty = True
         # Dimensions ayant servi au dernier build (pour détecter un resize)
         self._sidebar_built_size: tuple[int, int] = (0, 0)
+        self._status_bg: pygame.Surface | None = None
+        self._sidebar_hints: list[str] = []  # raccourcis inscrits dans la sidebar
 
         # Menu contextuel (clic droit sur tuile)
         self._context_menu_visible = False
         self._context_menu_tile: Tile | None = None
         self._context_menu_pos = (0, 0)
         self._context_menu_anchor_world: tuple[float, float] | None = None
-        # [[cat_name, cat_color, (header_x, header_y), [(btn, action_type, payload, cost)]]]
+        # [[cat_name, (header_x, header_y), [(btn, action_type, payload, cost)]]]
         self._context_categories: list = []
         # Liste plate pour update/hit-test : (btn, action_type, payload, cost)
         self._context_all_btns: list = []
@@ -409,7 +392,7 @@ class UIManager:
         if state.get_kingdom(self._enemy_owner) is None:
             self._enemy_owner = next_enemy_id(state, None)
         kingdom = state.get_kingdom(self._enemy_owner)
-        self.enemy_kingdom_button.set_text(f"→ {kingdom.name}" if kingdom else "→ nouveau royaume")
+        self.enemy_kingdom_button.set_text(f"Pour : {kingdom.name}" if kingdom else "Pour : nouveau royaume")
 
     def get_placement_owner(self) -> int | None:
         """Royaume qui reçoit l'unité à placer, ou None si aucun placement n'est actif.
@@ -460,7 +443,7 @@ class UIManager:
 
         # Boutons dans la sidebar
         btn_x = _SIDE_BTN_X
-        self.research_button.set_position(btn_x, self._resource_section_end() + 20)
+        self.research_button.set_position(btn_x, self._resource_section_end() + 8)
         self.view_mode_button.set_position(btn_x, self._sidebar_action_y(0))
         self.placement_button.set_position(btn_x, self._sidebar_action_y(1))
         self.placement_button_enn.set_position(btn_x, self._sidebar_action_y(2))
@@ -475,17 +458,17 @@ class UIManager:
 
         # Fin du tour, bas droite
         self.next_turn_button.set_position(
-            sw - self.next_turn_button.rect.width - 16,
-            sh - self.next_turn_button.rect.height - 16 - gc.STATUS_H,
+            sw - self.next_turn_button.rect.width - 12,
+            sh - self.next_turn_button.rect.height - 12 - gc.STATUS_H,
         )
 
         # Quitter, bas droite, au-dessus
         self.quit_button.set_position(
-            sw - self.quit_button.rect.width - 16,
+            sw - self.quit_button.rect.width - 12,
             sh
             - self.next_turn_button.rect.height
             - self.quit_button.rect.height
-            - 24
+            - 20
             - gc.STATUS_H,
         )
 
@@ -494,7 +477,7 @@ class UIManager:
         Y pour les boutons d'action dans la sidebar.
         Author : Victor
         """
-        base_y = self._resource_section_end() + 20 + _RESEARCH_BTN_H + 4
+        base_y = self._resource_section_end() + 8 + _RESEARCH_BTN_H + 5
         return base_y + index * _SIDE_BTN_PITCH
 
     def _resource_section_end(self):
@@ -503,7 +486,7 @@ class UIManager:
         Author : Victor
         """
         n = len(self._get_resources())
-        return 60 + n * 36 + 8
+        return _RESOURCES_Y + n * _RESOURCE_PITCH
 
     def _get_resources(self):
         """
@@ -545,22 +528,28 @@ class UIManager:
         sw, sh = self.screen_width, self.screen_height
 
         # --- Sidebar : rebuild uniquement si dirty ou resize ---
-        if self._sidebar_dirty or self._sidebar_built_size != (cw, sh):
+        hints = status_hints(self.view_mode, unit_label(selected_unit_type))
+        side_hints = hints if self._hints_top(len(hints)) is not None else []
+        if (self._sidebar_dirty or self._sidebar_built_size != (cw, sh)
+                or self._sidebar_hints != side_hints):
+            self._sidebar_hints = side_hints
             self._rebuild_sidebar_bg(cw, sh)
         screen.blit(self._sidebar_bg_sf, (0, 0))
 
         # --- Status bar : toujours redessinée (contient fps, tuile survolée) ---
         # Aucune allocation SRCALPHA dedans, le coût est négligeable.
-        self._draw_status_bar(screen, cw, sw, sh, selected_unit_type)
+        self._draw_status_bar(screen, cw, sw, sh, [] if side_hints else hints)
 
         # --- Éléments dynamiques dessinés par-dessus ---
         # Indicateur de tour (pulse animé)
-        self._draw_turn_indicator(screen, sw)
+        self._draw_turn_indicator(screen)
 
         # Boutons : hover + active state changent à chaque frame
         for button in self._sidebar_buttons():
-            button.draw(screen)
-        self._draw_research_status(screen)
+            if button is self.research_button:
+                self._draw_research_button(screen)
+            else:
+                button.draw(screen)
         self.next_turn_button.draw(screen)
         self.quit_button.draw(screen)
 
@@ -676,24 +665,24 @@ class UIManager:
         owned_by_player = owning_city is not None and owning_city.owner == player
         owned_by_nobody = owning_city is None
 
-        raw_cats = []  # [(name, color, [(action, payload, cost, label)])]
+        raw_cats = []  # [(name, [(action, payload, cost, label)])]
         if owned_by_player:
             label = f"Gérer {owning_city.name}"
-            raw_cats.append(("Ville", _CAT_CITY_COLOR, [("manage_city", owning_city, None, label)]))
+            raw_cats.append(("Ville", [("manage_city", owning_city, None, label)]))
         if tile.biome != Biome.WATER and (owned_by_player or owned_by_nobody):
             opts = self._construction_options(tile)
             if opts:
-                raw_cats.append(("Construction", _CAT_BUILD_COLOR, opts))
+                raw_cats.append(("Construction", opts))
         if self.game_engine.can_recruit_at(tile.id, player):
             opts = self._buy_unit_options(tile)
             if opts:
-                raw_cats.append(("Unités", _CAT_UNITS_COLOR, opts))
+                raw_cats.append(("Unités", opts))
         if owned_by_nobody:
             adj_city = self._get_adjacent_player_city(tile.id)
             if adj_city is not None and tile.biome != Biome.WATER:
                 opts = self._buy_tile_option(tile, adj_city)
                 if opts:
-                    raw_cats.append(("Territoire", _CAT_TERRITORY_COLOR, opts))
+                    raw_cats.append(("Territoire", opts))
 
         self._context_menu_tile = tile
         self._context_menu_pos = pos
@@ -703,7 +692,7 @@ class UIManager:
             return
 
         btn_w = _CTX_WIDTH - 2 * _CTX_INNER_PAD
-        for cat_name, cat_color, items_data in raw_cats:
+        for cat_name, items_data in raw_cats:
             btns = []
             for action_type, payload, cost, label in items_data:
                 btn = Button(
@@ -712,15 +701,12 @@ class UIManager:
                     width=btn_w,
                     height=_CTX_ITEM_H,
                     text=label,
-                    font=self._fnt_normal,
                     is_toggleable=False,
                 )
-                if cost:
-                    btn.text_offset_y = _CTX_LABEL_OFFSET_Y
                 entry = (btn, action_type, payload, cost)
                 btns.append(entry)
                 self._context_all_btns.append(entry)
-            self._context_categories.append([cat_name, cat_color, (0, 0), btns])
+            self._context_categories.append([cat_name, (0, 0), btns])
         self._layout_context_menu()
 
     def _get_city_owning_tile(self, tile_id: int):
@@ -775,18 +761,20 @@ class UIManager:
         """Hauteur d'une colonne du menu contenant ces catégories, marges comprises."""
         gaps = (len(categories) - 1) * (_CTX_CAT_GAP * 2 + 1)
         items = sum(
-            _CTX_HEADER_H + _CTX_ITEM_GAP + len(cat[3]) * (_CTX_ITEM_H + _CTX_ITEM_GAP)
+            _CTX_HEADER_H + _CTX_ITEM_GAP + len(cat[2]) * (_CTX_ITEM_H + _CTX_ITEM_GAP)
             for cat in categories
         )
         return 2 * _CTX_OUTER_PAD + gaps + items
 
     def _context_columns(self) -> list[list]:
-        """Répartit les catégories : une seule colonne, ou une chacune si la fenêtre est trop basse."""
-        categories = self._context_categories
+        """Répartit les catégories dans l'ordre, en changeant de colonne quand l'une est pleine."""
         available = self.screen_height - gc.STATUS_H - 2 * _CTX_SCREEN_MARGIN
-        if self._context_column_height(categories) <= available:
-            return [categories]
-        return [[cat] for cat in categories]
+        columns = [[]]
+        for category in self._context_categories:
+            if columns[-1] and self._context_column_height([*columns[-1], category]) > available:
+                columns.append([])
+            columns[-1].append(category)
+        return columns
 
     def _context_menu_size(self) -> tuple[int, int]:
         """Dimensions (largeur, hauteur) du menu contextuel."""
@@ -799,9 +787,9 @@ class UIManager:
             x = self._context_menu_pos[0] + i * _CTX_WIDTH
             y = self._context_menu_pos[1] + _CTX_OUTER_PAD
             for cat in categories:
-                cat[2] = (x, y)
+                cat[1] = (x, y)
                 y += _CTX_HEADER_H + _CTX_ITEM_GAP
-                for entry in cat[3]:
+                for entry in cat[2]:
                     entry[0].set_position(x + _CTX_INNER_PAD, y)
                     y += _CTX_ITEM_H + _CTX_ITEM_GAP
                 y += _CTX_CAT_GAP * 2 + 1
@@ -835,26 +823,14 @@ class UIManager:
         self._context_menu_visible = False
         self._context_menu_anchor_world = None
 
-    #  Sidebar (dessine sur la surface passée en argument — écran ou cache)
+    #  Sidebar (dessinée sur la surface en cache)
     def _draw_sidebar(self, screen, cw, sh):
         """Author : Victor"""
-        # Fond principal
-        sidebar_rect = pygame.Rect(0, 0, cw, sh)
-        _draw_panel(screen, sidebar_rect, bg=C_PANEL_BG, border=C_BORDER)
-
-        # Ligne de bordure droite plus visible
-        pygame.draw.line(screen, C_BORDER_LIT, (cw, 0), (cw, sh), 1)
-
-        alpha_content = 255
-
-        #  Titre / joueur
-        self._draw_player_header(screen, cw, alpha_content)
-
-        #  Section ressources
-        self._draw_resource_section(screen, cw, alpha_content)
-
-        # Note : les boutons (placement_button, placement_button_enn) sont dessinés
-        # directement sur l'écran dans draw() — pas dans le cache.
+        wood(screen, pygame.Rect(0, 0, cw, sh), planks=True)
+        rail(screen, pygame.Rect(cw - RAIL, 0, RAIL, sh))
+        self._draw_player_header(screen, cw)
+        self._draw_resource_section(screen, cw)
+        self._draw_sidebar_hints(screen, cw)
 
     def _draw_context_menu(self, screen) -> None:
         """
@@ -864,27 +840,45 @@ class UIManager:
         if not self._context_menu_visible or not self._context_categories:
             return
 
-        bg_rect = self._get_context_menu_rect()
-        _draw_panel(screen, bg_rect, bg=C_PANEL_BG2, border=C_BORDER_LIT)
+        _draw_panel(screen, self._get_context_menu_rect(), bg=C_PANEL_BG2)
 
-        for cat_name, cat_color, (header_x, header_y), btns in self._context_categories:
-            # Séparateur avec la catégorie du dessus
-            if header_y > bg_rect.y + _CTX_OUTER_PAD:
-                sep_y = header_y - _CTX_CAT_GAP - 1
-                _draw_separator(screen, header_x + 6, sep_y, header_x + _CTX_WIDTH - 6)
+        for cat_name, (header_x, header_y), btns in self._context_categories:
+            heading(screen, cat_name, header_x + _CTX_INNER_PAD, header_y + _CTX_HEADER_H // 2,
+                    header_x + _CTX_WIDTH - _CTX_INNER_PAD)
 
-            hdr_rect = pygame.Rect(header_x + _CTX_INNER_PAD, header_y,
-                                   _CTX_WIDTH - 2 * _CTX_INNER_PAD, _CTX_HEADER_H)
-            pygame.draw.rect(screen, C_PANEL_BG, hdr_rect)
-            pygame.draw.rect(screen, cat_color, (hdr_rect.x, header_y, 3, _CTX_HEADER_H))
-            lbl = self._fnt_tiny.render(cat_name.upper(), True, C_TEXT_BRIGHT)
-            screen.blit(lbl, (hdr_rect.x + 6, hdr_rect.y + (_CTX_HEADER_H - lbl.get_height()) // 2))
-
-            # Items
+            # Items : illustration à gauche, nom et prix à droite
             for btn, action_type, payload, cost in btns:
-                btn.draw(screen)
+                stock = self._paying_stock(action_type, payload) if cost else {}
+                btn.muted = bool(cost and missing_resources(cost, stock))
+                face, color = btn.draw_face(screen)
+                icon = self._menu_icon(action_type, payload)
+                screen.blit(icon, icon.get_rect(center=(face.x + _CTX_ICON_W // 2, face.centery)))
+                area = pygame.Rect(face.x + _CTX_ICON_W, face.y,
+                                   face.width - _CTX_ICON_W - 4, face.height)
+                y = face.y + 11 if cost else face.centery
+                draw_text(screen, btn.text, color, max_width=area.width, midleft=(area.x, y))
                 if cost:
-                    self._draw_cost(screen, btn.rect, cost, self._paying_stock(action_type, payload))
+                    self._draw_cost(screen, area, cost, stock, centered=False)
+
+    def _menu_icon(self, action_type, payload):
+        """Illustration d'une entrée du menu, à la couleur du joueur courant."""
+        state = self.game_engine.state
+        color = tuple(state.get_kingdom(state.current_player).color)
+        if action_type == "buy_tile":
+            return glyph("flag", color, 2)
+        if action_type == "build" and payload not in BUILDING_SPRITES:
+            return glyph("road", C_TEXT_DIM, 2)
+        if action_type == "buy_unit":
+            name = payload.name
+            sprite = UNIT_SPRITES.get(name, f"units/{name}")
+        else:
+            name = payload if action_type == "build" else "Ville"
+            sprite = BUILDING_SPRITES.get(name, "buildings/ville1")
+        image = team_image(sprite, name, color)
+        image = image.subsurface(image.get_bounding_rect())
+        if image.get_height() * 2 <= _CTX_ICON_MAX_H and image.get_width() * 2 <= _CTX_ICON_W:
+            image = pygame.transform.scale_by(image, 2)
+        return image
 
     def _paying_stock(self, action_type, payload):
         """Inventaire commun (Network) qui paierait une entrée du menu, ou la bourse de départ."""
@@ -901,88 +895,94 @@ class UIManager:
             return "Payé par le trésor du royaume"
         return f"Payé par {names_label([city.name for city in network.cities], _PAYER_CHARS)}"
 
-    def _draw_cost(self, screen, rect, cost, stock):
-        """Signaler uniquement les matériaux manquants dans les prix composés."""
+    def _draw_cost(self, screen, rect, cost, stock, centered=True):
+        """Écrit un prix au bas d'un bouton ; ce qui manque est encadré, en plus d'être rouge."""
         missing = missing_resources(cost, stock)
-        parts = []
-        for name, amount in cost.items():
-            color = C_RED if name in missing else C_TEXT
-            icon = load_image(f"resources/{name}1", name)
-            value = self._fnt_tiny.render(str(amount), True, color)
-            parts.append((icon, value))
-        width = sum(icon.get_width() + 3 + value.get_width() for icon, value in parts)
-        x = rect.centerx - (width + 12 * (len(parts) - 1)) // 2
-        for icon, value in parts:
-            screen.blit(icon, icon.get_rect(midleft=(x, rect.bottom - 12)))
-            x += icon.get_width() + 3
-            screen.blit(value, value.get_rect(midleft=(x, rect.bottom - 12)))
-            x += value.get_width() + 12
+        parts = [(name, load_image(f"resources/{name}1", name), str(amount))
+                 for name, amount in cost.items()]
+        width = sum(icon.get_width() + 5 + text_width(amount) for _, icon, amount in parts)
+        width += 10 * (len(parts) - 1)
+        x, y = rect.centerx - width // 2 if centered else rect.x, rect.bottom - 11
+        for name, icon, amount in parts:
+            screen.blit(icon, icon.get_rect(midleft=(x, y)))
+            x += icon.get_width() + 5
+            if name in missing:
+                box = pygame.Rect(x - 3, y - 7, text_width(amount) + 6, 15)
+                pygame.draw.rect(screen, SHADOW, box)
+                pygame.draw.rect(screen, C_RED, box, 1)
+            x = draw_text(screen, amount, C_RED if name in missing else C_TEXT,
+                          midleft=(x, y)).right + 10
 
-    def _draw_player_header(self, screen, cw, alpha):
-        """Author : Victor"""
-        state = self.game_engine.state
-        player = state.current_player
-        turn = state.turn
-
-        # Bande colorée joueur — opaque, pas besoin de SRCALPHA
-        kingdom = state.get_kingdom(player)
-        pygame.draw.rect(screen, kingdom.color if kingdom else C_BORDER_LIT, (0, 8, 4, 44))
-        title = self._fnt_title.render(f"JOUEUR  {player + 1}", True, C_TEXT_BRIGHT)
-        screen.blit(title, (14, 12))
-        sub = self._fnt_tiny.render(f"Tour {turn}", True, C_TEXT_DIM)
-        screen.blit(sub, (14, 36))
-        _draw_separator(screen, 0, 54, cw)
-
-    def _draw_resource_section(self, screen, cw, alpha):
-        """Author : Victor"""
-        resources = self._get_resources()
-        y = 62
-        label = self._fnt_tiny.render("RESSOURCES", True, C_GOLD)
-        screen.blit(label, (14, y))
-        y += 18
-        for name, amount in resources.items():
-            self._draw_resource_row(screen, cw, name, amount, y)
-            y += 36
-
-        # Séparateur après ressources
-        _draw_separator(screen, 0, y, cw)
-
-    def _draw_resource_row(self, screen, panel_w, name, real, y):
-        """Author : Victor"""
-        # Fond de la rangée : opaque, pas besoin de SRCALPHA
-        row_rect = pygame.Rect(4, y, panel_w - 8, 30)
-        pygame.draw.rect(screen, C_PANEL_BG2, row_rect)
-        pygame.draw.rect(screen, C_BORDER, row_rect, 1)
-
-        # Icône
-        icon = self.resource_images.get(name)
-        if icon is not None:
-            screen.blit(icon, icon.get_rect(center=(20, y + 15)))
-
-        # Nom ressource
-        name_surf = self._fnt_small.render(resource_label(name), True, C_TEXT)
-        screen.blit(name_surf, (36, y + 7))
-
-        # Valeur (droite alignée)
-        val_color = C_TEXT_BRIGHT if real >= 0 else C_RED
-        right = panel_w - 12
-        limit = self._get_resources().capacity(name)
-        if limit:  # nul tant que le royaume n'a pas de ville
-            cap = self._fnt_small.render(f"/{limit}", True, C_TEXT_DIM)
-            right -= cap.get_width()
-            screen.blit(cap, cap.get_rect(midleft=(right, row_rect.centery)))
-            if real >= limit:
-                val_color = C_GOLD
-        value = self._fnt_big.render(f"{real:g}", True, val_color)
-        if right - value.get_width() < 36 + name_surf.get_width() + 6:  # ne pas toucher le nom
-            value = self._fnt_small.render(f"{real:g}", True, val_color)
-        screen.blit(value, value.get_rect(midright=(right, row_rect.centery)))
-
-    def _draw_research_status(self, screen):
-        """Écrit la recherche en cours et sa progression sur le bouton de recherche."""
+    def _draw_player_header(self, screen, cw):
+        """Bannière du royaume courant : son nom, son joueur et le tour. Author : Victor"""
         state = self.game_engine.state
         kingdom = state.get_kingdom(state.current_player)
-        rect = self.research_button.rect
+        number = f"Joueur {state.current_player + 1}"
+        name, color = (kingdom.name, kingdom.color) if kingdom else (number, C_BORDER_LIT)
+        area = banner(screen, pygame.Rect(6, 6, cw - RAIL - 12, _BANNER_H), color)
+        ink = text_on(color)
+        role = HEADING if text_width(name, HEADING) <= area.width else TEXT
+        draw_text(screen, name, ink, role, area.width, center=(area.centerx, area.y + 12))
+        details = [number, f"Tour {state.turn}"] if name != number else [f"Tour {state.turn}"]
+        draw_text(screen, " · ".join(details), ink, midtop=(area.centerx, area.y + 22))
+
+    def _draw_resource_section(self, screen, cw):
+        """Author : Victor"""
+        right = cw - RAIL - _SIDE_BTN_X
+        heading(screen, "Ressources", _SIDE_BTN_X, _RESOURCES_Y - 9, right)
+        y = _RESOURCES_Y
+        for name, amount in self._get_resources().items():
+            self._draw_resource_row(screen, right, name, amount, y)
+            y += _RESOURCE_PITCH
+
+    def _draw_resource_row(self, screen, right, name, real, y):
+        """Icône, nom, quantité sur capacité, et remplissage en jauge. Author : Victor"""
+        icon = self.resource_images.get(name)
+        if icon is not None:
+            screen.blit(icon, icon.get_rect(center=(_SIDE_BTN_X + 11, y + 15)))
+        left = _SIDE_BTN_X + 28
+        limit = self._get_resources().capacity(name)
+        color = C_TEXT_BRIGHT if real >= 0 else C_RED
+        x = right
+        if limit:  # nul tant que le royaume n'a pas de ville
+            x = draw_text(screen, f"/{limit}", C_TEXT_DIM, midright=(right, y + 12)).left - 1
+            if real >= limit:
+                color = C_GOLD
+            gauge(screen, pygame.Rect(left, y + 22, right - left, 8), real / limit,
+                  RESOURCE_COLORS.get(name, C_BORDER_LIT))
+        value = f"{real:g}"
+        # Un grand nombre passe en petits caractères plutôt que de toucher le nom
+        label = resource_label(name)
+        roomy = left + text_width(label) + 6 + text_width(value, HEADING) <= x
+        x = draw_text(screen, value, color, HEADING if roomy else TEXT,
+                      midright=(x, y + 11 if roomy else y + 12)).left
+        draw_text(screen, label, C_TEXT, max_width=x - 5 - left, midleft=(left, y + 12))
+
+    def _hints_top(self, count: int) -> int | None:
+        """Haut des raccourcis au pied de la sidebar, None si la fenêtre est trop basse."""
+        top = self.screen_height - gc.STATUS_H - 24 - count * _HINT_PITCH
+        return top if top >= self._sidebar_buttons()[-1].rect.bottom + 14 else None
+
+    def _draw_sidebar_hints(self, screen, cw):
+        """Raccourcis du mode courant : l'action à gauche, la touche à droite."""
+        if not self._sidebar_hints:
+            return
+        right = cw - RAIL - _SIDE_BTN_X
+        y = self._hints_top(len(self._sidebar_hints))
+        heading(screen, "Raccourcis", _SIDE_BTN_X, y + 8, right)
+        for i, hint in enumerate(self._sidebar_hints):
+            key, action = hint.split(" : ", 1)
+            middle = y + 28 + i * _HINT_PITCH
+            cap = keycap(screen, key, midright=(right, middle))
+            draw_text(screen, action[0].upper() + action[1:], C_TEXT_DIM,
+                      max_width=cap.left - _SIDE_BTN_X - 6, midleft=(_SIDE_BTN_X, middle))
+
+    def _draw_research_button(self, screen):
+        """Bouton de recherche : technologie en cours, durée restante et progression."""
+        state = self.game_engine.state
+        kingdom = state.get_kingdom(state.current_player)
+        face, _ = self.research_button.draw_face(screen)
+        left, right = face.x + 7, face.right - 7
         tech = TECH_TREE.get(kingdom.current_research)
         if tech is not None:
             science = Research.science_per_turn(state, kingdom.kingdom_id)
@@ -994,122 +994,95 @@ class UIManager:
         else:
             texts, color = ("", "Arbre terminé", ""), C_GREEN
 
-        # (texte, couleur, ligne, aligné à droite)
-        for text, text_color, line, to_right in (
-            ("Recherche (T)", C_TEXT, 0, False),
-            (texts[0], C_TEXT_DIM, 0, True),
-            (texts[1], color, 1, False),
-            (texts[2], C_BLUE_ACC, 1, True),
-        ):
-            surf = self._fnt_tiny.render(text, True, text_color)
-            x = rect.right - 6 - surf.get_width() if to_right else rect.x + 6
-            screen.blit(surf, (x, rect.y + 2 + line * 15))
+        icon = draw_glyph(screen, "science", C_BLUE_ACC, 2, midleft=(left, face.y + 14))
+        draw_text(screen, "Recherche (T)", C_TEXT, midleft=(icon.right + 5, face.y + 13))
+        draw_text(screen, texts[0], C_TEXT_DIM, midright=(right, face.y + 13))
+        middle = face.y + (33 if tech is not None else 38)
+        amount = draw_text(screen, texts[2], C_BLUE_ACC, midright=(right, middle))
+        draw_text(screen, texts[1], color, max_width=amount.left - left - 4, midleft=(left, middle))
         if tech is not None:
-            ratio = min(1.0, kingdom.research_progress / tech.cost)
-            bar = pygame.Rect(rect.x, rect.bottom - 3, int(rect.width * ratio), 3)
-            pygame.draw.rect(screen, C_BLUE_ACC, bar)
+            gauge(screen, pygame.Rect(left, face.bottom - 13, right - left, 8),
+                  kingdom.research_progress / tech.cost, C_BLUE_ACC)
 
     #  Barre de statut
-    def _draw_status_bar(self, screen, cw, sw, sh, selected_unit_type):
+    def _draw_status_bar(self, screen, cw, sw, sh, hints):
         """
         Dessine la barre de statut directement sur l'écran (coordonnées absolues).
+
+        De gauche à droite : tuile survolée ou avertissement, puis les raccourcis `hints` qui
+        ne tiennent pas dans la sidebar, et les informations techniques.
         Author : Victor
         """
-        y_offset = sh - gc.STATUS_H
-        bar_rect = pygame.Rect(0, y_offset, sw, gc.STATUS_H)
-        _draw_panel(screen, bar_rect, bg=C_PANEL_BG, border=C_BORDER)
-        pygame.draw.line(screen, C_BORDER_LIT, (0, y_offset), (sw, y_offset), 1)
+        bar = pygame.Rect(0, sh - gc.STATUS_H, sw, gc.STATUS_H)
+        if self._status_bg is None or self._status_bg.get_size() != bar.size:
+            self._status_bg = pygame.Surface(bar.size)
+            wood(self._status_bg, self._status_bg.get_rect())
+            rail(self._status_bg, pygame.Rect(0, 0, sw, RAIL))
+        screen.blit(self._status_bg, bar)
 
-        left, right = cw + 12, sw - 12
+        middle = bar.y + (gc.STATUS_H + RAIL) // 2
+        tech = (
+            f"Zoom {self.camera.zoom:.1f}  ·  Seed {self.game_engine.state.map.seed}"
+            f"  ·  {self.fps_value:.0f} FPS"
+        )
+        right = draw_text(screen, tech, C_TEXT_DIM, midright=(sw - 12, middle)).left - 18
 
-        # Ligne 1 : confirmation de fin de tour ou infos de la tuile survolée
+        x = _SIDE_BTN_X
         if self._end_turn_confirmation:
             choose = "Cliquez une carte" if self.research_panel.visible else "T pour choisir"
-            warning = self._fnt_small.render(
-                f"Aucune recherche en cours. {choose}, Espace pour confirmer.",
-                True, C_GOLD,
-            )
-            screen.blit(warning, (left, y_offset + 8))
+            x = draw_glyph(screen, "danger", C_GOLD, midleft=(x, middle)).right + 8
+            x = draw_text(
+                screen, f"Aucune recherche en cours. {choose}, Espace pour confirmer.", C_GOLD,
+                max_width=right - x, midleft=(x, middle),
+            ).right + 18
         elif self.hovered_tile:
-            x_cur = left
             for text, color in tile_segments(self.game_engine.state, self.hovered_tile):
-                s = self._fnt_small.render(text, True, color)
-                if x_cur + s.get_width() > right:
+                if x + text_width(text) > right:
                     break
-                screen.blit(s, (x_cur, y_offset + 8))
-                x_cur += s.get_width() + 14
+                x = draw_text(screen, text, color, midleft=(x, middle)).right + 14
 
-        # Ligne 2 : informations techniques à gauche, raccourcis clavier à droite
-        text_y = y_offset + 31
-        tech = (
-            f"FPS {self.fps_value:.0f}  Zoom {self.camera.zoom:.1f}"
-            f"  Seed {self.game_engine.state.map.seed}"
-        )
-        tech_s = self._fnt_tiny.render(tech, True, C_TEXT_DIM)
-        screen.blit(tech_s, (left, text_y))
+        def hint_width(hint):
+            key, action = hint.split(" : ", 1)
+            return keycap_width(key) + 5 + text_width(action) + 14
 
-        hint = fit_hints(
-            status_hints(self.view_mode, unit_label(selected_unit_type)),
-            right - left - tech_s.get_width() - 24,
-            lambda text: self._fnt_tiny.size(text)[0],
-        )
-        hint_s = self._fnt_tiny.render(hint, True, C_TEXT_DIM)
-        screen.blit(hint_s, (right - hint_s.get_width(), text_y))
-
-    #  Panneau infos tuile
-    def _draw_tile_info(self, screen, cw, sh):
-        """Author : Victor"""
-        pass  # Intégré dans la status bar
+        for hint in fit_hints(hints, right - x, hint_width):
+            key, action = hint.split(" : ", 1)
+            x = keycap(screen, key, midleft=(x, middle)).right + 5
+            x = draw_text(screen, action, C_TEXT_DIM, midleft=(x, middle)).right + 14
 
     #  Indicateur tour
     def _turn_indicator_rect(self) -> pygame.Rect:
         """Emprise de l'indicateur de tour, en haut à droite."""
-        return pygame.Rect(self.screen_width - 200 - 16, 12, 200, 52)
+        return pygame.Rect(self.screen_width - 200 - 12, 10, 200, 54)
 
-    def _draw_turn_indicator(self, screen, sw):
-        """Author : Victor"""
+    def _draw_turn_indicator(self, screen):
+        """Tour en cours et royaume qui joue, avec un filet animé. Author : Victor"""
         state = self.game_engine.state
-        turn = state.turn
         is_ai_turn = state.phase == TurnPhase.AI_TURN
+        rect = self._turn_indicator_rect()
+        _draw_panel(screen, rect)
 
-        panel_rect = self._turn_indicator_rect()
-        panel_x, panel_y = panel_rect.topleft
-        _draw_panel(screen, panel_rect, bg=C_PANEL_BG, border=C_BORDER_LIT)
+        # Filet rouge et rapide pendant le tour des IA, bleu et lent pendant celui du joueur
+        speed, color, strength = (3, C_RED, 0.8) if is_ai_turn else (1, C_BLUE_ACC, 0.5)
+        pulse = (math.sin(self._pulse_t * speed) + 1) / 2
+        pygame.draw.rect(screen, mix(C_BORDER, color, pulse * strength), rect.inflate(-8, -8), 1)
 
+        kingdom = state.get_kingdom(state.active_kingdom_id if is_ai_turn else state.current_player)
+        name = kingdom.name if kingdom else "IA" if is_ai_turn else f"Joueur {state.current_player + 1}"
+        cloth = pygame.Rect(rect.x + 12, rect.y + 11, 22, rect.height - 22)
+        pennant(screen, cloth, kingdom.color if kingdom else C_BORDER_LIT)
         if is_ai_turn:
-            # Bordure rouge pulsée pendant le tour IA
-            pulse = (math.sin(self._pulse_t * 3) + 1) / 2
-            pb = _lerp_color(C_BORDER, C_RED, pulse * 0.7)
-        else:
-            # Bordure bleue pulsée pendant le tour joueur
-            pulse = (math.sin(self._pulse_t) + 1) / 2
-            pb = _lerp_color(C_BORDER, C_BLUE_ACC, pulse * 0.5)
-        pygame.draw.rect(screen, pb, panel_rect, 1)
-
-        t1 = self._fnt_big.render(f"Tour  {turn}", True, C_TEXT_BRIGHT)
-        screen.blit(t1, (panel_x + 12, panel_y + 6))
-
-        if is_ai_turn:
-            # Afficher le nom du royaume IA en train de jouer
-            active_kingdom = state.get_kingdom(state.active_kingdom_id)
-            kingdom_name = active_kingdom.name if active_kingdom else "IA"
-            kingdom_color = active_kingdom.color if active_kingdom else (210, 80, 70)
-            t2 = self._fnt_tiny.render(f"Tour IA : {kingdom_name}", True, kingdom_color)
-        else:
-            player = state.current_player
-            active_kingdom = state.get_kingdom(player)
-            kingdom_color = active_kingdom.color if active_kingdom else (80, 130, 210)
-            kingdom_name = active_kingdom.name if active_kingdom else f"Joueur {player + 1}"
-            t2 = self._fnt_tiny.render(kingdom_name, True, kingdom_color)
-        screen.blit(t2, (panel_x + 12, panel_y + 32))
+            draw_glyph(screen, "hourglass", text_on(kingdom.color if kingdom else C_BORDER_LIT),
+                       center=cloth.center)
+        x, width = cloth.right + 10, rect.right - 12 - cloth.right - 10
+        draw_text(screen, f"Tour {state.turn}", C_TEXT_BRIGHT, HEADING, width,
+                  midleft=(x, rect.y + 19))
+        draw_text(screen, f"Tour IA : {name}" if is_ai_turn else name, C_TEXT,
+                  max_width=width, midleft=(x, rect.y + 38))
 
     # Gestion des clics
     def handle_click(self, mouse_pos, game_map, selected_unit_type):
         """Author : Victor, enhanced by Xavier then modified multiple times by both"""
-        # Languette toggle sidebar
-        cw = int(self._sidebar_cur_w)
-        sh = self.screen_height
-
         # Arbre des technologies : dessiné au-dessus de tout le reste
         if self.research_panel.contains(mouse_pos):
             self._click_research_panel(mouse_pos)
@@ -1246,13 +1219,8 @@ class UIManager:
         if mouse_pos[0] < cw:
             return True
 
-        # Languette
-        tab_rect = pygame.Rect(cw, sh // 2 - 24, 14, 48)
-        if tab_rect.collidepoint(mouse_pos):
-            return True
-
         # Barre de statut bas
-        if mouse_pos[1] > sh - gc.STATUS_H:
+        if mouse_pos[1] >= sh - gc.STATUS_H:
             return True
 
         # Boutons droite
@@ -1299,21 +1267,3 @@ class UIManager:
 
         self._update_context_buttons_pos()
         self._context_menu_visible = True
-
-    # Compat legacy (main.py utilise ces attributs directement)
-
-    # Exposer toggle_sidebar_button comme no-op pour éviter les AttributeError
-    class _NoOpButton:
-        rect = pygame.Rect(0, 0, 0, 0)
-        is_active = False
-
-        def is_clicked(self, _):
-            return False
-
-        def draw(self, _):
-            pass
-
-        def update(self, *_):
-            pass
-
-    toggle_sidebar_button = _NoOpButton()

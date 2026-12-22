@@ -6,7 +6,7 @@ from ui.notifications import LEVELS, MAX_VISIBLE, Notifications, wrap_text
 
 @pytest.fixture
 def notifications():
-    return Notifications(font=None)
+    return Notifications()
 
 
 def test_messages_expire(notifications):

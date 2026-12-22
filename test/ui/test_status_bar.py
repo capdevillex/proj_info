@@ -43,9 +43,9 @@ def test_visible_tile_shows_units(state):
 
 def test_hints_fit_in_the_available_width():
     hints = ["aaaa", "bbbb", "cccc"]
-    assert fit_hints(hints, 13, len) == "aaaa  |  bbbb"
-    assert fit_hints(hints, 12, len) == "aaaa"
-    assert fit_hints(hints, 2, len) == ""
+    assert fit_hints(hints, 12, len) == hints
+    assert fit_hints(hints, 11, len) == ["aaaa", "bbbb"]
+    assert fit_hints(hints, 2, len) == []
 
 
 def test_hints_depend_on_the_mode():

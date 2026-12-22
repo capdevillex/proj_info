@@ -49,7 +49,7 @@ class GameConfig:
     BUTTON_ACTIVE_COLOR = (255, 100, 100)
 
     SIDEBAR_WIDTH = 210  # largeur de la barre latérale gauche
-    STATUS_H = 52  # hauteur barre de statut bas
+    STATUS_H = 34  # hauteur barre de statut bas
     CONSTRUCTION_MENU_WIDTH = 200
     CONSTRUCTION_MENU_ITEM_H = 40
     CONSTRUCTION_MENU_PADDING = 10

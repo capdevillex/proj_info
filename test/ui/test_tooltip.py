@@ -85,7 +85,7 @@ class TestPlacement:
 
 class TestDelay:
     def test_changing_target_restarts_the_delay(self):
-        tooltip = Tooltip(None, None, delay=0.3)
+        tooltip = Tooltip(delay=0.3)
         tooltip.update("a", 0.1)
         tooltip.update("a", 0.3)
         assert tooltip.visible
@@ -93,7 +93,7 @@ class TestDelay:
         assert not tooltip.visible
 
     def test_nothing_hovered(self):
-        tooltip = Tooltip(None, None, delay=0.0)
+        tooltip = Tooltip(delay=0.0)
         tooltip.update(None, 1.0)
         assert not tooltip.visible
 

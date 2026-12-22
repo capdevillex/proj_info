@@ -2,7 +2,7 @@
 Notifications : messages temporaires empilés, purement visuels (ils ne bloquent aucun clic).
 
 Utilisation :
-    notifications = Notifications(font)
+    notifications = Notifications()
     notifications.push("Forge découverte", "success")
     puis à chaque image : notifications.update(dt) et notifications.draw(screen, bounds)
 """
@@ -11,21 +11,22 @@ from dataclasses import dataclass
 
 import pygame
 
-from ui.frames import panel as draw_panel
+from ui.fonts import text_image, text_width
+from ui.frames import parchment
+from ui.glyphs import draw_glyph
+from ui.palette import C_BLUE_ACC, C_GREEN, C_RED, C_TEXT, PARCHMENT, ink
 
-from ui.palette import C_BLUE_ACC, C_GREEN, C_PANEL_BG2, C_RED, C_TEXT_BRIGHT
-
-# Niveau -> (couleur, durée d'affichage en secondes)
+# Niveau -> (couleur, durée d'affichage en secondes, pictogramme)
 LEVELS = {
-    "info": (C_BLUE_ACC, 5.0),
-    "success": (C_GREEN, 6.0),
-    "danger": (C_RED, 8.0),
+    "info": (C_BLUE_ACC, 5.0, "info"),
+    "success": (C_GREEN, 6.0, "check"),
+    "danger": (C_RED, 8.0, "danger"),
 }
 MAX_VISIBLE = 5  # au-delà, les plus anciennes disparaissent
 FADE_TIME = 0.6  # secondes de fondu à la fin
 _MAX_WIDTH = 440
-_PADDING = 8
-_STRIPE = 4  # largeur de la bande colorée de gauche
+_PADDING = 11
+_STRIPE = 28  # largeur de la bande colorée de gauche, avec son pictogramme
 _GAP = 6  # espace entre deux messages
 
 
@@ -60,8 +61,7 @@ class _Notification:
 class Notifications:
     """File de messages temporaires, du plus ancien (en haut) au plus récent."""
 
-    def __init__(self, font):
-        self._font = font
+    def __init__(self):
         self._items: list[_Notification] = []
 
     @property
@@ -103,19 +103,20 @@ class Notifications:
 
     def _build(self, item: _Notification, max_width: int):
         """Construit l'image d'un message, renvoyé à la ligne si besoin."""
-        color = LEVELS[item.level][0]
-        text_width = max_width - _STRIPE - 2 * _PADDING
+        color, _, symbol = LEVELS[item.level]
+        text_width_max = max_width - _STRIPE - 2 * _PADDING
         rows = [
-            self._font.render(line, True, C_TEXT_BRIGHT)
-            for line in wrap_text(item.text, text_width, lambda text: self._font.size(text)[0])
+            text_image(line, ink(C_TEXT))
+            for line in wrap_text(item.text, text_width_max, text_width)
         ]
         width = max((row.get_width() for row in rows), default=0) + _STRIPE + 2 * _PADDING
-        height = sum(row.get_height() for row in rows) + 2 * _PADDING
-        surface = pygame.Surface((width, height))
-        draw_panel(surface, surface.get_rect(), C_PANEL_BG2, color, color)
-        y = _PADDING
+        height = max(34, sum(row.get_height() for row in rows) + 14)
+        surface = parchment((width, height))
+        stripe = pygame.Rect(4, 4, _STRIPE, height - 8)
+        pygame.draw.rect(surface, ink(color), stripe)
+        draw_glyph(surface, symbol, PARCHMENT, center=stripe.center)
+        y = (height - sum(row.get_height() for row in rows)) // 2
         for row in rows:
-            surface.blit(row, (_STRIPE + _PADDING, y))
+            surface.blit(row, (_STRIPE + _PADDING + 2, y))
             y += row.get_height()
-        pygame.draw.rect(surface, color, (0, 0, _STRIPE, height))
         return surface
