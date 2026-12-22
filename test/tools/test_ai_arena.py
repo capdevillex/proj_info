@@ -7,7 +7,7 @@ import pytest
 import tools.ai_arena as arena_module
 from ai_helpers import make_grid_map
 from tools.ai_arena import (
-    Arena, estimate, game_shares, load_map, make_controller, parse_seeds, parse_spec, play_game,
+    Arena, estimate, format_result, game_shares, load_map, make_controller, parse_seeds, parse_spec, play_game,
     solo_race, verdict,
 )
 from world.kingdom import Kingdom
@@ -97,3 +97,16 @@ def test_map_is_generated_once(tmp_path, monkeypatch):
     monkeypatch.setattr(arena_module, "Map", lambda *a, **k: calls.append(a) or {"carte": a[2]})
     assert load_map(7, tmp_path) == load_map(7, tmp_path) == {"carte": 7}
     assert len(calls) == 1
+
+
+def test_a_meeting_with_errors_is_void(fake_map, tmp_path):
+    """Une IA qui plante perd ses tours : sa défaite ne doit pas passer pour un résultat."""
+    path = tmp_path / "fautive.py"
+    path.write_text(
+        "from core.ai.basic_ai import BasicAI\n"
+        "class Fautive(BasicAI):\n    def play_turn(self, state, engine):\n        raise RuntimeError('panne')\n"
+    )
+    with Arena(turns=3, copies=1, city_states=0, jobs=1) as arena:
+        text = format_result(arena.meet(["basic", f"{path}:Fautive"], [1]))
+    assert "NUL (erreurs)" in text and "panne" in text
+    assert "supérieur" not in text

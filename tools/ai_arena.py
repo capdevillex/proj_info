@@ -37,6 +37,8 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+# Sans quoi SDL intercepte Ctrl-C et les demandes d'arrêt, et les processus restent orphelins
+os.environ.setdefault("SDL_NO_SIGNAL_HANDLERS", "1")
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -242,7 +244,6 @@ def play_game(specs: Sequence[str], seed: int, turns: int, city_states: int, cac
     Args:
         victory: arrête la partie à la première victoire ; sinon elle va jusqu'à `turns`.
     """
-    errors = 0
     with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
         state, engine = create_game(specs, seed, load_map(seed, cache_dir), city_states)
         clocks = [_Clock(engine._ai_controllers[i]) for i in range(len(specs))]
@@ -253,13 +254,12 @@ def play_game(specs: Sequence[str], seed: int, turns: int, city_states: int, cac
                 if victory and (winner_of(state) is not None or len(survivors(state, len(specs))) <= 1):
                     break
         errors = counter.count
-    if errors:
-        print(f"[seed {seed}] {errors} erreur(s) d'IA :\n{counter.first}", file=sys.stderr)
     return {
         "seed": seed,
         "tours": state.turn,
         "vainqueur": winner_of(state) if victory else None,
         "erreurs": errors,
+        "trace": counter.first,
         "royaumes": [measure(state, i, captures.get(i, 0)) for i in range(len(specs))],
         "temps": [clock.times for clock in clocks],
     }
@@ -363,8 +363,9 @@ class Arena:
         """Oppose les concurrents sur chaque seed, dans toutes les rotations de places.
 
         Returns:
-            Par concurrent : "part" des points (parité : 1 / nombre de concurrents), taux de
-            "succes" (plus de la moitié des points, ou victoire), et moyennes par royaume.
+            Par concurrent : "part" des points (parité : 1 / nombre de concurrents) et son
+            détail par seed ("parts"), taux de "succes" (meilleur score de la partie, ou
+            victoire), et moyennes par royaume.
         """
         count = len(specs)
         jobs = []
@@ -388,9 +389,11 @@ def summarize(specs: Sequence[str], games: List[Tuple[Tuple[int, ...], dict]]) -
         results = [r for seats, g in games for s, r in zip(seats, g["royaumes"]) if s == c]
         times = [t for seats, g in games for s, ts in zip(seats, g["temps"]) if s == c for t in ts]
         per_seed = [[s[c] for s in rows_] for rows_ in shares.values()]
+        parts = [statistics.fmean(s) for s in per_seed]
         rows.append({
             "ia": spec,
-            "part": estimate([statistics.fmean(s) for s in per_seed]),
+            "parts": parts,
+            "part": estimate(parts),
             "succes": estimate([statistics.fmean(x == max(r) for x, r in zip(s, rows_))
                                 for s, rows_ in zip(per_seed, shares.values())]),
             "victoires": sum(g["vainqueur"] is not None and g["vainqueur"] < len(seats)
@@ -404,6 +407,7 @@ def summarize(specs: Sequence[str], games: List[Tuple[Tuple[int, ...], dict]]) -
         "seeds": len(shares),
         "tours": statistics.fmean(g["tours"] for _, g in games),
         "erreurs": sum(g["erreurs"] for _, g in games),
+        "trace": next((g["trace"] for _, g in games if g["erreurs"]), ""),
         "concurrents": rows,
     }
 
@@ -433,8 +437,11 @@ def format_result(result: dict) -> str:
             f"{r['ia']:{width}}  {str(r['part']):15}  {r['succes'].mean:6.0%} {r['victoires']:6d} "
             f"{r['villes']:7.1f} {r['population']:5.0f} {r['technologies']:6.1f} {r['puissance']:7.1f} "
             f"{r['or']:6.0f} {r['captures']:6.2f} {r['elimine']:6.0%}  {r['ms_moyen']:4.0f}/{r['ms_max']:<5.0f}  "
-            f"{verdict(r, 1 / len(rows))}"
+            f"{'NUL (erreurs)' if result['erreurs'] else verdict(r, 1 / len(rows))}"
         )
+    if result["erreurs"]:
+        # Une IA qui plante abandonne ses tours : la rencontre ne prouve rien
+        lines.append(f"Première erreur :\n{result['trace']}")
     return "\n".join(lines)
 
 
