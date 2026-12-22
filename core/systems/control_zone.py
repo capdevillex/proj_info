@@ -14,20 +14,19 @@ Règles :
 - Ni les colons ni les avions ne contrôlent de tuile ; les avions ignorent toute zone.
 - Un royaume ne prévoit que ce qu'il sait : les unités qu'il voit et les forts des tuiles
   découvertes. Le reste l'arrête par surprise, pendant le déplacement.
+- Seuls des royaumes en guerre s'opposent (core/relations.py). En paix, on traverse les unités,
+  les forts et les villes de l'autre comme si de rien n'était, sans s'arrêter sur une unité ni
+  au centre d'une ville.
 """
 
 from functools import cached_property
 from typing import Dict, FrozenSet, Optional, Set
 
 from config import GameConfig as gc
+from core.relations import are_hostile, closed_centers
 
 FORT_NAME = "Fort"
 EVERYTHING = -1  # masque de toutes les tuiles
-
-
-def are_hostile(state, first: int, second: int) -> bool:
-    """Indique si les unités et les forts de deux royaumes s'opposent. Seul endroit où en décider."""
-    return first != second
 
 
 def exerts_control(unit) -> bool:
@@ -46,7 +45,8 @@ def has_fort(tile) -> bool:
 class ControlZone:
     """Unités et forts qui s'opposent aux déplacements d'un royaume, d'après ce qu'il en sait.
 
-    À recréer après chaque action ; entre-temps, le partager évite de tout recalculer.
+    À recréer après chaque action, guerre et paix comprises ; entre-temps, le partager évite de
+    tout recalculer.
     """
 
     def __init__(self, state, owner: int, visible: Optional[int] = None):
@@ -99,6 +99,11 @@ class ControlZone:
             and self.known >> tile_id & 1 and not self._is_neutralised(tile_id, city.owner)
         }
 
+    @cached_property
+    def closed(self) -> Set[int]:
+        """Centres connus des villes étrangères où l'on ne peut pas s'arrêter."""
+        return {c for c in closed_centers(self.state, self.owner) if self.known >> c & 1}
+
     def _is_neutralised(self, tile_id: int, fort_owner: int) -> bool:
         """Un ennemi du fort, armé et visible, l'occupe."""
         return any(
@@ -109,11 +114,18 @@ class ControlZone:
     # ---------- Règles ----------
 
     def occupies(self, tile) -> bool:
-        """Une unité étrangère visible tient la tuile, donc infranchissable."""
+        """Une unité ennemie visible tient la tuile, donc infranchissable."""
         for unit in tile.units:
-            if unit.owner != self.owner:
+            if are_hostile(self.state, self.owner, unit.owner):
                 return bool(self.visible >> tile.id & 1)
         return False
+
+    def forbids_stop(self, tile) -> bool:
+        """On ne peut pas finir un trajet ici : unité connue, ou ville fermée (closed_centers)."""
+        for unit in tile.units:
+            if unit.owner == self.owner or self.visible >> tile.id & 1:
+                return True
+        return tile.id in self.closed
 
     def _is_controlled_by(self, unit, tile) -> bool:
         """Une unité posée sur une tuile voisine contrôle celle-ci."""

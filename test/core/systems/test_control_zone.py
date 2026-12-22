@@ -4,6 +4,7 @@ import pytest
 from ai_helpers import add_city, make_grid_map, make_state
 from config import GameConfig as gc
 from core.game_engine import GameEngine
+from core.relations import Status
 from core.systems.control_zone import ControlZone
 from core.systems.movement import Movement
 from world.biome import Biome
@@ -225,3 +226,103 @@ def test_ai_kingdoms_follow_the_same_fog(engine):
     assert at(6) in reach(engine, knight)
     assert engine.move_unit(knight, at(6))
     assert knight.tile_id == at(4)
+
+
+# --- Relations entre royaumes ---
+
+
+def set_status(engine, a, b, status, since=0):
+    relation = engine.state.diplomacy.edit(a, b)
+    relation.status, relation.since = status, since
+
+
+@pytest.mark.parametrize("status", [Status.PEACE, Status.ALLIANCE])
+def test_no_zone_between_kingdoms_at_peace(engine, status):
+    """Ni unité ni fort n'arrête un royaume ami, qui les traverse sans s'y arrêter."""
+    add_fort(engine, at(3))
+    engine.spawn_unit(UnitType.SOLDIER, at(2), owner=1)
+    knight = engine.spawn_unit(UnitType.CAVALRY, at(0), owner=0)
+    at_war = reach(engine, knight)
+    set_status(engine, 0, 1, status)
+    zone = ControlZone(engine.state, 0)
+    assert not zone.tiles_held_by_units() and not zone.tiles_held_by_forts() and not zone.fort_rings()
+    at_peace = reach(engine, knight)
+    assert at_war < at_peace and at(5) in at_peace
+    assert not {at(2), at(3)} & at_peace  # une unité et un centre de ville
+    assert engine.move_unit(knight, at(5)) and knight.tile_id == at(5)
+
+
+def test_a_third_kingdom_at_war_keeps_its_zone(engine):
+    engine.spawn_unit(UnitType.SOLDIER, at(4), owner=2)
+    knight = engine.spawn_unit(UnitType.CAVALRY, at(0, 1), owner=0)
+    set_status(engine, 0, 1, Status.PEACE)
+    set_status(engine, 1, 2, Status.PEACE)
+    assert at(5, 1) not in reach(engine, knight)
+
+
+def test_zones_follow_war_and_peace_at_once(engine):
+    engine.spawn_unit(UnitType.SOLDIER, at(4), owner=1)
+    knight = engine.spawn_unit(UnitType.CAVALRY, at(0, 1), owner=0)
+    at_war = reach(engine, knight)
+    set_status(engine, 0, 1, Status.PEACE)
+    assert at(5, 1) in reach(engine, knight)
+    set_status(engine, 0, 1, Status.WAR, since=engine.state.turn)
+    assert reach(engine, knight) == at_war
+    assert engine.move_unit(knight, at(4, 1)) and knight.tile_id == at(4, 1)
+
+
+def test_peaceful_garrison_does_not_neutralise_a_fort(engine):
+    """Seul un ennemi du royaume qui tient le fort le neutralise."""
+    add_fort(engine, at(4))
+    engine.state.cities[0].center_tile_id = at(4, 0)
+    engine.spawn_unit(UnitType.SOLDIER, at(4), owner=2)
+    assert not ControlZone(engine.state, 0).forts
+    set_status(engine, 1, 2, Status.ALLIANCE)
+    assert ControlZone(engine.state, 0).forts == {at(4): 1}
+
+
+def test_hidden_neighbours_at_peace_are_not_betrayed(engine):
+    """Ni l'unité ni la ville cachées d'un royaume ami ne se devinent aux tuiles accessibles."""
+    knight = engine.spawn_unit(UnitType.CAVALRY, at(0), owner=0)
+    set_status(engine, 0, 1, Status.PEACE)
+    hide_everything_but_own_vision(engine)
+    engine.state.discovered = engine.state.visibility | 1 << at(5)
+    expected = reach(engine, knight)
+    engine.spawn_unit(UnitType.SOLDIER, at(5), owner=1)
+    assert at(5) in expected and reach(engine, knight) == expected
+    assert engine.move_unit(knight, at(5)) and knight.tile_id == at(4)
+
+    engine.state.use_ti = False
+    plane = engine.spawn_unit(UnitType.PLANE, at(0, 1), owner=2)
+    engine.state.kingdom_discovered[2] = 0
+    set_status(engine, 1, 2, Status.PEACE)
+    before = reach(engine, plane)
+    add_city(engine.state, 1, at(8, 1))
+    assert at(8, 1) in before and reach(engine, plane) == before
+
+
+def test_plane_lands_beside_what_the_fog_hid(engine):
+    plane = engine.spawn_unit(UnitType.PLANE, at(0), owner=0)
+    hide_everything_but_own_vision(engine)
+    expected = reach(engine, plane)
+    engine.spawn_unit(UnitType.SOLDIER, at(7), owner=1)
+    assert at(7) in expected and reach(engine, plane) == expected
+    assert engine.move_unit(plane, at(7)) and plane.tile_id == at(6)
+
+
+def test_turning_back_on_a_hidden_obstacle_costs_the_move(engine):
+    """Derrière une unité amie, un ennemi caché renvoie au départ : on ne le sonde pas pour rien."""
+    set_status(engine, 0, 2, Status.PEACE)
+    for y in (1, 3):  # un couloir : seule la tuile de l'ami mène plus loin
+        for x in range(W):
+            engine.state.map.tiles[at(x, y)].biome = Biome.WATER
+    engine.spawn_unit(UnitType.SOLDIER, at(1), owner=2)
+    soldier = engine.spawn_unit(UnitType.SOLDIER, at(0), owner=0)
+    engine.spawn_unit(UnitType.COLON, at(2), owner=1)
+    hide_everything_but_own_vision(engine)
+    engine.state.visibility = 1 << at(0) | 1 << at(1)
+    announced = []
+    engine.on_action = announced.append
+    assert at(2) in reach(engine, soldier)
+    assert engine.move_unit(soldier, at(2))
+    assert soldier.tile_id == at(0) and soldier.has_moved and not announced

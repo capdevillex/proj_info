@@ -1,5 +1,6 @@
 from world.unit import UnitType, UNIT_CLASS_MAP
 from world.biome import Biome
+from core.relations import are_hostile, friends_of
 from core.systems import control_zone
 from core.systems.movement import Movement
 from world.technology import kingdom_effect
@@ -182,7 +183,7 @@ class Combat:
         """
         Calcule les dégâts de zone autour de la cible, sans effet de bord.
 
-        Seuls les ennemis de l'attaquant sont touchés, jamais ses alliés.
+        Seuls les ennemis de l'attaquant sont touchés, jamais un royaume avec qui il est en paix.
 
         Returns:
             list: [(unité, dégâts)], vide si l'attaquant n'a pas de dégâts de zone
@@ -197,7 +198,7 @@ class Combat:
             (unit, Combat.SPLASH_DAMAGE_RATIO * Combat.compute_damage(state, attacker, unit))
             for tile_id in sorted(tile_ids)
             for unit in state.map.tiles[tile_id].units
-            if unit.owner != attacker.owner
+            if are_hostile(state, attacker.owner, unit.owner)
         ]
 
     @staticmethod
@@ -263,8 +264,8 @@ class Combat:
         Author : Xavier, multiple changes by Victor
         """
         # Vérifier que les unités sont ennemies
-        if attacker.owner == defender.owner:
-            print(f"Impossible d'attaquer une unité alliée")
+        if not are_hostile(state, attacker.owner, defender.owner):
+            print(f"Impossible d'attaquer une unité alliée ou d'un royaume en paix")
             return False
 
         # Vérifier que l'attaquant attaquer
@@ -274,7 +275,9 @@ class Combat:
 
         # Vérifier que les unités sont adjacentes (TODO: implémenter portée d'attaque)
         attacker_tile = state.map.tiles.get(attacker.tile_id)
-        if attacker_tile and defender.tile_id not in Movement.get_attackable_tiles(state.map,attacker):
+        if attacker_tile and defender.tile_id not in Movement.get_attackable_tiles(
+            state.map, attacker, friends_of(state, attacker.owner)
+        ):
             print(f"La cible est trop loin")
             return False
 
@@ -337,7 +340,9 @@ class Combat:
 
         # Vérifier la portée via Movement (import local pour éviter le circulaire)
         from core.systems.movement import Movement
-        attackable_tiles = Movement.get_attackable_tiles(state.map, attacker)
+        attackable_tiles = Movement.get_attackable_tiles(
+            state.map, attacker, friends_of(state, attacker.owner)
+        )
         if target_tile_id not in attackable_tiles:
             print(f"La cible n'est pas à portée d'attaque")
             return self._failed_attack()

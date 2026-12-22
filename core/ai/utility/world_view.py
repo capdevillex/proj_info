@@ -11,6 +11,7 @@ import math
 from typing import Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from core.placement import hop_distances
+from core.relations import can_capture, friends_of
 from core.systems.control_zone import ControlZone
 from core.systems.movement import Movement
 from world.biome import Biome
@@ -42,7 +43,7 @@ class WorldView:
         self.foreign_cities: Dict[int, CityMemory] = {}  # centre -> souvenir
         self.foreign_land: Set[int] = set()  # tuiles vues sur le territoire d'un autre
         self.visible = 0  # masque des tuiles vues en ce moment
-        self.enemies: Dict[int, object] = {}  # tuile -> unité étrangère visible
+        self.enemies: Dict[int, object] = {}  # tuile -> unité visible d'un royaume en guerre
         self.units: list = []
         self.cities: list = []
 
@@ -86,9 +87,11 @@ class WorldView:
         self.zone = ControlZone(state, me, visible)  # zones de contrôle ennemies
         self._learn(self._known_mask | visible)
 
-        self.enemies = {
+        foreigners = {
             u.tile_id: u for u in state.units if u.owner != me and visible >> u.tile_id & 1
         }
+        friends = friends_of(state, me)
+        self.enemies = {t: u for t, u in foreigners.items() if u.owner not in friends}
         for city in state.cities:
             center = city.center_tile_id
             if city.owner == me:
@@ -100,7 +103,7 @@ class WorldView:
                 continue
             self.foreign_land.update(t for t in city.tile_ids if seen >> t & 1)
             if seen >> center & 1:
-                self.foreign_cities[center] = CityMemory(city.owner, center in self.enemies)
+                self.foreign_cities[center] = CityMemory(city.owner, center in foreigners)
             elif center not in self.foreign_cities:
                 self.foreign_cities[center] = CityMemory(city.owner, True)
 
@@ -126,6 +129,13 @@ class WorldView:
             own = sum(1 << t for t in city.tile_ids)
             self._territories[key] = (own, sum(1 << t for t in self.hops(city.tile_ids, 1)))
         return self._territories[key]
+
+    def targets(self) -> Dict[int, CityMemory]:
+        """Villes étrangères connues que le royaume peut prendre ce tour-ci."""
+        return {
+            center: memory for center, memory in self.foreign_cities.items()
+            if can_capture(self.state, self.kingdom_id, memory.owner)
+        }
 
     def sees(self, tile_id: int) -> bool:
         return bool(self.visible >> tile_id & 1)

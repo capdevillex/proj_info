@@ -21,6 +21,7 @@ from config import GameConfig as gc
 from core.ai.base_ai import BaseAI
 from core.ai.local_economy import link_cities, recruit, upgrade_warehouses
 from core.placement import hop_distances, resource_level
+from core.relations import are_hostile, can_capture, friends_of
 from core.systems.combat import Combat
 from core.systems.control_zone import ControlZone
 from core.systems.movement import Movement
@@ -152,8 +153,11 @@ class BasicAI(BaseAI):
         return [u for u in self.get_enemy_units(self.state) if self._sees(u.tile_id)]
 
     def enemy_city_centers(self) -> List[int]:
-        """Centres des villes étrangères connues."""
-        return [center for center, owner in self.known_cities.items() if owner != self.kingdom_id]
+        """Centres des villes étrangères connues que le royaume peut prendre."""
+        return [
+            center for center, owner in self.known_cities.items()
+            if can_capture(self.state, self.kingdom_id, owner)
+        ]
 
     def own_military(self) -> list:
         return [u for u in self.get_own_units(self.state) if is_military(u)]
@@ -524,9 +528,10 @@ class BasicAI(BaseAI):
         if not self._alive(unit) or not unit.unit_can_attack():
             return False
         best, best_score = None, 0.0
-        for tile_id in sorted(Movement.get_attackable_tiles(self.state.map, unit)):
+        friends = friends_of(self.state, self.kingdom_id)
+        for tile_id in sorted(Movement.get_attackable_tiles(self.state.map, unit, friends)):
             enemy = self.state.map.tiles[tile_id].units[0]
-            if enemy.owner == self.kingdom_id or not self._sees(tile_id):
+            if not are_hostile(self.state, self.kingdom_id, enemy.owner) or not self._sees(tile_id):
                 continue
             score = self.attack_score(unit, enemy) if self.is_target(enemy) else 0.0
             if score > best_score:

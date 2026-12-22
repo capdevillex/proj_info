@@ -15,7 +15,7 @@ cachée par le brouillard peut donc l'arrêter plus tôt que prévu.
 import heapq
 from collections import deque
 from functools import lru_cache
-from typing import Optional
+from typing import Collection, Optional
 
 from world.unit import Unit, UnitType, Soldier, Cavalry, Colon, Baby, Archer, Plane, Boat
 from core.game_state import GameState
@@ -135,9 +135,9 @@ class Movement:
         return cost
 
     @staticmethod
-    def is_enemy_occupied(tile: Tile, owner: int) -> bool:
-        """Indique si la tuile est tenue par une unité d'un autre royaume que `owner`."""
-        return any(unit.owner != owner for unit in tile.units)
+    def is_enemy_occupied(tile: Tile, owner: int, friends: Collection[int] = ()) -> bool:
+        """Indique si la tuile est tenue par un ennemi de `owner`, hors royaumes `friends`."""
+        return any(unit.owner != owner and unit.owner not in friends for unit in tile.units)
 
     @staticmethod
     def dijkstra_reachable(
@@ -259,10 +259,13 @@ class Movement:
         return barred
 
     @staticmethod
-    def get_reachable_tiles_fly(game_state: GameState, unit: Unit) -> set:
+    def get_reachable_tiles_fly(
+        game_state: GameState, unit: Unit, zone: Optional[ControlZone] = None
+    ) -> set:
         """
         Récupère les tuiles accessibles pour une unité volante.
         Utilise la distance de Manhattan — ignore le terrain et les obstacles.
+        `zone` : comme get_reachable_tiles, pour les seules tuiles où l'on ne peut pas se poser.
 
         Author : Xavier
         """
@@ -272,6 +275,7 @@ class Movement:
         max_distance = unit.MAX_DISTANCE + kingdom_effect(game_state, unit.owner, "movement_bonus")
 
         reachable = set()
+        zone = zone or ControlZone(game_state, unit.owner)
 
         for tile_id, tile in map_.tiles.items():
             if tile_id == unit.tile_id:
@@ -285,8 +289,8 @@ class Movement:
             if manhattan > max_distance:
                 continue
 
-            # Pas d'atterrissage sur une tuile occupée
-            if tile.has_units():
+            # Pas d'atterrissage sur une tuile occupée, ni dans une ville que l'on ne peut prendre
+            if zone.forbids_stop(tile):
                 continue
 
             reachable.add(tile_id)
@@ -319,7 +323,7 @@ class Movement:
 
         # Utiliser Dijkstra au lieu du BFS simple
         if unit.FLY :
-            return Movement.get_reachable_tiles_fly(game_state,unit)
+            return Movement.get_reachable_tiles_fly(game_state, unit, zone)
         return Movement._plan(game_state, unit, zone or ControlZone(game_state, unit.owner))[0]
 
     @staticmethod
@@ -353,9 +357,9 @@ class Movement:
 
             tile = map_.tiles[tile_id]
 
-            # On ne peut pas aller sur une tuile avec une unité (les étrangères visibles
-            # sont déjà écartées)
-            if any(other.owner == unit.owner for other in tile.units):
+            # On traverse les unités de son royaume et celles d'un royaume en paix, comme ses
+            # villes, mais on ne s'y arrête pas
+            if zone.forbids_stop(tile):
                 continue
 
             # On respecte l'affinité avec la terre et avec l'eau
@@ -446,8 +450,10 @@ class Movement:
 
 
     @staticmethod
-    def get_attackable_tiles(map_: Map, unit: Unit) -> set:
+    def get_attackable_tiles(map_: Map, unit: Unit, friends: Collection[int] = ()) -> set:
         """
+        Tuiles à portée tenues par un ennemi, c'est-à-dire par un royaume absent de `friends`.
+
         Author : Xavier
         """
         if unit.ATTACK_RANGE == 0:
@@ -475,10 +481,8 @@ class Movement:
                 continue
             tile = map_.tiles[tile_id]
             if tile.has_units():
-                for enemy in tile.units:
-                    if enemy.owner != unit.owner:
-                        attackable.add(tile_id)
-                        break
+                if Movement.is_enemy_occupied(tile, unit.owner, friends):
+                    attackable.add(tile_id)
 
         return attackable
 
@@ -550,7 +554,9 @@ class Movement:
 
         Returns:
             list: tuiles parcourues, de l'origine à celle où l'unité se trouve désormais ;
-                vide si le mouvement est refusé
+                vide si le mouvement est refusé. L'origine seule : ce que le brouillard cachait
+                l'a fait revenir sur ses pas, et ce tour est perdu comme pour tout déplacement
+                interrompu, sans quoi l'on sonderait le brouillard gratuitement.
         """
         map_ = state.map
 
@@ -561,7 +567,7 @@ class Movement:
 
         # Vérifier que la nouvelle tuile est accessible
         if unit.FLY:
-            reachable, previous = Movement.get_reachable_tiles_fly(state, unit), {}
+            reachable, previous = Movement.get_reachable_tiles_fly(state, unit, zone), {}
         else:
             reachable, previous = Movement._plan(
                 state, unit, zone or ControlZone(state, unit.owner)
@@ -570,12 +576,11 @@ class Movement:
             print(f"❌ La tuile {target_tile_id} n'est pas accessible pour l'unité {unit.id}")
             return []
 
-        path = [unit.tile_id, target_tile_id]
-        if not unit.FLY:
+        if unit.FLY:
+            path = Movement._landing(state, unit, target_tile_id)
+        else:
             path = Movement._trace(previous, unit.tile_id, target_tile_id)
             path = Movement._interrupted(state, unit, path)
-            if len(path) < 2:
-                return []
         target_tile_id = path[-1]
 
         # Retirer de l'ancienne tuile
@@ -603,7 +608,25 @@ class Movement:
             if reality.stops_at(map_.tiles[tile_id]):
                 path = path[:i + 1]
                 break
-        # Un allié posté sur le trajet aurait vu l'ennemi : par prudence, ne jamais s'empiler
-        while len(path) > 1 and map_.tiles[path[-1]].units:
+        # Arrêté chez un royaume en paix ou sur une unité : reculer jusqu'à une tuile permise
+        while len(path) > 1 and reality.forbids_stop(map_.tiles[path[-1]]):
             path.pop()
         return path
+
+    @staticmethod
+    def _landing(state: GameState, unit: Unit, target_tile_id: int) -> list:
+        """Vol jusqu'à la cible, ou à côté si elle cachait une unité ou une ville fermée."""
+        tiles, origin = state.map.tiles, unit.tile_id
+        reality = ControlZone.actual(state, unit.owner)
+        if not reality.forbids_stop(tiles[target_tile_id]):
+            return [origin, target_tile_id]
+        x, y = tiles[origin].center
+        free = [
+            n for n in tiles[target_tile_id].neighbors
+            if n != origin and not reality.forbids_stop(tiles[n])
+        ]
+        nearest = min(
+            free, default=None,
+            key=lambda n: (abs(tiles[n].center[0] - x) + abs(tiles[n].center[1] - y), n),
+        )
+        return [origin] if nearest is None else [origin, nearest]

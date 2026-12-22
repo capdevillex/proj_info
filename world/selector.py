@@ -10,6 +10,7 @@ Gère :
 Author : Xavier (whole file)
 """
 
+from core.relations import friends_of
 from core.systems.movement import Movement
 
 
@@ -49,7 +50,9 @@ class UnitSelector:
 
         # Calculer les zones attaquables (indépendamment de can_move)
         if unit.attack_range > 0:
-            self.attackable_tiles = Movement.get_attackable_tiles(map_, unit)
+            self.attackable_tiles = Movement.get_attackable_tiles(
+                map_, unit, friends_of(state, unit.owner)
+            )
         else:
             self.attackable_tiles = set()
 

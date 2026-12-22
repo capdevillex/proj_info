@@ -201,7 +201,7 @@ class Military:
     def capture(self, unit) -> bool:
         """Entre dans une ville étrangère sans défense, si elle est à portée."""
         view = self.view
-        empty = {c for c, memory in view.foreign_cities.items() if not memory.defended}
+        empty = {c for c, memory in view.targets().items() if not memory.defended}
         if not unit.can_move() or empty.isdisjoint(view.near(unit.tile_id, CAPTURE_RADIUS)):
             return False
         # Le champ est partagé par toute l'armée : il évite de calculer la zone d'accès de chacun
@@ -235,7 +235,7 @@ class Military:
     def _raids(self, free: dict) -> None:
         """Envoie l'unité la plus proche vers chaque ville vue sans défense."""
         view = self.view
-        for center, memory in sorted(view.foreign_cities.items()):
+        for center, memory in sorted(view.targets().items()):
             if memory.defended or not free:
                 continue
             field = view.field([center])
@@ -276,14 +276,15 @@ class Military:
         view = self.view
         homes = [c.center_tile_id for c in view.cities]
         self.front = None
-        if not homes or not view.foreign_cities:
+        cities = view.targets()
+        if not homes or not cities:
             self.sieges.clear()
             return
         from_home = view.field(homes)
-        targets = sorted((from_home[c], c) for c in view.foreign_cities if c in from_home)
+        targets = sorted((from_home[c], c) for c in cities if c in from_home)
         self.sieges &= {c for _, c in targets}
         for _, center in targets[:MAX_FRONTS]:
-            if center not in view.foreign_cities:
+            if center not in view.targets():
                 continue  # prise en chemin par le siège précédent
             if self.front is None:
                 self.front = center

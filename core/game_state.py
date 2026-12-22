@@ -2,6 +2,7 @@ from enum import Enum, auto
 from typing import Dict, List, Optional, Set, Tuple
 
 from config import GameConfig as gc
+from core.relations import DiplomacyState
 from core.treasury import TreasuryHolder
 from world.biome import Biome
 from world.map import Map
@@ -76,6 +77,9 @@ class GameState(TreasuryHolder):
         self.end_acknowledged = False  # le joueur a choisi de continuer malgré la fin
         self.wealth_streaks: Dict[int, int] = {}  # tours consécutifs au-dessus du seuil d'or
         self.settled_kingdoms: Set[int] = set()  # royaumes ayant déjà eu une ville ou un colon
+
+        # Relations entre royaumes (voir core/systems/diplomacy.py)
+        self.diplomacy = DiplomacyState()
 
         # Événements à durée en cours (ActiveEvent, voir core/systems/events.py)
         self.active_events: list = []

@@ -26,6 +26,7 @@ from dataclasses import asdict
 
 from core.game_state import GameState, TurnPhase
 from core.placement import hop_distances
+from core.relations import DiplomacyState
 from core.systems.events import ActiveEvent
 from core.systems.networks import network_of
 from world.biome import Biome
@@ -82,6 +83,8 @@ def save_game(state: GameState, path: str) -> dict:
         "settled_kingdoms": sorted(state.settled_kingdoms),
         # Événements en cours
         "active_events": [asdict(event) for event in state.active_events],
+        # Relations entre royaumes
+        "diplomacy": state.diplomacy.serialize(),
         # Royaumes (joueur + IA)
         "kingdoms": [
             {
@@ -209,6 +212,9 @@ def load_game(path: str) -> GameState:
 
     # Événements en cours
     state.active_events = [ActiveEvent(**event) for event in data.get("active_events", ())]
+
+    # Relations ; une sauvegarde plus ancienne n'en a pas : tous les royaumes sont en guerre
+    state.diplomacy = DiplomacyState.deserialize(data.get("diplomacy"))
 
     # Royaumes (on remplace le royaume joueur créé par défaut).
     state.kingdoms = [

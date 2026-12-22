@@ -9,6 +9,7 @@ import math
 from typing import Dict, Iterable, List, Set
 
 from core.ai.paths import tiles_within, travel_costs, turns_to_reach
+from core.relations import friends_of
 from core.systems.logistics import Logistics
 from core.systems.movement import Movement
 from world.biome import Biome
@@ -139,7 +140,8 @@ class MarchMixin:
         occupied = self._until_observation("occupied", self._occupied_tiles)
         zone = self.control_zone()
         stops = self._until_observation("stops", self._stopping_tiles)
-        blocked = {t for t, owner in occupied.items() if owner != self.kingdom_id}
+        passable = {self.kingdom_id, *friends_of(self.state, self.kingdom_id)}
+        blocked = {t for t, owner in occupied.items() if owner not in passable}
         bonus = kingdom_effect(self.state, self.kingdom_id, "movement_bonus")
         costs = self._entry_costs(unit.unit_type)
         tiles = self.state.map.tiles
@@ -147,7 +149,7 @@ class MarchMixin:
         reach = tiles_within(
             tiles, unit.tile_id, costs, unit.max_distance + bonus, blocked, stops, barred
         )
-        return {t for t in reach if t not in occupied}
+        return {t for t in reach if t not in occupied and t not in zone.closed}
 
     def _occupied_tiles(self) -> Dict[int, int]:
         """Occupant de chaque tuile, pour autant que le royaume le sache."""

@@ -3,6 +3,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, List
 
+from core.relations import friends_of
+
 if TYPE_CHECKING:
     from core.game_state import GameState
     from core.game_engine import GameEngine
@@ -57,8 +59,9 @@ class BaseAI(ABC):
         return [c for c in state.cities if c.owner == self.kingdom_id]
 
     def get_enemy_units(self, state: "GameState") -> List["Unit"]:
-        """Retourne toutes les unités n'appartenant pas à ce royaume."""
-        return [u for u in state.units if u.owner != self.kingdom_id]
+        """Retourne les unités des royaumes avec qui celui-ci est en guerre."""
+        friends = friends_of(state, self.kingdom_id)
+        return [u for u in state.units if u.owner != self.kingdom_id and u.owner not in friends]
 
     def get_visible_tiles(self, state: "GameState") -> int:
         """Retourne le bitmask de visibilité propre à ce royaume."""

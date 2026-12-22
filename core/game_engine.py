@@ -6,6 +6,7 @@ from core.systems import Movement, Combat, Economy, Visibility, Research, Logist
 from core.systems.control_zone import ControlZone
 from core.systems.forecast import warehouse_plan
 from core.systems.networks import Network, city_networks, network_of
+from core.relations import can_capture
 from core.treasury import MATERIALS
 from core.ai.base_ai import BaseAI
 from core.placement import hop_distances, pick_city_state_tile, too_close_tiles, viable_start_tiles
@@ -203,7 +204,7 @@ class GameEngine:
         # Utiliser le système centralisé
         origin = unit.tile_id
         path = self.movement.follow_path(self.state, unit, target_tile_id, zone)
-        if path:
+        if len(path) > 1:
             captured = self._try_capture(unit)
             # Mettre à jour la visibilité après le mouvement
             self.visibility.update(self.state)
@@ -579,7 +580,7 @@ class GameEngine:
         if unit.BASE_ATTACK <= 0 or unit.FLY or not unit.LAND_AFFINITY:
             return False
         for city in self.state.cities:
-            if city.center_tile_id == unit.tile_id and city.owner != unit.owner:
+            if city.center_tile_id == unit.tile_id and can_capture(self.state, unit.owner, city.owner):
                 self.capture_city(city, unit.owner)
                 return True
         return False
