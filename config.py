@@ -86,6 +86,10 @@ class GameConfig:
     CITY_CONVERSION_PER_INHABITANT = 2  # unités transformées par habitant
     CITY_CONVERSION_RATE = 10  # unités de ressource pour une pièce d'or
 
+    # Marchands (voir core/systems/trade.py)
+    MERCHANT_CAPACITY = 30  # unités transportées, toutes ressources confondues
+    MERCHANT_MIN_LOAD = 5  # en dessous, le trajet n'en vaut pas la peine
+
     # Population des villes
     CITY_FOOD_PER_INHABITANT = 1  # nourriture consommée par habitant et par tour
     # Une ville croît si (production - consommation) / population dépasse ce seuil,

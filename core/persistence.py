@@ -29,7 +29,7 @@ from core.systems.events import ActiveEvent
 from world.biome import Biome
 from world.kingdom import Kingdom
 from world.resources import Resource
-from world.unit import Unit, UnitType, UNIT_CLASS_MAP
+from world.unit import Merchant, Unit, UnitType, UNIT_CLASS_MAP
 from world.city import City
 from world.construction import CONSTRUCTION_CLASSES
 
@@ -111,6 +111,10 @@ def save_game(state: GameState, path: str) -> dict:
                 "has_attacked": u.has_attacked,
                 "upkeep_cost": u.upkeep_cost,
                 "turns_without_supply": u.turns_without_supply,
+                **(
+                    {"cargo": u.cargo, "source_id": u.source_id, "target_id": u.target_id}
+                    if isinstance(u, Merchant) else {}
+                ),
             }
             for u in state.units
         ],
@@ -237,6 +241,9 @@ def load_game(path: str) -> GameState:
         u.upkeep_cost = ud.get("upkeep_cost", u.upkeep_cost)
         u.turns_without_supply = ud.get("turns_without_supply", 0)
         u.unit_type = UnitType[ud["type"]]
+        if isinstance(u, Merchant):
+            u.cargo = dict(ud["cargo"])
+            u.source_id, u.target_id = ud["source_id"], ud["target_id"]
         state.units.append(u)
         if ud["tile_id"] in state.map.tiles:
             state.map.tiles[ud["tile_id"]].add_unit(u)

@@ -72,6 +72,10 @@ class Movement:
             Biome.MOUNTAIN: 3,
         },
 
+        UnitType.MERCHANT: {  # Embarque pour rejoindre les villes d'outre-mer
+            Biome.WATER: 1.5,
+        },
+
         UnitType.BOAT: {  # Le bateau ne traverse que l'eau
             Biome.WATER: 1,
             Biome.BLANK: float("inf"),

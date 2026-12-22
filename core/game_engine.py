@@ -1,7 +1,7 @@
 from typing import Dict, Iterable, List, Optional
 
 from core.game_state import GameState, TurnPhase
-from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
+from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events, Trade
 from core.ai.base_ai import BaseAI
 from core.placement import hop_distances, pick_city_state_tile, viable_start_tiles
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
@@ -21,6 +21,7 @@ UNIT_MATERIALS = {
     UnitType.ARTILLERY: {"wood": 20, "iron": 12},
     UnitType.BOAT: {"wood": 20},
     UnitType.PLANE: {"iron": 20},
+    UnitType.MERCHANT: {"wood": 10},
 }
 
 
@@ -52,6 +53,7 @@ class GameEngine:
         self.economy = Economy()
         self.visibility = Visibility(self.state)
         self.research = Research()
+        self.trade = Trade()
         self.events = Events(event_rng)
 
         # Événements du dernier round (GameEvent), à filtrer par visible_events() pour l'UI
@@ -446,6 +448,7 @@ class GameEngine:
         Clôt le round une fois que tous les royaumes ont joué.
 
         Actions effectuées :
+        - Tournées des marchands
         - Mise à jour de l'économie (ressources, entretien)
         - Réinitialisation des mouvements des unités
         - Incrémentation du compteur de tours
@@ -456,6 +459,9 @@ class GameEngine:
         print(f"\n{'='*50}")
         print(f"Fin du tour {self.state.turn}")
         print(f"{'='*50}")
+
+        # Les marchands passent avant l'économie : ce qu'ils livrent nourrit la ville ce tour-ci
+        self.trade.update(self.state)
 
         # Mettre à jour l'économie
         self.economy.update(self.state)

@@ -29,6 +29,7 @@ class UnitType(Enum):
     PLANE   = 6
     BOAT    = 7
     ARTILLERY = 8
+    MERCHANT = 9
 
 
 class Unit:
@@ -52,6 +53,7 @@ class Unit:
     SCOUT:          bool = False
     PERSIST:        bool = False
     LAND_AFFINITY:  bool = True
+    SELF_SUPPLIED:  bool = False  # échappe à l'attrition loin des villes
     SIEGE:          bool = False  # ignore la protection des forts
     SPLASH_RADIUS:  int = 0       # rayon (en tuiles) des dégâts de zone autour de la cible
 
@@ -242,6 +244,28 @@ class Artillery(Unit):
     SPLASH_RADIUS  = 1
 
 
+class Merchant(Unit):
+    """Civil qui transporte de lui-même des ressources entre les villes de son royaume."""
+    UNIT_TYPE      = UnitType.MERCHANT
+    MAX_DISTANCE   = 4
+    ATTACK_RANGE   = 0
+    BASE_ATTACK    = 0
+    BASE_DEFENSE   = 2
+    BASE_HP        = 60
+    SIZE           = 4
+    UPKEEP_COST    = 1
+    BASE_COST      = 20
+    WATER_AFFINITY = True
+    SELF_SUPPLIED  = True
+
+    def __init__(self, tile_id, owner=0, x=0.0, y=0.0):
+        super().__init__(tile_id, owner, x, y)
+        self.cargo = {}  # {ressource: quantité}
+        # Villes (ids) où charger et où livrer, None sans trajet en cours
+        self.source_id = None
+        self.target_id = None
+
+
 #  Factory
 
 UNIT_CLASS_MAP = {
@@ -253,6 +277,7 @@ UNIT_CLASS_MAP = {
     UnitType.PLANE:   Plane,
     UnitType.BOAT:    Boat,
     UnitType.ARTILLERY: Artillery,
+    UnitType.MERCHANT: Merchant,
 }
 
 def create_unit(unit_type, tile_id, owner=0, x=0.0, y=0.0):

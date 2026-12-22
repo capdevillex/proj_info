@@ -63,7 +63,7 @@ class Logistics:
         """
         Indique si une unité échappe à l'attrition.
 
-        C'est toujours le cas d'une unité volante, et de celles d'un royaume
+        C'est toujours le cas d'une unité volante ou d'un marchand, et de celles d'un royaume
         sans ville (début de partie, avant que le colon ne s'installe).
         """
         if Logistics._is_exempt(state, unit):
@@ -108,5 +108,5 @@ class Logistics:
 
     @staticmethod
     def _is_exempt(state: GameState, unit: Unit) -> bool:
-        """Unité volante, ou royaume qui n'a aucune ville pour la ravitailler."""
-        return unit.FLY or not any(city.owner == unit.owner for city in state.cities)
+        """Unité volante ou autonome, ou royaume qui n'a aucune ville pour la ravitailler."""
+        return unit.FLY or unit.SELF_SUPPLIED or not any(city.owner == unit.owner for city in state.cities)
