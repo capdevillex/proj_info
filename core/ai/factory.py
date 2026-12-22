@@ -3,14 +3,14 @@
 import random
 from typing import Optional
 
+from core.ai.advanced_ai import AdvancedAI
 from core.ai.base_ai import BaseAI
-from core.ai.basic_ai import BasicAI
 from core.ai.city_state_ai import CityStateAI
 
 
 def create_ai(kingdom, rng: Optional[random.Random] = None) -> BaseAI:
     """Instancie l'IA adaptée à un royaume."""
-    cls = CityStateAI if kingdom.is_city_state else BasicAI
+    cls = CityStateAI if kingdom.is_city_state else AdvancedAI
     return cls(kingdom.kingdom_id, kingdom.ai_params, rng=rng)
 
 
