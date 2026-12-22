@@ -50,6 +50,10 @@ class GameEngine:
         # Technologies terminées au dernier tour : [(kingdom_id, tech_id), ...]
         self.last_completed_research = []
 
+        # Joueurs humains éliminés au cours du dernier round
+        self.last_eliminated: List[int] = []
+        self._eliminated = Victory.eliminated_humans(self.state)  # déjà signalés
+
         # Contrôleurs IA enregistrés : kingdom_id → BaseAI
         self._ai_controllers: Dict[int, BaseAI] = {}
 
@@ -312,7 +316,8 @@ class GameEngine:
 
     def _playing_humans(self) -> List[int]:
         """Joueurs humains encore en jeu, dans l'ordre du tour."""
-        return [kid for kid in self.state.human_ids if not Victory.is_eliminated(self.state, kid)]
+        eliminated = Victory.eliminated_humans(self.state)
+        return [kid for kid in self.state.human_ids if kid not in eliminated]
 
     def _next_human(self) -> Optional[int]:
         """Joueur humain qui doit encore jouer ce round, None si tous ont joué."""
@@ -408,8 +413,11 @@ class GameEngine:
         self.visibility.update(self.state)
         self.state.update_fow()
 
-        # Une victoire ou l'élimination du joueur termine la partie
+        # Une victoire ou l'élimination de tous les joueurs humains termine la partie
         Victory.update(self.state)
+        eliminated = Victory.eliminated_humans(self.state)
+        self.last_eliminated = [kid for kid in eliminated if kid not in self._eliminated]
+        self._eliminated = eliminated
 
         print(f"\n{'='*50}")
         print(f"Début du tour {self.state.turn}")

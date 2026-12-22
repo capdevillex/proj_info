@@ -142,3 +142,52 @@ class TestFog:
         unit = engine.spawn_unit(UnitType.SOLDIER, 40, owner=1)
         engine.end_turn()
         assert engine.move_unit(unit, 41)
+
+
+class TestElimination:
+    def test_game_goes_on_while_a_human_remains(self):
+        engine = make_engine(humans=2, ai=2)
+        raze(engine.state, 0)
+        engine.end_turn()
+        engine.end_turn()
+        assert engine.state.victory_type is None
+        assert not engine.game_over_pending
+
+    def test_game_ends_when_every_human_is_eliminated(self):
+        engine = make_engine(humans=2, ai=2)
+        raze(engine.state, 0)
+        raze(engine.state, 1)
+        engine.end_turn()
+        assert (engine.state.winner, engine.state.victory_type) == (None, "elimination")
+
+    def test_last_human_wins_by_domination(self):
+        engine = make_engine(humans=2, ai=0)
+        engine.capture_city(engine.state.get_cities_by_owner(1)[0], 0)
+        engine.end_turn()
+        assert (engine.state.winner, engine.state.victory_type) == (0, "domination")
+
+    def test_elimination_is_reported_for_one_round(self):
+        engine = make_engine(humans=3)
+        raze(engine.state, 1)
+        engine.end_turn()
+        assert engine.last_eliminated == []
+        engine.end_turn()
+        assert engine.last_eliminated == [1]
+        engine.end_turn()
+        engine.end_turn()
+        assert engine.last_eliminated == []
+
+    def test_loading_does_not_report_past_eliminations(self):
+        engine = make_engine()
+        raze(engine.state, 1)
+        resumed = GameEngine(engine.state)
+        resumed.end_turn()
+        assert resumed.last_eliminated == []
+
+    def test_game_without_humans_has_no_elimination(self):
+        engine = make_engine(humans=1, ai=2)
+        engine.state.kingdoms[0].is_ai = True
+        raze(engine.state, 0)
+        engine.end_turn()
+        assert engine.state.turn == 1
+        assert engine.state.victory_type is None

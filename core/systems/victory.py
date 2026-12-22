@@ -25,7 +25,7 @@ from world.unit import UnitType
 DOMINATION = "domination"
 TECHNOLOGY = "technology"
 WEALTH = "wealth"
-# Fin de partie sans vainqueur : le joueur est éliminé alors que plusieurs rivaux restent
+# Fin de partie sans vainqueur : plus aucun humain en jeu alors que plusieurs rivaux restent
 ELIMINATION = "elimination"
 
 
@@ -52,6 +52,17 @@ class Victory:
     def is_eliminated(state: GameState, kingdom_id: int) -> bool:
         """Le royaume a perdu toutes ses villes et tous ses colons, après en avoir eu."""
         return kingdom_id in state.settled_kingdoms and not Victory.has_foothold(state, kingdom_id)
+
+    @staticmethod
+    def eliminated_humans(state: GameState) -> List[int]:
+        """Joueurs humains éliminés, dans l'ordre du tour."""
+        return [kid for kid in getattr(state, "human_ids", ()) if Victory.is_eliminated(state, kid)]
+
+    @staticmethod
+    def all_humans_eliminated(state: GameState) -> bool:
+        """Tous les joueurs humains sont éliminés (faux s'il n'y en a aucun)."""
+        eliminated = Victory.eliminated_humans(state)
+        return bool(eliminated) and eliminated == state.human_ids
 
     @staticmethod
     def rivals(state: GameState, kingdom_id: int) -> List[int]:
@@ -112,7 +123,7 @@ class Victory:
         result = Victory.check(state)
         if result is not None:
             state.winner, state.victory_type = result
-        elif Victory.is_eliminated(state, state.current_player):
+        elif Victory.all_humans_eliminated(state):
             state.victory_type = ELIMINATION
         else:
             return False
