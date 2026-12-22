@@ -261,6 +261,7 @@ class UIManager:
         self.view_mode = ViewMode.PLAYER
         self._enemy_owner: int | None = None
         self.set_view_mode(ViewMode.PLAYER)
+        self._listen()
 
     # --- Partie en cours et point de vue ---
 
@@ -272,12 +273,20 @@ class UIManager:
     @game_engine.setter
     def game_engine(self, engine: GameEngine) -> None:
         """Change de partie (nouvelle carte, chargement) en conservant le mode courant."""
+        self._game_engine.on_action = None
         self._game_engine = engine
+        self._listen()
         self.close_construction_menu()
         self._enemy_owner = None
         self.notifications.clear()
         self.cancel_end_turn_confirmation()
+        self.renderer.clear_effects()
         self._apply_visibility()
+
+    def _listen(self) -> None:
+        """Fait animer par le rendu les actions du moteur de la partie affichée."""
+        engine, animator = self._game_engine, self.renderer.animator
+        engine.on_action = lambda action: animator.play(engine.state, action)
 
     def set_view_mode(self, mode: ViewMode) -> None:
         """Passe en mode Joueur (FoW et TI actifs) ou Admin (vision complète)."""
@@ -302,7 +311,7 @@ class UIManager:
         self.set_view_mode(ViewMode.PLAYER)  # ferme aussi le menu et vide les caches du rendu
         self.research_panel.close()
         self.notifications.clear()
-        self.renderer.damage_numbers.clear()
+        self.renderer.clear_effects()
         self.tooltip.update(None, 0)
         self.hovered_tile = self.selected_unit = None
         self.attackable_tiles = set()
@@ -384,6 +393,7 @@ class UIManager:
         state.use_fow = self.toogle_fow_button.is_active
         state.use_ti = self.toogle_TI_button.is_active
         state.update_fow()
+        self.renderer.animator.clear()  # ce qui était visible ne l'est peut-être plus
         self._refresh_enemy_button()
         self.renderer.clear_cache()
 

@@ -4,6 +4,7 @@ Le reste de la suite remplace pygame par un mock : ces scénarios sont donc lanc
 dans un processus séparé par test_ui_scenarios.py. Usage manuel, depuis la racine :
     python test/ui/ui_scenarios.py [nom_du_scenario]
 """
+import math
 import os
 import sys
 import traceback
@@ -200,6 +201,7 @@ def stacked_units_have_distinct_positions():
     tile = state.map.tiles[first.tile_id]
     state.map.tiles[second.tile_id].remove_unit(second)
     tile.add_unit(second)
+    renderer.clear_effects()  # sans l'animation d'arrivée
     positions = {}
     renderer._draw_hp_bar = lambda screen, x, y, unit, *args, **kwargs: positions.update(
         {id(unit): (x, y)}
@@ -388,6 +390,7 @@ def supply_is_computed_once_per_action():
     calls = []
     original = Logistics.get_supplied_tiles
     Logistics.get_supplied_tiles = lambda *args: calls.append(args) or original(*args)
+    game.renderer.clear_effects()  # unités déjà en place
     game.renderer.clear_cache()
     for _ in range(5):
         game.draw()
@@ -567,6 +570,96 @@ def splash_damage_is_displayed():
         centers = [game.state.map.tiles[t].center for t in tiles]
         points = dict(zip(tiles, ((x * 2, y * 2) for x, y in centers)))
         assert {t for t in tiles[1:] if points[t] in shown} == set(victims)
+
+
+def _animate(game, frames=200, zoom=None):
+    """Joue les animations en cours avec le vrai rendu, une image tous les soixantièmes."""
+    if zoom is not None:
+        x, y = game.state.map.tiles[game.state.units[0].tile_id].center
+        game.camera.center_on(x * 2, y * 2, *SCREEN_SIZE, zoom)
+    for _ in range(frames):
+        if not game.renderer.animator.active:
+            return
+        game.renderer.render(game.screen, game.state, game.camera, 2, None, 1 / 60)
+    raise AssertionError("animation sans fin")
+
+
+def animations_are_drawn_from_start_to_end():
+    """Déplacement, combat, mort, arrivée et fondation se dessinent à tous les zooms."""
+    for zoom in (1, 6, 25):
+        game = Game()
+        tiles = _land_neighbours(game)
+        attacker, enemies, selector = _duel(game, UnitType.ARTILLERY, tiles)
+        enemies[0].hp = 1
+        main._attack_tile(game.ui, selector, tiles[1], 2)
+        assert enemies[0] not in game.state.units
+        assert enemies[0] in game.renderer.animator.actors  # sort de scène après coup
+        _animate(game, zoom=zoom)
+        attacker.reset_turn()
+        assert game.engine.move_unit(attacker, tiles[1])
+        assert game.engine.found_city(next(u for u in game.state.units if u.unit_type == UnitType.COLON))
+        _animate(game, zoom=zoom)
+        assert not game.renderer.animator.actors
+        assert game.renderer._transforms.bytes <= 32_000_000
+
+
+def moving_unit_is_drawn_on_its_way():
+    """L'unité part de son ancienne tuile alors que le jeu la connaît déjà sur la nouvelle."""
+    game = Game()
+    tiles = _land_neighbours(game)
+    game.ui.set_view_mode(ViewMode.ADMIN)
+    soldier = game.engine.spawn_unit(UnitType.SOLDIER, tiles[0], 0)
+    game.renderer.clear_effects()
+    drawn = []
+    game.renderer._draw_hp_bar = lambda screen, x, y, unit, *args, **kwargs: (
+        drawn.append((x, y)) if unit is soldier else None
+    )
+    game.camera.center_on(*(c * 2 for c in game.state.map.tiles[tiles[0]].center), *SCREEN_SIZE, 6)
+    game.draw()
+    before = drawn[-1]
+    assert game.engine.move_unit(soldier, tiles[1]) and soldier.tile_id == tiles[1]
+    game.renderer.render(game.screen, game.state, game.camera, 2, None, 0)
+    assert math.dist(drawn[-1], before) <= 2
+    _animate(game)
+    game.draw()
+    after, moving = drawn[-1], drawn[-2]
+    assert math.dist(before, after) > 20 and math.dist(moving, after) < 25
+    # Une caméra déplacée en cours de route emporte aussi l'animation
+    soldier.reset_turn()
+    game.engine.move_unit(soldier, tiles[0])
+    game.renderer.render(game.screen, game.state, game.camera, 2, None, 0)
+    still = drawn[-1]
+    game.camera.x += 10
+    game.renderer.render(game.screen, game.state, game.camera, 2, None, 0)
+    assert abs(still[0] - drawn[-1][0] - 60) <= 1 and still[1] == drawn[-1][1]
+
+
+def damage_numbers_wait_for_the_blow():
+    """Le nombre de dégâts apparaît à l'impact, celui de la riposte ensuite."""
+    game = Game()
+    tiles = _land_neighbours(game)[:2]
+    _, _, selector = _duel(game, UnitType.SOLDIER, tiles)
+    game.renderer.clear_effects()
+    main._attack_tile(game.ui, selector, tiles[1], 2)
+    hit, counter = (n["delay"] for n in game.renderer.damage_numbers)
+    assert 0 < hit < counter < 2
+
+
+def changing_the_point_of_view_clears_animations():
+    """Rien de ce que voyait le mode Admin ou la partie précédente ne continue à se jouer."""
+    game = Game()
+    game.ui.set_view_mode(ViewMode.ADMIN)
+    tile = game.free_land_tiles()[-1].id
+    enemy = game.engine.spawn_unit(UnitType.SOLDIER, tile, 1)
+    assert enemy in game.renderer.animator.actors
+    game.ui.set_view_mode(ViewMode.PLAYER)
+    assert not game.renderer.animator.active
+    old = game.engine
+    old.spawn_unit(UnitType.SOLDIER, game.free_land_tiles()[0].id, 0)
+    game.ui.game_engine = GameEngine(GameState(80, 60, seed=4, tile_area=35, log=False))
+    assert not game.renderer.animator.active and old.on_action is None
+    game.ui.game_engine.setup_start_units()
+    assert game.renderer.animator.active
 
 
 def attack_preview_in_the_tooltip():
@@ -1038,6 +1131,10 @@ SCENARIOS = {
         prices_follow_the_city_that_pays,
         attacker_killed_by_the_counter_is_deselected,
         splash_damage_is_displayed,
+        animations_are_drawn_from_start_to_end,
+        moving_unit_is_drawn_on_its_way,
+        damage_numbers_wait_for_the_blow,
+        changing_the_point_of_view_clears_animations,
         attack_preview_in_the_tooltip,
         completed_research_is_announced,
         visible_events_are_announced,

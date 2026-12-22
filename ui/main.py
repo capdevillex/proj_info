@@ -52,7 +52,6 @@ def _open_game(engine: GameEngine, ui_manager: UIManager, unit_selector: UnitSel
     """Affiche une partie neuve ou chargée, sans rien garder de la précédente."""
     unit_selector.deselect_unit()
     ui_manager.game_engine = engine
-    ui_manager.renderer.damage_numbers.clear()
     ui_manager.mark_dirty()
     ui_manager.renderer.clear_cache()
     if len(engine.state.human_ids) > 1:
@@ -106,16 +105,21 @@ def _attack_tile(
     visible_ids = visible_tile_ids(state, state.map.tiles)
 
     result = engine.attack_unit(attacker, tile_id)
-    damages = [(tile_id, result["damage"]), (attacker_tile_id, result["counter_damage"])]
+    damages = [
+        (result["defender"], tile_id, result["damage"]),
+        (attacker, attacker_tile_id, result["counter_damage"]),
+    ]
     damages += [
-        (unit.tile_id, damage)
+        (unit, unit.tile_id, damage)
         for unit, damage, _ in result["splash"]
         if unit.tile_id in visible_ids  # ne pas trahir une victime cachée par le brouillard
     ]
-    for damaged_tile_id, damage in damages:
+    renderer = ui_manager.renderer
+    for unit, damaged_tile_id, damage in damages:
         if damage > 0:
-            ui_manager.renderer.add_damage_number(
-                damaged_tile_id, damage, state.map, tile_size, ui_manager.camera.zoom
+            renderer.add_damage_number(
+                damaged_tile_id, damage, state.map, tile_size, ui_manager.camera.zoom,
+                delay=renderer.animator.time_to_hit(unit),
             )
     if result["defender_killed"] or result["attacker_killed"]:
         unit_selector.deselect_unit()

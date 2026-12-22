@@ -10,9 +10,11 @@ import pygame
 
 from config import GameConfig as gc
 from core.systems.logistics import Logistics
+from ui.animation import Animator, idle_lift, unit_shift
+from ui.animation_sprites import TransformCache, effect_image
 from ui.camera import world_to_screen
 from ui.labels import kingdom_map_label
-from ui.sprites import load_image, scaled_team_image, shade
+from ui.sprites import load_image, scaled_team_image, shade, team_image
 from ui.terrain import PIXELS_PER_CELL
 from ui.view_mode import is_tile_known, visible_units
 from ui.world_image import WorldImage, highlight_surface
@@ -41,7 +43,6 @@ _ATTACKABLE = ((255, 70, 60, 105), (255, 170, 150, 240))
 # Dimensions liées aux unités, en pixels de l'image du monde
 _BASE_SIZE = (16, 7)  # socle à la couleur du royaume
 _FOOT = 7  # le bas du sprite est sous le centre de la tuile
-_GARRISON_SHIFT = (6, 5)  # décalage sur une ville ou un bâtiment, pour les laisser voir
 _CITY_LABEL_Y = 15  # hauteur du nom au-dessus du centre d'une ville
 _SELECTION_SIZE = 22  # côté du cadre de l'unité sélectionnée
 _SELECTION_PERIOD = 0.9  # secondes, sautillement de l'unité sélectionnée
@@ -121,7 +122,10 @@ class RenderPipeline:
         self._supplied_tiles = None  # tuiles ravitaillées du joueur, None : à recalculer
         self._time = 0.0
 
-        self.damage_numbers = []   # [{world_x, world_y, damage, ttl, max_ttl}]
+        self.animator = Animator()
+        self._transforms = TransformCache()
+
+        self.damage_numbers = []   # [{world_x, world_y, surf, delay, ttl, max_ttl}]
         self._dmg_font_cache = {}
 
     def clear_cache(self):
@@ -132,6 +136,11 @@ class RenderPipeline:
         """
         self._stale = True
         self._supplied_tiles = None
+
+    def clear_effects(self):
+        """Oublie les animations et les dégâts affichés, qui trahiraient la partie d'avant."""
+        self.animator.clear()
+        self.damage_numbers.clear()
 
     def get_owner_color(self, game_state, owner_id):
         """
@@ -157,8 +166,10 @@ class RenderPipeline:
         screen.set_clip(view.area)
         self.render_world(screen, view)
         self.render_highlights(screen, game_state, view, hovered_tile, selector)
+        self.animator.update(dt)
         selected = selector.selected_unit if selector else None
         self.render_units(screen, game_state, cam, tile_size, selected)
+        self.render_effects(screen, cam, tile_size)
         self.render_cities(screen, game_state, cam, tile_size)
         self.render_damage_numbers(screen, cam, dt)
         screen.set_clip(None)
@@ -285,12 +296,14 @@ class RenderPipeline:
         icon = self._supply_icons[factor]
         screen.blit(icon, icon.get_rect(center=(unit_rect.right, unit_rect.top + factor)))
 
-    def _draw_hp_bar(self, screen, cx, top, unit, factor: int, is_enemy):
+    def _draw_hp_bar(self, screen, cx, top, unit, factor: int, is_enemy, hp=None):
         """
         Dessine une barre d'HP centrée en `cx`, sous une unité.
+
+        `hp` remplace les points de vie de l'unité pendant une animation.
         Author : Victor
         """
-        ratio = max(0.0, unit.hp / unit.BASE_HP)
+        ratio = max(0.0, (unit.hp if hp is None else hp) / unit.BASE_HP)
         if is_enemy or ratio <= 0.25:
             color = _HP_LOW
         else:
@@ -324,23 +337,31 @@ class RenderPipeline:
         factor = max(1, round(tile_size * cam.zoom / PIXELS_PER_CELL))
         city_tiles = {city.center_tile_id for city in game_state.cities}
         visible_area = screen.get_clip().inflate(40 * factor, 40 * factor)
+        actors, slots = self.animator.actors, self.animator.slots
+        idle = self.animator.enabled
+        slots.clear()
         for tile in game_state.map.tiles.values():
             if not tile.units:
                 continue
             x, y = world_to_screen(
                 tile.center[0] * tile_size, tile.center[1] * tile_size, cam.x, cam.y, cam.zoom
             )
-            if tile.id in city_tiles or any(c.name != "Route" for c in tile.constructions):
-                x += _GARRISON_SHIFT[0] * factor
-                y += _GARRISON_SHIFT[1] * factor
-            if not visible_area.collidepoint(x, y):
+            shift = unit_shift(tile, tile.id in city_tiles)
+            x += shift[0] * factor
+            y += shift[1] * factor
+            if not visible_area.collidepoint(x, y) and not actors:
                 continue
             units = visible_units(game_state, tile)
             # Éventer la pile autour du centre et garder la sélection au premier plan.
             spacing = min(10, 16 / max(1, len(units) - 1)) * factor
             center = x
             for index, unit in sorted(enumerate(units), key=lambda pair: pair[1] is selected):
-                x = round(center + (index - (len(units) - 1) / 2) * spacing)
+                offset = (index - (len(units) - 1) / 2) * spacing
+                if offset:
+                    slots[unit] = offset / factor
+                if unit in actors:
+                    continue
+                x = round(center + offset)
                 foot = y + _FOOT * factor
                 color = tuple(self.get_owner_color(game_state, unit.owner))
                 sprite, base = self.get_unit_image(
@@ -351,6 +372,8 @@ class RenderPipeline:
                 if unit is selected:
                     self._draw_selection(screen, (x, y), factor)
                     bottom -= factor * int(self._time % _SELECTION_PERIOD * 2 < _SELECTION_PERIOD)
+                elif idle and not unit.has_moved and unit.owner == game_state.current_player:
+                    bottom -= factor * idle_lift(unit, self._time)
                 rect = sprite.get_rect(midbottom=(x, bottom))
                 screen.blit(sprite, rect)
                 self._draw_hp_bar(
@@ -359,6 +382,77 @@ class RenderPipeline:
                 )
                 if self.is_out_of_supply(game_state, unit):
                     self._draw_supply_icon(screen, rect, factor)
+        if actors:
+            self._render_actors(screen, game_state, cam, tile_size, factor, selected)
+
+    # --- Animations (voir ui/animation.py) ---
+
+    @staticmethod
+    def _on_screen(place, cam, tile_size, factor: int):
+        """Position à l'écran d'un point d'animation."""
+        x, y = world_to_screen(place.x * tile_size, place.y * tile_size, cam.x, cam.y, cam.zoom)
+        return x + place.dx * factor, y + place.dy * factor
+
+    def _render_actors(self, screen, game_state, cam, tile_size, factor: int, selected):
+        """Dessine les unités en mouvement, y compris celles qui viennent de quitter le jeu."""
+        area = screen.get_clip().inflate(80 * factor, 80 * factor)
+        animator = self.animator
+        poses = []
+        for actor in animator.actors.values():
+            pose = actor.pose(animator.now)
+            if pose is None:
+                continue
+            slot = actor.slot if actor.gone else animator.slots.get(actor.unit, 0)
+            x, y = self._on_screen(pose.place, cam, tile_size, factor)
+            x += (pose.slot + pose.arrival * slot) * factor
+            if area.collidepoint(x, y):
+                poses.append((y, round(x), actor.unit, pose))
+        for y, x, unit, pose in sorted(poses, key=lambda entry: entry[0]):
+            foot = round(y) + _FOOT * factor
+            color = tuple(self.get_owner_color(game_state, unit.owner))
+            if pose.grounded:
+                _, base = self.get_unit_image(unit.unit_type, color, factor)
+                screen.blit(base, base.get_rect(center=(x, foot - factor)))
+                if unit is selected:
+                    self._draw_selection(screen, (x, round(y)), factor)
+            name = unit.unit_type.name
+            source = team_image(UNIT_SPRITES.get(name, f"units/{name}"), name, color)
+            image, height = self._transforms.get(
+                source, factor, pose.squash, pose.angle, pose.scale, pose.flip, pose.flash
+            )
+            center = x + round(pose.sway * factor), foot - round(pose.lift * factor) - height // 2
+            self._blit_faded(screen, image, center, pose.alpha)
+            if pose.grounded:
+                self._draw_hp_bar(
+                    screen, x, foot + 2 * factor, unit, factor,
+                    is_enemy=unit.owner != game_state.current_player, hp=pose.hp,
+                )
+                if self.is_out_of_supply(game_state, unit):
+                    self._draw_supply_icon(screen, image.get_rect(center=center), factor)
+
+    @staticmethod
+    def _blit_faded(screen, image, center, alpha: float):
+        """Pose une image partagée en réglant son opacité, sans la copier."""
+        image.set_alpha(max(0, min(255, round(255 * alpha))))
+        screen.blit(image, image.get_rect(center=center))
+
+    def render_effects(self, screen, cam, tile_size):
+        """Dessine étoiles, poussières, projectiles et onomatopées."""
+        animator = self.animator
+        if not animator.effects:
+            return
+        factor = max(1, round(tile_size * cam.zoom / PIXELS_PER_CELL))
+        area = screen.get_clip().inflate(20 * factor, 20 * factor)
+        for effect in animator.effects:
+            if animator.now < effect.start:
+                continue
+            spot = effect.spot((animator.now - effect.start) / effect.duration)
+            center = self._on_screen(spot.place, cam, tile_size, factor)
+            if area.collidepoint(center):
+                image, _ = self._transforms.get(
+                    effect_image(effect.image, effect.color), factor, 0, spot.angle, spot.scale
+                )
+                self._blit_faded(screen, image, center, spot.alpha)
 
     # --- Villes ---
 
@@ -403,10 +497,11 @@ class RenderPipeline:
 
     # --- Dégâts ---
 
-    def add_damage_number(self, tile_id, damage, game_map, tile_size, cam_zoom=1.0):
+    def add_damage_number(self, tile_id, damage, game_map, tile_size, cam_zoom=1.0, delay=0.0):
         """
         Enregistre un nombre de dégâts flottant centré sur la tuile cible.
-        La surface texte est pré-rendue une seule fois ici.
+        La surface texte est pré-rendue une seule fois ici. `delay` : secondes d'attente, le
+        temps que le coup porte à l'écran.
         Author : Victor
         """
         tile = game_map.tiles.get(tile_id)
@@ -425,6 +520,7 @@ class RenderPipeline:
             "world_x": cx * tile_size,
             "world_y": cy * tile_size,
             "surf": surf,
+            "delay": delay,
             "ttl": 1.2,
             "max_ttl": 1.2,
         })
@@ -438,6 +534,10 @@ class RenderPipeline:
             return
         remaining = []
         for entry in self.damage_numbers:
+            if entry["delay"] > 0:
+                entry["delay"] -= dt
+                remaining.append(entry)
+                continue
             entry["ttl"] -= dt
             if entry["ttl"] <= 0:
                 continue
