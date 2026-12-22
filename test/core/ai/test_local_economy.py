@@ -1,7 +1,10 @@
-"""Tests des dépenses locales des IA : routes entre réseaux, marchands, recrutement."""
+"""Tests des dépenses locales des IA : liaisons entre réseaux, marchands, recrutement."""
+import random
+
 import pytest
 
 from ai_helpers import add_city, discover_all, make_grid_map, make_state
+from core.ai.factory import create_ai
 from core.ai.local_economy import (
     LINK_MAX_ROADS,
     LINK_ROADS_PER_TURN,
@@ -14,6 +17,9 @@ from core.ai.local_economy import (
 from core.game_engine import GameEngine
 from core.systems.movement import Movement
 from core.systems.networks import city_networks
+from core.systems.sea_routes import has_port
+from world.construction import Port
+from world.resources import Resource
 from world.unit import UnitType
 
 W, H = 24, 3
@@ -36,6 +42,18 @@ def link(engine, known=None, foreign=(), turns=1):
 
 def roads(engine):
     return {t.id for t in engine.state.map.tiles.values() if Movement.has_road(t)}
+
+
+def play(engine, strategy, cities, turns=6):
+    """Fait jouer une IA dont les villes ne manquent de rien, sur une carte découverte."""
+    kingdom = engine.state.get_kingdom(1)
+    kingdom.ai_params = {"strategy": strategy}
+    engine.register_ai(create_ai(kingdom, random.Random(0)))
+    discover_all(engine)
+    for _ in range(turns):
+        for city in cities:
+            city.stock.update(wood=20, stone=20)
+        engine.end_turn()
 
 
 class TestLinkCities:
@@ -99,21 +117,82 @@ class TestLinkCities:
 
     @pytest.mark.parametrize("strategy", ["basic", "advanced", "utility"])
     def test_every_ai_links_its_cities(self, strategy):
-        import random
-
-        from core.ai.factory import create_ai
-
         engine = make_engine()
-        kingdom = engine.state.get_kingdom(1)
-        kingdom.ai_params = {"strategy": strategy}
-        engine.register_ai(create_ai(kingdom, random.Random(0)))
         cities = [add_rich_city(engine, 1, [0, 2]), add_rich_city(engine, 7, [6, 8])]
-        discover_all(engine)
-        for _ in range(6):
-            for city in cities:
-                city.stock.update(wood=20, stone=20)
-            engine.end_turn()
+        play(engine, strategy, cities)
         assert any(set(cities) <= set(n.cities) for n in city_networks(engine.state, 1))
+
+
+def ports(engine):
+    return {t.id for t in engine.state.map.tiles.values() if has_port(t)}
+
+
+def sea(first, last):
+    """Colonnes d'eau, de `first` à `last` comprises, sur toute la hauteur de la carte."""
+    return {row * W + x for row in range(H) for x in range(first, last + 1)}
+
+
+class TestPorts:
+    def test_cross_the_sea_when_no_road_can(self):
+        engine = make_engine(water=sea(3, 5))
+        add_rich_city(engine, 1, [0, 2])
+        add_rich_city(engine, 7, [6, 8])
+        assert link(engine, turns=2) == [2, 0]
+        assert ports(engine) == {2, 6} and roads(engine) == set()
+        assert len(city_networks(engine.state, 1)) == 1
+
+    def test_not_beyond_their_range(self):
+        engine = make_engine(water=sea(3, 6))
+        add_rich_city(engine, 2)
+        add_rich_city(engine, 7)
+        assert link(engine) == [0]
+
+    def test_a_road_is_preferred(self):
+        engine = make_engine(water={3, 4, 5})  # la terre continue juste au-dessous
+        add_rich_city(engine, 2)
+        add_rich_city(engine, 6)
+        link(engine, turns=3)
+        assert len(city_networks(engine.state, 1)) == 1
+        assert ports(engine) == set() and roads(engine)
+
+    def test_reuse_an_existing_port(self):
+        engine = make_engine(water=sea(3, 4) | sea(8, 9))
+        for center in (2, 10):
+            add_rich_city(engine, center)
+        add_rich_city(engine, 6, [5, 7, 5 + W])
+        tile = engine.state.map.tiles[5 + W]
+        tile.constructions.append(Port(tile))
+        engine.state.cities[0].tile_ids.add(2 + W)
+        assert link(engine) == [1]
+        assert ports(engine) == {5 + W, 2 + W}
+
+    @pytest.mark.parametrize("poor", ["wood", "stone", "gold"])
+    def test_are_never_built_by_halves(self, poor):
+        engine = make_engine(water=sea(3, 5))
+        add_rich_city(engine, 2)
+        city = add_rich_city(engine, 6)
+        if poor == "gold":
+            assert link_cities(engine, 1, set(engine.state.map.tiles), (), budget=1) == 0
+        else:
+            city.stock[poor] = Port.COST[poor] + LINK_STOCK_RESERVE - 1
+            assert link(engine) == [0]
+        assert ports(engine) == set()
+
+    def test_only_across_known_water(self):
+        engine = make_engine(water=sea(3, 5))
+        add_rich_city(engine, 2)
+        add_rich_city(engine, 6)
+        assert link(engine, known=set(engine.state.map.tiles) - sea(4, 4)) == [0]
+
+    @pytest.mark.parametrize("strategy", ["basic", "advanced", "utility"])
+    def test_every_ai_links_its_islands(self, strategy):
+        engine = make_engine(water=sea(3, 5))
+        cities = [add_rich_city(engine, 1, [0, 2]), add_rich_city(engine, 7, [6, 8])]
+        for city in cities:  # de quoi payer l'entretien
+            engine.state.map.tiles[city.center_tile_id].resource = Resource.GOLD3
+        play(engine, strategy, cities)
+        assert any(set(cities) <= set(n.cities) for n in city_networks(engine.state, 1))
+        assert len(ports(engine)) == 2
 
 
 class TestMerchants:

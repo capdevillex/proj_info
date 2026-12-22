@@ -198,12 +198,13 @@ class BasicAI(BaseAI):
         foreign = {
             t for city in self.state.cities if city.owner != self.kingdom_id for t in city.tile_ids
         }
-        if link_cities(self.engine, self.kingdom_id, self.known, foreign & self.known):
+        cities = self.get_own_cities(self.state)
+        budget = sum(c.production.get("gold", 0) for c in cities)
+        budget -= sum(u.upkeep_cost for u in self.get_own_units(self.state))
+        if link_cities(self.engine, self.kingdom_id, self.known, foreign & self.known, budget):
             self.forget_roads()
         upgrade_warehouses(self.engine, self.kingdom_id)
-        income = sum(c.production.get("gold", 0) for c in self.get_own_cities(self.state))
-        upkeep = sum(u.upkeep_cost for u in self.get_own_units(self.state))
-        hire_merchant(self.engine, self.kingdom_id, income - upkeep)
+        hire_merchant(self.engine, self.kingdom_id, budget)
 
     def forget_roads(self) -> None:
         """Oublie les trajets calculés, à appeler après des travaux."""

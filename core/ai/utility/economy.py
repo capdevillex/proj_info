@@ -219,7 +219,8 @@ class Economy:
     def plan_trade(self) -> None:
         """Relie les villes, agrandit les entrepôts et entretient quelques marchands."""
         engine, owner = self.view.engine, self.view.kingdom_id
-        if link_cities(engine, owner, self.view.known, self.view.foreign_land):
+        budget = self.income - self.upkeep()
+        if link_cities(engine, owner, self.view.known, self.view.foreign_land, budget):
             self.view.forget_roads()
         upgrade_warehouses(engine, owner)
         if hire_merchant(engine, owner, self.income - self.upkeep()) is not None:

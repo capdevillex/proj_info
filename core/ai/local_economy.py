@@ -13,13 +13,15 @@ from typing import Iterable, List, Optional, Set
 from core.placement import hop_distances
 from core.systems.movement import Movement
 from core.systems.networks import city_networks
-from world.construction import Road
+from core.systems.sea_routes import has_port, sea_reach
+from world.construction import Port, is_coastal
 from world.unit import Unit, UnitType
 
 # Routes entre réseaux de villes. Elles ne coûtent rien à entretenir : seul compte leur prix
 LINK_MAX_ROADS = 10  # tuiles à paver au-delà desquelles un marchand fait mieux l'affaire
 LINK_ROADS_PER_TURN = 4
 LINK_STOCK_RESERVE = 5  # bois et pierre que le réseau qui paie garde pour bâtir
+PORT_IN_ROADS = 8  # tuiles de route que vaut un port à bâtir, d'après ses matériaux
 NETWORKS_PER_MERCHANT = 3
 MERCHANT_MIN_BUDGET = 3  # or par tour disponible avant d'engager un marchand
 
@@ -58,17 +60,20 @@ def upgrade_warehouses(engine, owner: int) -> None:
         engine.upgrade_warehouse(city, owner)
 
 
-def link_cities(engine, owner: int, known: Set[int], foreign: Iterable[int]) -> int:
-    """Prolonge la route la plus courte qui reliera deux réseaux de villes du royaume.
+def link_cities(
+    engine, owner: int, known: Set[int], foreign: Iterable[int], budget: float = math.inf
+) -> int:
+    """Avance la liaison la moins chère entre deux réseaux du royaume : une route ou des ports.
 
     À appeler après les bâtiments, qui rapportent davantage, et avant les entrepôts.
 
     Args:
         known: tuiles découvertes, les seules où tracer une route.
         foreign: tuiles que le royaume sait appartenir à un autre.
+        budget: or par tour disponible, dont dépend l'entretien des ports.
 
     Returns:
-        Le nombre de tuiles pavées ce tour-ci.
+        Le nombre de tuiles de route et de ports bâtis ce tour-ci.
     """
     networks = city_networks(engine.state, owner)
     if len(networks) < 2:
@@ -76,7 +81,11 @@ def link_cities(engine, owner: int, known: Set[int], foreign: Iterable[int]) -> 
     if not any(min(n["wood"], n["stone"]) > LINK_STOCK_RESERVE for n in networks):
         return 0
     tiles, usable, built = engine.state.map.tiles, known.difference(foreign), 0
-    for tile_id in _shortest_link(tiles, networks, usable):
+    paving = _shortest_link(tiles, networks, usable)
+    ports = _sea_link(tiles, networks, known)
+    if ports and (not paving or len(ports) * PORT_IN_ROADS < len(paving)):
+        return _build_ports(engine, owner, ports, budget)
+    for tile_id in paving:
         payer = engine.paying_network(tile_id, owner)
         if min(payer["wood"], payer["stone"]) <= LINK_STOCK_RESERVE:
             continue  # un autre réseau peut avancer la route de son côté
@@ -127,6 +136,39 @@ def _shortest_link(tiles, networks: list, usable: Set[int]) -> List[int]:
             path.append(tile_id)
             tile_id = reached[tile_id][1]
     return [t for t in path if paving(t)]
+
+
+def _sea_link(tiles, networks: list, known: Set[int]) -> List[int]:
+    """Côtes où bâtir un port pour relier deux réseaux par la mer, vide si c'est impossible.
+
+    Le moins de ports à bâtir d'abord, puis la traversée la plus courte.
+    """
+    network_at = {
+        t: i for i, network in enumerate(networks) for city in network.cities for t in city.tile_ids
+    }
+    best = None
+    for start in sorted(network_at):
+        if not is_coastal(tiles[start], tiles):
+            continue
+        for end, water in sea_reach(tiles, start).items():
+            if start < end and network_at.get(end, network_at[start]) != network_at[start]:
+                missing = [t for t in (start, end) if not has_port(tiles[t])]
+                link = len(missing), len(water), missing
+                if (best is None or link < best) and known.issuperset(water):
+                    best = link
+    return best[2] if best else []
+
+
+def _build_ports(engine, owner: int, sites: List[int], budget: float) -> int:
+    """Bâtit les ports d'une liaison, tous à la fois : un port seul coûte sans rien relier."""
+    if budget < len(sites) * Port.UPKEEP:
+        return 0
+    for tile_id in sites:
+        payer = engine.paying_network(tile_id, owner)
+        if any(payer[name] < amount + LINK_STOCK_RESERVE for name, amount in Port.COST.items()):
+            return 0
+    tiles = engine.state.map.tiles
+    return sum(engine.build_construction(tiles[t], "Port", owner) for t in sites)
 
 
 def hire_merchant(engine, owner: int, budget: float) -> Optional[Unit]:
