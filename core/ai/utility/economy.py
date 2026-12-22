@@ -21,10 +21,10 @@ from world.technology import TECH_TREE, Technology
 from world.unit import Colon, UnitType
 
 # Équivalents en or par tour
-GOLD_PER_FOOD = 0.4  # 1.25 nourriture nourrit un habitant, deux habitants paient une pièce
+# Impôt des habitants qu'une nourriture de plus par tour fera naître
+GOLD_PER_FOOD = 1 / (gc.CITY_INHABITANTS_PER_TAX_GOLD * (1 + gc.CITY_GROWTH_SURPLUS_THRESHOLD))
 MATERIAL_VALUE = 0.5  # une unité de bois ou de pierre quand le royaume en manque (x material_bias)
 SPARE_VALUE = 0.1  # intérêt d'une tuile qui ne produit rien d'utile
-CITY_BASE_VALUE = 2.0  # or de base d'une ville, et tuiles qu'elle gagnera seule
 CITY_GROWTH_DISCOUNT = 0.5  # une ville neuve ne rend son potentiel qu'en grandissant
 UNKNOWN_TILE_VALUE = 0.3
 MIN_TILE_VALUE = 0.3  # une tuile annexée doit au moins rembourser son prix en trente tours
@@ -193,7 +193,8 @@ class Economy:
                 if kind == "GOLD":
                     options.append((3.0 * level, tile_id, "Mine"))
                 elif kind == "FOOD" and tile.biome in (Biome.PLAIN, Biome.FOREST):
-                    options.append((level * (0.1 + GOLD_PER_FOOD * hunger), tile_id, "Ferme"))
+                    food = level + view.effect("farm_food_bonus")
+                    options.append((food * (0.1 + GOLD_PER_FOOD * hunger), tile_id, "Ferme"))
                 elif kind == "WOOD" and tile.biome == Biome.FOREST:
                     options.append((0.05 * level + self._material_value("wood", level), tile_id, "Scierie"))
                 elif kind == "STONE" and self.shortage["stone"] > 0:
@@ -222,7 +223,8 @@ class Economy:
             return 2.0 * level
         if kind == "FOOD":
             farmable = tile.biome in (Biome.PLAIN, Biome.FOREST)
-            return GOLD_PER_FOOD * hunger * level * (2 if farmable else 1)
+            food = 2 * level + self.view.effect("farm_food_bonus") if farmable else level
+            return GOLD_PER_FOOD * hunger * food
         if kind in ("WOOD", "STONE"):
             return SPARE_VALUE + self._material_value(kind.lower(), level)
         return SPARE_VALUE
@@ -244,7 +246,8 @@ class Economy:
                     value += UNKNOWN_TILE_VALUE
                 elif t not in self._taken and not tiles[t].is_water():
                     value += self.tile_value(tiles[t])
-            self._site_values[tile_id] = CITY_BASE_VALUE + CITY_GROWTH_DISCOUNT * value
+            base = gc.CITY_BASE_PRODUCTION["gold"] + self.view.effect("city_gold_bonus")
+            self._site_values[tile_id] = base + CITY_GROWTH_DISCOUNT * value
         return self._site_values[tile_id]
 
     def _candidate_sites(self, origins: Iterable[int], radius: int) -> Dict[int, int]:
