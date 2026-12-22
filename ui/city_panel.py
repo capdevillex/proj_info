@@ -3,27 +3,27 @@ Panneau d'une ville : l'inventaire de son réseau, ce qu'il garde sans le conver
 l'entrepôt de la ville.
 
 Les quantités, minimums et changements par tour sont ceux de toutes les villes reliées par la
-route (voir core/systems/networks.py) ; l'or est celui du royaume entier. Le panneau ne modifie rien lui-même : action_at() dit ce que demande un clic, et UIManager
-le transmet au moteur.
+route (voir core/systems/networks.py) ; l'or est celui du royaume entier. Le panneau ne modifie
+rien lui-même : action_at() dit ce que demande un clic, et UIManager le transmet au moteur.
 """
 
 import pygame
 
 from config import GameConfig as gc
-from core.systems.economy import Economy
+from core.systems.forecast import gold_change, material_change
 from core.systems.networks import network_of
 from core.treasury import MATERIALS
 from ui.fonts import HEADING, TEXT, draw_text
 from ui.frames import panel
 from ui.labels import names_label, resource_label
 from ui.palette import (
-    C_BORDER_LIT, C_GOLD, C_GREEN, C_PANEL_BG, C_PANEL_BG2, C_RED, C_TEXT, C_TEXT_BRIGHT,
-    C_TEXT_DIM,
+    C_BORDER_LIT, C_GOLD, C_PANEL_BG, C_PANEL_BG2, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM,
 )
 from ui.sprites import load_image
+from ui.stock_widgets import (
+    change_color, draw_step, next_reserve, reserve_label, warehouse_label,
+)
 from ui.widgets import button_face, gauge, small_button
-
-RESERVE_STEP = 5  # par ville du réseau
 
 _SIZE = (500, 370)
 _PAD = 14
@@ -33,25 +33,6 @@ _ROW_TOP, _ROW_H = 96, 32
 _STOCK_X, _CHANGE_X, _RESERVE_X = 244, 318, 408
 _STEP_SIZE = 22
 _NAMES_CHARS = 42  # longueur de l'énumération des villes reliées
-
-
-def next_reserve(network, resource: str, direction: int) -> int:
-    """Minimum à garder après un clic sur − ou +, par pas de RESERVE_STEP par ville."""
-    amount, step = network.reserve(resource), RESERVE_STEP * len(network.cities)
-    if direction > 0:
-        return min(network.capacity(resource), (amount // step + 1) * step)
-    return max(0, -(-amount // step) * step - step)
-
-
-def warehouse_label(city) -> str:
-    """Ce qu'apporte le prochain niveau de l'entrepôt."""
-    if city.warehouse_cost is None:
-        return "Entrepôt au niveau maximal"
-    level = city.warehouse + 1
-    storage = gc.WAREHOUSE_STORAGE[level] - gc.WAREHOUSE_STORAGE[level - 1]
-    gold = gc.WAREHOUSE_GOLD_STORAGE[level] - gc.WAREHOUSE_GOLD_STORAGE[level - 1]
-    verb = "Bâtir l'entrepôt" if level == 1 else f"Entrepôt niveau {level}"
-    return f"{verb} : +{storage} par ressource, +{gold} or"
 
 
 class CityPanel:
@@ -148,7 +129,7 @@ class CityPanel:
         for i, resource in enumerate((*MATERIALS, "gold")):
             self._draw_row(screen, network, resource, y + _ROW_TOP + i * _ROW_H)
         for (resource, direction), box in steps.items():
-            self._draw_step(screen, network, box, direction, resource, box.collidepoint(mouse_pos))
+            draw_step(screen, network, box, direction, resource, box.collidepoint(mouse_pos))
 
         rate = f"{gc.CITY_CONVERSION_RATE} unités = 1 or"
         text = f"Surplus converti : {network.conversion_limit} unités par tour au plus ({rate})"
@@ -164,14 +145,9 @@ class CityPanel:
 
     def _change(self, network, resource: str) -> float:
         """Variation attendue par tour ; pour l'or, tout le royaume, entretien déduit."""
-        state = self.city.state
         if resource == "gold":
-            cities = state.get_cities_by_owner(self.city.owner)
-            spent = Economy.upkeep_by_kingdom(state).get(self.city.owner, 0)
-        else:
-            cities = network.cities
-            spent = sum(c.food_consumption for c in cities) if resource == "food" else 0
-        return sum(c.production.get(resource, 0) for c in cities) - spent
+            return gold_change(self.city.state, self.city.owner)
+        return material_change(network, resource)
 
     def _draw_row(self, screen, network, resource: str, y: int) -> None:
         x = self.rect.x
@@ -191,18 +167,14 @@ class CityPanel:
             screen, self._text, f"{stock:g}/{capacity}", color, (x + _STOCK_X, middle - 4), "midright"
         )
         change = self._change(network, resource)
-        color = C_RED if change < 0 else C_GREEN if change else C_TEXT_DIM
-        self._write(screen, self._text, f"{change:+g}", color, (x + _CHANGE_X, middle), "midright")
+        self._write(
+            screen, self._text, f"{change:+g}", change_color(change), (x + _CHANGE_X, middle),
+            "midright",
+        )
         if resource == "gold":
             return
-        reserve = network.reserve(resource)
-        text = "tout" if reserve >= capacity else f"{reserve}"
+        text = reserve_label(network, resource)
         self._write(screen, self._text, text, C_TEXT_BRIGHT, (x + _RESERVE_X, middle))
-
-    def _draw_step(self, screen, network, box, direction: int, resource: str, hovered: bool) -> None:
-        reserve = network.reserve(resource)
-        usable = reserve > 0 if direction < 0 else reserve < network.capacity(resource)
-        small_button(screen, box, "plus" if direction > 0 else "minus", hovered, not usable)
 
     def _draw_close(self, screen, hovered: bool) -> None:
         small_button(screen, self._close_rect(), "cross", hovered)

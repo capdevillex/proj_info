@@ -27,7 +27,7 @@ from ui.camera import Camera, world_to_screen
 from ui.city_panel import CityPanel
 from ui.glyphs import draw_glyph, glyph
 from ui.handoff_screen import HandoffScreen
-from ui.labels import names_label, resource_label, unit_label
+from ui.labels import resource_label, unit_label
 from ui.notifications import Notifications
 from ui.palette import (
     C_BLUE_ACC,
@@ -54,6 +54,7 @@ from ui.research_panel import (
 )
 from ui.sprites import load_image, team_image
 from ui.status_bar import fit_hints, status_hints, tile_segments
+from ui.stock_widgets import RESOURCE_COLORS, payer_label
 from ui.tooltip import Tooltip
 from ui.tooltip_content import (
     TooltipSection,
@@ -81,16 +82,6 @@ from world.technology import TECH_TREE
 from world.tile import Tile
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP, Soldier,Archer,Colon, Cavalry, Plane
 
-# Couleurs des jauges de ressources
-RESOURCE_COLORS = {
-    "food": (148, 184, 72),
-    "wood": (186, 124, 66),
-    "stone": (156, 152, 156),
-    "iron": (122, 158, 196),
-    "gold": (238, 182, 62),
-}
-
-
 _RES_ICON_SCALE = 2  # agrandissement des icônes de ressources de la sidebar
 
 # --- Context menu ---
@@ -116,7 +107,6 @@ _UNIT_BUY_OPTIONS = [
     (UnitType.MERCHANT, "Marchand", GameEngine.unit_cost(UnitType.MERCHANT)),
 ]
 _TILE_BUY_COST = gc.TILE_BUY_COST
-_PAYER_CHARS = 36  # longueur de l'énumération des villes qui paient
 
 # --- Sidebar : tout doit tenir dans la fenêtre de 888x500 en mode Admin ---
 _SIDE_BTN_X = 10
@@ -662,7 +652,7 @@ class UIManager:
                 return [TooltipSection(btn.text, (("Inventaire, conversion en or et entrepôt", C_TEXT),))]
             stock = self._paying_stock(action_type, payload)
             if isinstance(stock, Network):
-                extra = (*extra, (self._payer_label(stock, cost), C_TEXT_DIM))
+                extra = (*extra, (payer_label(stock, cost), C_TEXT_DIM))
             return [cost_section(btn.text, cost, stock, extra)]
         state = self.game_engine.state
         tech_id = self.research_panel.tech_at(mouse_pos)
@@ -945,13 +935,6 @@ class UIManager:
             return network_of(state, payload[1])
         network = self.game_engine.paying_network(self._context_menu_tile.id, state.current_player)
         return self._get_resources() if network is None else network
-
-    @staticmethod
-    def _payer_label(network, cost) -> str:
-        """Qui paie un prix : le trésor pour l'or seul, sinon les villes du réseau."""
-        if set(cost) <= {"gold"}:
-            return "Payé par le trésor du royaume"
-        return f"Payé par {names_label([city.name for city in network.cities], _PAYER_CHARS)}"
 
     def _draw_cost(self, screen, rect, cost, stock, centered=True):
         """Écrit un prix au bas d'un bouton ; ce qui manque est encadré, en plus d'être rouge."""
