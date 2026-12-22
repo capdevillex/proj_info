@@ -8,6 +8,7 @@ from helpers import MockGameState, make_linear_map
 from ui.tooltip import Tooltip, place_tooltip
 from ui.tooltip_content import (
     city_section,
+    construction_lines,
     cost_section,
     hover_sections,
     missing_resources,
@@ -17,6 +18,8 @@ from ui.tooltip_content import (
 )
 from ui.view_mode import ViewMode
 from world.biome import Biome
+from world.construction import CONSTRUCTION_CLASSES
+from world.kingdom import Kingdom
 from world.resources import Resource
 from world.unit import Boat, Cavalry, Soldier
 
@@ -166,3 +169,29 @@ class TestCost:
         text = text_of(cost_section("Mine", {"wood": 5, "stone": 2}, {"wood": 3, "stone": 9}))
         assert "Bois : 5 (manque 2)" in text
         assert "Pierre : 2" in text and "Pierre : 2 (" not in text
+
+
+class TestConstruction:
+    @staticmethod
+    def lines(state, name):
+        cls = CONSTRUCTION_CLASSES[name]
+        return "\n".join(text for text, _ in construction_lines(state, cls, state.map.tiles[0]))
+
+    def test_production_depends_on_the_tile_and_technologies(self, state):
+        state.map.tiles[0].resource = Resource.FOOD2
+        assert "Par tour : Nourriture +2" in self.lines(state, "Ferme")
+        state.kingdoms = [Kingdom(0, "Joueur", (0, 0, 0), researched={"agriculture"})]
+        assert "Par tour : Nourriture +3" in self.lines(state, "Ferme")
+
+    def test_university_upkeep(self, state):
+        text = self.lines(state, "Université")
+        assert "Science +3" in text and "Entretien : 2 or par tour" in text
+
+    @pytest.mark.parametrize("name, effect", [("Route", "divisé par 2"), ("Fort", "-40 %")])
+    def test_special_effects(self, state, name, effect):
+        text = self.lines(state, name)
+        assert effect in text and "Entretien : aucun" in text
+
+    def test_every_construction_has_an_effect(self, state):
+        for name in CONSTRUCTION_CLASSES:
+            assert len(self.lines(state, name).splitlines()) >= 2, name

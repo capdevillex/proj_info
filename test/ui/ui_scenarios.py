@@ -287,7 +287,23 @@ def menu_fits_in_the_default_window():
 
     game.ui.update_positions(*SCREEN_SIZE)
     game.ui.update((0, 0), 0.016)
+    assert game.ui._get_context_menu_rect().height > rect.height  # revenu à une colonne
     assert len({entry[0].rect.x for entry in game.ui._context_all_btns}) == 1
+
+
+def menu_offers_what_the_engine_accepts():
+    """Chaque construction proposée est acceptée par le moteur, Université et Fort compris."""
+    game = Game()
+    city = game.found_player_city()
+    game.state.player_resources[0] = dict.fromkeys(("food", "wood", "stone", "iron", "gold"), 99)
+    tile = game.state.map.tiles[city.center_tile_id]
+    tile.biome = Biome.PLAIN
+    game.ui.open_construction_menu(tile)
+    names = [payload for _, action, payload, _ in game.ui._context_all_btns if action == "build"]
+    assert {"Route", "Université", "Fort"} <= set(names)
+    for name in names:
+        tile.constructions.clear()
+        assert game.engine.build_construction(tile, name, 0), name
 
 
 SCENARIOS = {
@@ -308,6 +324,7 @@ SCENARIOS = {
         end_screen_texts_fit_in_the_panel,
         supply_is_computed_once_per_action,
         menu_fits_in_the_default_window,
+        menu_offers_what_the_engine_accepts,
     )
 }
 

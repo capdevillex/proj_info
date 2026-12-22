@@ -8,10 +8,13 @@ défaut, et leur ligne est omise s'ils sont absents.
 import math
 from dataclasses import dataclass
 
+from core.systems.combat import Combat
 from core.systems.movement import Movement
 from ui.labels import biome_label, resource_label, tile_resource_label, unit_label
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM
 from ui.view_mode import ViewMode, can_control, is_tile_known, is_tile_visible, visible_units
+from world.city import BUILDING_TECH_BONUSES
+from world.technology import kingdom_effect
 from world.unit import UnitType
 
 Line = tuple[str, tuple]  # (texte, couleur)
@@ -226,3 +229,41 @@ def unit_class_lines(unit_class) -> tuple[Line, ...]:
         ),
         (f"Entretien : {unit_class.UPKEEP_COST} or par tour", C_TEXT_DIM),
     )
+
+
+def construction_lines(state, construction_class, tile) -> tuple[Line, ...]:
+    """Effet et entretien d'une construction si elle était bâtie sur cette tuile."""
+    construction = construction_class(tile)
+    lines: list[Line] = []
+    if construction.name == "Route":
+        lines.append((f"Déplacement : coût divisé par {Movement.ROAD_COST_DIVISOR}", C_TEXT))
+        lines.append(("Prolonge le ravitaillement des villes", C_TEXT))
+    elif construction.name == Combat.FORT_NAME:
+        reduction = round((1 - Combat.FORT_DAMAGE_MODIFIER) * 100)
+        lines.append((f"Dégâts subis sur la tuile : -{reduction} %", C_TEXT))
+        lines.append(("Sans effet contre l'artillerie", C_TEXT_DIM))
+    else:
+        produced = [
+            f"{resource_label(name)} +{_number(amount)}"
+            for name, amount in _boosts_with_tech(state, construction).items()
+            if amount
+        ]
+        if produced:
+            lines.append((f"Par tour : {', '.join(produced)}", C_TEXT))
+        if construction.boost.get("science"):
+            lines.append(("Fermée si le trésor est vide", C_TEXT_DIM))
+    if construction_class.UPKEEP:
+        lines.append((f"Entretien : {_number(construction_class.UPKEEP)} or par tour", C_RED))
+    else:
+        lines.append(("Entretien : aucun", C_TEXT_DIM))
+    return tuple(lines)
+
+
+def _boosts_with_tech(state, construction) -> dict:
+    """Production d'un bâtiment, technologies du joueur comprises."""
+    boosts = dict(construction.boost)
+    for effect, (building, resource) in BUILDING_TECH_BONUSES.items():
+        if building == construction.name:
+            bonus = kingdom_effect(state, state.current_player, effect)
+            boosts[resource] = boosts.get(resource, 0) + bonus
+    return boosts

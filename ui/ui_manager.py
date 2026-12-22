@@ -36,7 +36,13 @@ from ui.renderer import RenderPipeline
 from ui.sprites import load_sprite, resize
 from ui.status_bar import fit_hints, status_hints, tile_segments
 from ui.tooltip import Tooltip
-from ui.tooltip_content import cost_section, hover_sections, missing_resources, unit_class_lines
+from ui.tooltip_content import (
+    construction_lines,
+    cost_section,
+    hover_sections,
+    missing_resources,
+    unit_class_lines,
+)
 from ui.ui_utils import compute_tile_size
 from ui.view_mode import (
     ViewMode,
@@ -46,8 +52,7 @@ from ui.view_mode import (
     next_enemy_id,
 )
 from world.biome import Biome
-from world.construction import Farm, Mine, Road, Scierie
-from world.resources import Resource
+from world.construction import CONSTRUCTION_CLASSES, available_constructions
 from world.tile import Tile
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP, Soldier,Archer,Colon, Cavalry, Plane
 
@@ -476,6 +481,12 @@ class UIManager:
             extra = ()
             if action_type == "buy_unit" and payload in UNIT_CLASS_MAP:
                 extra = unit_class_lines(UNIT_CLASS_MAP[payload])
+            elif action_type == "build":
+                extra = construction_lines(
+                    self.game_engine.state,
+                    CONSTRUCTION_CLASSES[payload],
+                    self._context_menu_tile,
+                )
             return [cost_section(btn.text, cost, self._get_resources(), extra)]
         if self.hovered_tile is None:
             return []
@@ -583,33 +594,12 @@ class UIManager:
         return None
 
     def _construction_options(self, tile: Tile) -> list:
-        """
-        Author : Victor
-        """
-        owning_city = self._get_city_owning_tile(tile.id)
-        has_road = any(c.name == "Route" for c in tile.constructions)
-        has_building = any(c.name != "Route" for c in tile.constructions)
-        items = []
-        if not has_road:
-            items.append(("build", "Route", Road.COST, "Route"))
-        if not has_building and owning_city is not None:
-            if tile.biome in (Biome.PLAIN, Biome.FOREST):
-                items.append(("build", "Ferme", Farm.COST, "Ferme"))
-            if tile.biome == Biome.FOREST:
-                items.append(("build", "Scierie", Scierie.COST, "Scierie"))
-            if tile.biome == Biome.MOUNTAIN or tile.resource in (
-                Resource.STONE1,
-                Resource.STONE2,
-                Resource.STONE3,
-                Resource.IRON1,
-                Resource.IRON2,
-                Resource.IRON3,
-                Resource.GOLD1,
-                Resource.GOLD2,
-                Resource.GOLD3,
-            ):
-                items.append(("build", "Mine", Mine.COST, "Mine"))
-        return items
+        """Constructions autorisées par le moteur sur la tuile."""
+        names = {cls: name for name, cls in CONSTRUCTION_CLASSES.items()}
+        return [
+            ("build", names[cls], cls.COST, names[cls])
+            for cls in available_constructions(tile, self._get_city_owning_tile(tile.id))
+        ]
 
     def _buy_unit_options(self) -> list:
         """Author : Victor"""
