@@ -3,6 +3,7 @@
 from typing import List, Set
 
 from core.ai.basic_ai import BasicAI
+from core.ai.strategy import Phase, choose_technology
 from core.placement import hop_distances
 
 DEFENSE_RADIUS = 2  # distance au territoire à laquelle une unité étrangère est attaquée
@@ -15,7 +16,16 @@ class CityStateAI(BasicAI):
     def play_turn(self, state, engine) -> None:
         territory = [t for city in self.get_own_cities(state) for t in city.tile_ids]
         self._defended: Set[int] = set(hop_distances(state.map, territory, limit=DEFENSE_RADIUS))
+        self._research(state, engine)
         super().play_turn(state, engine)
+
+    def _research(self, state, engine) -> None:
+        """Développe d'abord l'économie : une cité-état reste toute la partie en milieu de jeu."""
+        kingdom = state.get_kingdom(self.kingdom_id)
+        if kingdom.current_research is None:
+            tech_id = choose_technology(kingdom, Phase.MID, self.params)
+            if tech_id is not None:
+                engine.start_research(self.kingdom_id, tech_id)
 
     # Pas d'expansion
     def city_target(self) -> int:

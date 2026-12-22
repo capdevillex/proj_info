@@ -66,3 +66,11 @@ def test_attacks_only_what_comes_close(engine):
     engine.end_turn()
     assert far.hp < far.BASE_HP
     assert engine.state.map.dist(archer.tile_id, CENTER) <= DEFENSE_RADIUS
+
+
+def test_researches_without_interruption(engine):
+    kingdom = engine.state.get_kingdom(1)
+    for _ in range(30):
+        engine.end_turn()
+        assert kingdom.current_research is not None or engine.last_completed_research
+    assert kingdom.researched
