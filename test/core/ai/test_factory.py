@@ -28,6 +28,7 @@ def test_strategy_key_selects_the_class():
     ai = create_ai(make_kingdom(ai_params={"strategy": "autre", "aggression": 1.0}))
     assert type(ai) is OtherAI
     assert ai.params["aggression"] == 1.0
+    assert "strategy" not in ai.params  # les poids restent tous numériques
 
 
 @pytest.mark.parametrize("params", [{}, {"strategy": "disparue"}])

@@ -22,9 +22,10 @@ def create_ai(kingdom, rng: Optional[random.Random] = None) -> BaseAI:
 
     Une stratégie inconnue (sauvegarde d'une autre version) se rabat sur AdvancedAI.
     """
-    default = "city_state" if kingdom.is_city_state else "advanced"
-    cls = AI_CLASSES.get(kingdom.ai_params.get("strategy", default), AdvancedAI)
-    return cls(kingdom.kingdom_id, kingdom.ai_params, rng=rng)
+    params = dict(kingdom.ai_params)
+    # Retirée des poids : une IA peut supposer qu'ils sont tous numériques
+    strategy = params.pop("strategy", "city_state" if kingdom.is_city_state else "advanced")
+    return AI_CLASSES.get(strategy, AdvancedAI)(kingdom.kingdom_id, params, rng=rng)
 
 
 def register_controllers(engine, rng: Optional[random.Random] = None) -> None:
