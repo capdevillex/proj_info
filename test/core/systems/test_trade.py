@@ -75,6 +75,16 @@ def test_never_blocks_a_city_center():
         assert merchant.tile_id not in (0, LENGTH - 1)
 
 
+def test_enters_a_territory_from_beside_the_center():
+    """Coincé entre le centre, interdit, et des tuiles plus lointaines, il ne livrait jamais."""
+    engine = GameEngine(make_state(make_grid_map(3, 3), ai_kingdoms=1))
+    city = add_city(engine.state, 0, 4, [3])
+    merchant = engine.spawn_unit(UnitType.MERCHANT, 5, 0)  # de l'autre côté du centre
+    merchant.cargo, merchant.target_id = {"wood": 7}, city.id
+    trade(engine, 3)
+    assert merchant.cargo == {} and city.stock["wood"] == 7
+
+
 def test_delivers_elsewhere_when_the_destination_is_lost():
     engine, west, east = make_game()
     merchant = engine.spawn_unit(UnitType.MERCHANT, 1, 0)

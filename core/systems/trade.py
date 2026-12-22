@@ -149,16 +149,18 @@ class Trade:
             return False
         field = self._field(state, city)
         here = field.get(unit.tile_id, math.inf)
-        # Un marchand au centre d'une ville empêcherait d'y placer une garnison
+        # Un marchand au centre d'une ville empêcherait d'y placer une garnison. Toute autre
+        # tuile de son territoire convient, même plus loin du centre que la tuile actuelle
         centers = {c.center_tile_id for c in cities}
         options = [
-            (field[t], t) for t in Movement.get_reachable_tiles(state, unit)
+            (t not in city.tile_ids, field[t], t) for t in Movement.get_reachable_tiles(state, unit)
             if t in field and t not in centers
         ]
-        if not options or min(options)[0] >= here:
+        outside, cost, goal = min(options, default=(True, math.inf, None))
+        if outside and cost >= here:
             return False
         origin = unit.tile_id
-        moved = Movement.execute_move(state, unit, min(options)[1])
+        moved = Movement.execute_move(state, unit, goal)
         if moved and self._on_move is not None:
             self._on_move(unit, origin)
         return moved
