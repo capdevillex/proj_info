@@ -20,7 +20,7 @@ class TestSoldierStats:
         assert soldier.attack_range == 1
 
     def test_base_attack(self):
-        assert Soldier.BASE_ATTACK == 9999
+        assert Soldier.BASE_ATTACK == 8
 
     def test_base_defense(self):
         assert Soldier.BASE_DEFENSE == 8
@@ -67,7 +67,7 @@ class TestCavalryStats:
         assert Cavalry.FLY is False
 
     def test_hp(self):
-        assert Cavalry.BASE_HP == 90
+        assert Cavalry.BASE_HP == 80
 
 
 class TestArcherStats:
@@ -84,7 +84,7 @@ class TestArcherStats:
         assert Archer.MAX_DISTANCE == 2
 
     def test_hp(self):
-        assert Archer.BASE_HP == 70
+        assert Archer.BASE_HP == 60
 
 
 class TestColonStats:

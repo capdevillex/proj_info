@@ -66,9 +66,9 @@ class TestComputeDamage:
         dfn = Colon(tile_id=1, owner=1)
         state = make_state_with_units(atk, dfn)
         dmg = combat.compute_damage(state, atk, dfn)
-        # Soldier BASE_ATTACK=9999, Colon BASE_DEFENSE=3, terrain=1.0, hp_ratio=1.0
-        # damage = (9999 - 3*1.0) * 1.0 * 1.0 = 9996
-        assert dmg == pytest.approx(9996.0)
+        # Soldier BASE_ATTACK=8, Colon BASE_DEFENSE=3, terrain=1.0, hp_ratio=1.0
+        # damage = (8 - 3*1.0) * 1.0 * 1.0 = 5
+        assert dmg == pytest.approx(5.0)
 
     def test_type_advantage_increases_damage(self, combat):
         """Soldat vs Cavalerie : modificateur 1.5 doit augmenter les dégâts."""
