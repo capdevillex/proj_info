@@ -1,8 +1,9 @@
-from typing import Dict, Optional
+from typing import Dict, Iterable, Optional
 
 from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics
 from core.ai.base_ai import BaseAI
+from core.placement import hop_distances, viable_start_tiles
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.construction import CONSTRUCTION_CLASSES, available_constructions
 from world.city import City
@@ -478,14 +479,19 @@ class GameEngine:
         return f"{base_name} {counter}"
 
     # Gestion du terrain / placement initial
-    def get_corner_tile(self, corner: str) -> Optional[int]:
+    def get_corner_tile(
+        self, corner: str, candidates: Optional[Iterable[int]] = None
+    ) -> Optional[int]:
         """Retourne l'ID de la tuile non-occupée la plus proche d'un coin.
 
         Coins acceptés : "top_left", "bottom_right", "top_right", "bottom_left".
+        Si candidates est fourni, seules ces tuiles sont considérées.
 
         Author : Xavier, modifié par Victor
         """
-        tiles = list(self.state.map.tiles.values())
+        if candidates is None:
+            candidates = self.state.map.tiles
+        tiles = [self.state.map.tiles[tile_id] for tile_id in candidates]
         corner_keys = {
             "top_left":     (lambda t: t.center[0] + t.center[1], False),
             "bottom_right": (lambda t: t.center[0] + t.center[1], True),
@@ -493,8 +499,7 @@ class GameEngine:
             "bottom_left":  (lambda t: t.center[0] - t.center[1], False),
         }
         key_fn, reverse = corner_keys.get(corner, corner_keys["top_left"])
-        candidates = sorted(tiles, key=key_fn, reverse=reverse)
-        for tile in candidates:
+        for tile in sorted(tiles, key=key_fn, reverse=reverse):
             if not tile.has_units():
                 return tile.id
 
@@ -505,15 +510,22 @@ class GameEngine:
 
         L'ordre des coins suit l'ordre dans turn_order :
           index 0 → top_left, 1 → bottom_right, 2 → top_right, 3 → bottom_left, ...
+        Le départ est la tuile viable la plus proche du coin (voir viable_start_tiles),
+        à START_MIN_SPACING tuiles au moins des autres départs quand la carte le permet.
 
         Author : Victor
         """
         corners = ["top_left", "bottom_right", "top_right", "bottom_left"]
+        viable = viable_start_tiles(self.state.map)
+        starts = []
         for i, kingdom_id in enumerate(self.state.turn_order):
             corner = corners[i % len(corners)]
-            tile_id = self.get_corner_tile(corner)
+            too_close = hop_distances(self.state.map, starts, limit=gc.START_MIN_SPACING - 1)
+            spaced = [t for t in viable if t not in too_close]
+            tile_id = self.get_corner_tile(corner, spaced or viable)
             if tile_id is not None:
                 unit = self.spawn_unit(UnitType.COLON, tile_id, owner=kingdom_id)
+                starts.append(tile_id)
                 if unit:
                     unit.upkeep_cost = 0  # colon de départ : entretien offert
             else:

@@ -68,3 +68,9 @@ class GameConfig:
     CITY_GROWTH_TURNS = 3  # tours d'excédent nécessaires pour gagner un habitant
     CITY_INHABITANTS_PER_TAX_GOLD = 2  # nombre d'habitants supplémentaires par or d'impôt
     CITY_MATERIALS_PER_INHABITANT = 0.1  # bonus de bois/pierre/fer par habitant supplémentaire
+
+    # Placement initial des royaumes
+    START_MIN_LANDMASS = 60  # taille minimale (en tuiles) de la masse terrestre de départ
+    START_LAND_RADIUS = 2  # rayon autour du départ dans lequel on compte les terres
+    START_MIN_LAND_AROUND = 12  # nombre minimal de tuiles terrestres dans ce rayon
+    START_MIN_SPACING = 12  # distance minimale souhaitée entre deux départs
