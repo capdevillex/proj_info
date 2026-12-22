@@ -1,4 +1,4 @@
-from world.unit import UnitType, Soldier, Cavalry, Colon, Baby, Archer, Plane
+from world.unit import UnitType, UNIT_CLASS_MAP
 from world.biome import Biome
 from core.systems.movement import Movement
 from world.technology import kingdom_effect
@@ -17,13 +17,9 @@ class Combat:
 
     # Stats de base des unités
     BASE_STATS = {
-                    UnitType.SOLDIER: {"attack": Soldier.BASE_ATTACK, "defense": Soldier.BASE_DEFENSE, "hp": Soldier.BASE_HP},
-                    UnitType.CAVALRY: {"attack": Cavalry.BASE_ATTACK, "defense": Cavalry.BASE_DEFENSE, "hp": Cavalry.BASE_HP},
-                    UnitType.ARCHER: {"attack": Archer.BASE_ATTACK, "defense": Archer.BASE_DEFENSE, "hp": Archer.BASE_HP},
-                    UnitType.COLON: {"attack": Colon.BASE_ATTACK, "defense": Colon.BASE_DEFENSE, "hp": Colon.BASE_HP},
-                    UnitType.BABY: {"attack": Baby.BASE_ATTACK, "defense": Baby.BASE_DEFENSE, "hp": Baby.BASE_HP},
-                    UnitType.PLANE: {"attack": Plane.BASE_ATTACK, "defense": Plane.BASE_DEFENSE, "hp": Plane.BASE_HP}
-                }
+        unit_type: {"attack": cls.BASE_ATTACK, "defense": cls.BASE_DEFENSE, "hp": cls.BASE_HP}
+        for unit_type, cls in UNIT_CLASS_MAP.items()
+    }
 
     # Modificateurs de terrain pour la défense
     TERRAIN_DEFENSE_MODIFIER = {

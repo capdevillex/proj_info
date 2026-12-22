@@ -1,6 +1,7 @@
 """Tests des effets du combat et de la logistique dans core/game_engine.py"""
 import pytest
-from world.unit import Soldier, Baby
+from world.biome import Biome
+from world.unit import UnitType, Soldier, Baby
 from core.game_engine import GameEngine
 from helpers import make_linear_map, MockGameState
 
@@ -52,3 +53,29 @@ class TestAttackUnit:
         atk = place(engine, Soldier, 0, owner=0)
         assert engine.attack_unit(atk, 1)["success"] is False
         assert engine.state.units == [atk]
+
+
+class TestBoatAndPlane:
+    """Parcours complet apparition → déplacement → attaque via le moteur."""
+
+    def test_boat(self, engine):
+        tiles = engine.state.map.tiles
+        for tile_id in (0, 1, 2):
+            tiles[tile_id].biome = Biome.WATER
+        assert engine.spawn_unit(UnitType.BOAT, 4) is None  # pas sur la terre
+        boat = engine.spawn_unit(UnitType.BOAT, 0)
+        target = place(engine, Soldier, 3, owner=1)
+        assert engine.move_unit(boat, 2) is True
+        result = engine.attack_unit(boat, 3)
+        assert result["success"] is True
+        assert target.hp < Soldier.BASE_HP
+
+    def test_plane(self, engine):
+        engine.state.map.tiles[1].biome = Biome.WATER
+        plane = engine.spawn_unit(UnitType.PLANE, 0)
+        target = place(engine, Soldier, 4, owner=1)
+        assert engine.move_unit(plane, 2) is True
+        result = engine.attack_unit(plane, 4)
+        assert result["success"] is True
+        assert target.hp < Soldier.BASE_HP
+        assert result["counter_damage"] == 0  # hors de portée du soldat

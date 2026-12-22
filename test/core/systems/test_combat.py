@@ -1,6 +1,6 @@
 """Tests unitaires pour core/systems/combat.py"""
 import pytest
-from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby, Boat
+from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby, Boat, UNIT_CLASS_MAP
 from world.biome import Biome
 from world.construction import Construction, Farm
 from core.systems.combat import Combat
@@ -48,6 +48,18 @@ class TestEffectivenessTable:
 
     def test_archer_vs_cavalry_disadvantage(self):
         assert Combat.EFFECTIVENESS[UnitType.ARCHER][UnitType.CAVALRY] == 0.7
+
+
+class TestBaseStats:
+    def test_every_unit_type_has_stats(self):
+        """Le bateau manquait à la table, alors qu'il combat."""
+        assert set(Combat.BASE_STATS) == set(UnitType)
+
+    def test_stats_match_unit_classes(self):
+        for unit_type, cls in UNIT_CLASS_MAP.items():
+            assert Combat.BASE_STATS[unit_type] == {
+                "attack": cls.BASE_ATTACK, "defense": cls.BASE_DEFENSE, "hp": cls.BASE_HP,
+            }
 
 
 #  compute_damage
