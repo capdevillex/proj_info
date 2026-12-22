@@ -1,0 +1,70 @@
+"""
+Poids de décision de UtilityAI : signification, bornes et profils.
+
+Les valeurs réglées sont dans profiles.json, écrit par tools/ai_tune.py ; ce module en est
+la documentation et garantit qu'un poids absent garde une valeur sensée.
+"""
+
+import json
+from pathlib import Path
+from typing import Dict, NamedTuple
+
+PROFILES_PATH = Path(__file__).with_name("profiles.json")
+DEFAULT_PROFILE = "equilibre"
+
+
+class Weight(NamedTuple):
+    """Poids réglable : valeur par défaut, bornes et type."""
+
+    default: float
+    low: float
+    high: float
+    integer: bool = False
+
+
+WEIGHTS: Dict[str, Weight] = {
+    # Expansion
+    "spacing": Weight(3, 2, 6, True),  # distance minimale entre deux villes, en tuiles
+    "colon_bias": Weight(1.0, 0.2, 4.0),  # intérêt d'une nouvelle ville face aux autres dépenses
+    "max_colons": Weight(2, 1, 6, True),  # colons en route en même temps
+    "site_horizon": Weight(30, 15, 60, True),  # tours anticipés pour choisir la première ville
+    # Économie
+    "tile_bias": Weight(1.0, 0.2, 4.0),  # intérêt d'une tuile face aux autres dépenses
+    "material_bias": Weight(1.0, 0.2, 4.0),  # intérêt du bois et de la pierre quand ils manquent
+    "food_horizon": Weight(8, 2, 16),  # habitants de marge au-delà desquels la nourriture n'intéresse plus
+    "science_share": Weight(0.5, 0.0, 1.0),  # part des revenus consacrée aux Universités
+    # Armée
+    "army_share": Weight(0.3, 0.0, 0.9),  # part des revenus consacrée à l'entretien des troupes
+    "army_urgency": Weight(0.15, 0.02, 0.8),  # intérêt d'une recrue quand l'armée est vide
+    "garrison": Weight(0.5, 0.0, 1.0),  # part des villes gardées une fois un rival rencontré
+    "scouts": Weight(1, 0, 4, True),  # unités en exploration
+    "archer_share": Weight(0.6, 0.0, 1.0),  # part d'archers dans l'armée de campagne
+    "caution": Weight(0.3, 0.0, 2.0),  # poids des dégâts subis face aux dégâts infligés
+    "assault_ratio": Weight(1.5, 0.0, 4.0),  # supériorité exigée pour assiéger ; 0 : chacun pour soi
+    "raid_turns": Weight(8, 0, 16),  # trajet accepté pour prendre une ville sans défense
+    # Recherche
+    "military_tech": Weight(1.0, 0.1, 4.0),
+    "exploration_tech": Weight(1.0, 0.1, 4.0),
+}
+
+
+def load_profiles(path: Path = PROFILES_PATH) -> Dict[str, dict]:
+    """Profils disponibles : {nom: {"description", "style", "regle"}}.
+
+    "style" contient les poids imposés qui font le caractère du profil, "regle" ceux que
+    tools/ai_tune.py a trouvés en respectant ce style.
+    """
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def resolve(params: dict) -> Dict[str, float]:
+    """Poids complets d'un royaume : défauts, puis profil, puis réglages explicites.
+
+    Un profil inconnu (sauvegarde d'une autre version) se rabat sur le profil par défaut.
+    """
+    profiles = load_profiles()
+    profile = profiles.get(params.get("profile", DEFAULT_PROFILE), profiles[DEFAULT_PROFILE])
+    weights = {name: weight.default for name, weight in WEIGHTS.items()}
+    for source in (profile["regle"], profile["style"], params):
+        weights.update({k: v for k, v in source.items() if k in WEIGHTS})
+    return weights

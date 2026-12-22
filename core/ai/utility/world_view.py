@@ -1,0 +1,229 @@
+"""
+Ce que le royaume sait du monde, et ses déplacements.
+
+Tout ce que l'IA lit passe par cette vue : elle ne contient que des tuiles découvertes,
+des unités visibles et le souvenir des villes aperçues. Les masques de vision sont mis en
+cache, car ils sont recalculés après chaque action.
+"""
+
+import heapq
+import math
+from typing import Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Optional, Set, Tuple
+
+from core.placement import hop_distances
+from core.systems.movement import Movement
+from world.biome import Biome
+from world.technology import kingdom_effect
+from world.unit import UNIT_CLASS_MAP, UnitType
+
+
+class CityMemory(NamedTuple):
+    """Dernière observation d'une ville étrangère."""
+
+    owner: int
+    defended: bool  # une unité tenait le centre, ou le centre n'a jamais été vu
+
+
+def is_armed(unit) -> bool:
+    return unit.BASE_ATTACK > 0
+
+
+class WorldView:
+    """Connaissances d'un royaume, conservées et enrichies de tour en tour."""
+
+    def __init__(self, kingdom_id: int):
+        self.kingdom_id = kingdom_id
+        self.state = None
+        self.engine = None
+        self.tiles: dict = {}
+
+        self.known: Set[int] = set()  # tuiles découvertes
+        self.foreign_cities: Dict[int, CityMemory] = {}  # centre -> souvenir
+        self.foreign_land: Set[int] = set()  # tuiles vues sur le territoire d'un autre
+        self.visible = 0  # masque des tuiles vues en ce moment
+        self.enemies: Dict[int, object] = {}  # tuile -> unité étrangère visible
+        self.units: list = []
+        self.cities: list = []
+
+        self._known_mask = 0
+        self._near: Dict[Tuple[int, int], FrozenSet[int]] = {}  # (tuile, rayon) -> voisinage
+        self._balls: Dict[Tuple[int, int], int] = {}  # le même, en masque
+        self._territories: Dict[Tuple[int, int], Tuple[int, int]] = {}
+        self._fields: Dict[Tuple[FrozenSet[int], UnitType], Dict[int, float]] = {}
+        self._costs: Dict[UnitType, Dict[Biome, float]] = {}
+
+    # ---------- Observation ----------
+
+    def begin_turn(self, state, engine) -> None:
+        self.state, self.engine, self.tiles = state, engine, state.map.tiles
+        self._learn(engine.refresh_discovery(self.kingdom_id))
+        self._fields.clear()
+        self.vision_bonus = int(self.effect("vision_bonus"))
+        self.movement_bonus = self.effect("movement_bonus")
+        self.refresh()
+
+    def effect(self, key: str, default: float = 0.0) -> float:
+        """Bonus technologique du royaume."""
+        return kingdom_effect(self.state, self.kingdom_id, key, default)
+
+    def refresh(self) -> None:
+        """Relit unités, villes et vision ; à appeler après toute action."""
+        state, me = self.state, self.kingdom_id
+        self.units = [u for u in state.units if u.owner == me]
+        self.cities = [c for c in state.cities if c.owner == me]
+
+        visible = 0
+        for unit in self.units:
+            visible |= self._ball(unit.tile_id, (2 if unit.SCOUT else 1) + self.vision_bonus)
+        for city in self.cities:
+            visible |= self._city_masks(city)[1]
+        self.visible = visible
+        self._learn(self._known_mask | visible)
+
+        self.enemies = {
+            u.tile_id: u for u in state.units if u.owner != me and visible >> u.tile_id & 1
+        }
+        for city in state.cities:
+            center = city.center_tile_id
+            if city.owner == me:
+                self.foreign_cities.pop(center, None)
+                self.foreign_land -= city.tile_ids
+                continue
+            seen = visible & self._city_masks(city)[0]
+            if not seen:
+                continue
+            self.foreign_land.update(t for t in city.tile_ids if seen >> t & 1)
+            if seen >> center & 1:
+                self.foreign_cities[center] = CityMemory(city.owner, center in self.enemies)
+            elif center not in self.foreign_cities:
+                self.foreign_cities[center] = CityMemory(city.owner, True)
+
+    def _learn(self, mask: int) -> None:
+        new = mask & ~self._known_mask
+        self._known_mask |= mask
+        if new:
+            self._fields.clear()
+        while new:
+            lowest = new & -new
+            self.known.add(lowest.bit_length() - 1)
+            new ^= lowest
+
+    def _ball(self, tile_id: int, radius: int) -> int:
+        """Masque des tuiles à radius sauts au plus : la vision d'une unité."""
+        key = (tile_id, radius)
+        if key not in self._balls:
+            self._balls[key] = sum(1 << t for t in self.near(tile_id, radius))
+        return self._balls[key]
+
+    def _city_masks(self, city) -> Tuple[int, int]:
+        """Masques du territoire d'une ville et de ce qu'elle voit."""
+        key = (city.id, len(city.tile_ids))
+        if key not in self._territories:
+            own = sum(1 << t for t in city.tile_ids)
+            self._territories[key] = (own, sum(1 << t for t in self.hops(city.tile_ids, 1)))
+        return self._territories[key]
+
+    def sees(self, tile_id: int) -> bool:
+        return bool(self.visible >> tile_id & 1)
+
+    def armed_enemies(self) -> list:
+        return [u for u in self.enemies.values() if is_armed(u)]
+
+    def army(self) -> list:
+        return [u for u in self.units if is_armed(u)]
+
+    def colons(self) -> list:
+        return [u for u in self.units if u.unit_type == UnitType.COLON]
+
+    def is_city_state(self, kingdom_id: int) -> bool:
+        kingdom = self.state.get_kingdom(kingdom_id)
+        return kingdom is not None and kingdom.is_city_state
+
+    def is_free(self, tile_id: int) -> bool:
+        """Tuile sans unité, pour autant que le royaume le sache."""
+        return not self.sees(tile_id) or not self.tiles[tile_id].units
+
+    def free_territory(self) -> List[int]:
+        """Tuiles terrestres du royaume sans unité, où recruter."""
+        return [
+            t for c in self.cities for t in sorted(c.tile_ids)
+            if not self.tiles[t].units and not self.tiles[t].is_water()
+        ]
+
+    # ---------- Distances ----------
+
+    def near(self, tile_id: int, radius: int) -> FrozenSet[int]:
+        """Tuiles à radius sauts au plus, gardées en mémoire car la carte ne change pas de forme."""
+        key = (tile_id, radius)
+        if key not in self._near:
+            self._near[key] = frozenset(self.hops([tile_id], radius))
+        return self._near[key]
+
+    def hops(self, sources: Iterable[int], limit: Optional[int] = None,
+             passable: Optional[Callable[[int], bool]] = None) -> Dict[int, int]:
+        """Distances en nombre de tuiles."""
+        return hop_distances(self.state.map, sources, limit, passable)
+
+    def field(self, sources: Iterable[int], unit_type: UnitType = UnitType.SOLDIER) -> Dict[int, float]:
+        """Coût de trajet de chaque tuile découverte vers la plus proche des sources.
+
+        Partagé entre les unités pendant le tour, tant que rien de neuf n'est découvert.
+        """
+        key = (frozenset(sources), unit_type)
+        if key in self._fields:
+            return self._fields[key]
+        if unit_type not in self._costs:
+            self._costs[unit_type] = {b: Movement.get_movement_cost(b, unit_type) for b in Biome}
+        costs, tiles, known = self._costs[unit_type], self.tiles, self.known
+
+        distances = {t: 0.0 for t in key[0]}
+        heap = [(0.0, t) for t in sorted(key[0])]
+        while heap:
+            distance, current = heapq.heappop(heap)
+            if distance > distances[current]:
+                continue
+            tile = tiles[current]
+            # Le champ se lit à rebours : venir d'un voisin coûte l'entrée sur current
+            cost = costs[tile.biome]
+            if cost == math.inf:
+                cost = 1.0  # source inaccessible en soi (bateau en mer) : on s'en approche
+            elif tile.constructions and Movement.has_road(tile):
+                cost /= Movement.ROAD_COST_DIVISOR
+            distance += cost
+            for neighbor in tile.neighbors:
+                if neighbor in known and distance < distances.get(neighbor, math.inf):
+                    if costs[tiles[neighbor].biome] < math.inf:
+                        distances[neighbor] = distance
+                        heapq.heappush(heap, (distance, neighbor))
+        self._fields[key] = distances
+        return distances
+
+    def forget_roads(self) -> None:
+        """À appeler après des travaux : les champs de distance ont changé."""
+        self._fields.clear()
+
+    def turns(self, distance: float, unit_type: UnitType = UnitType.SOLDIER) -> int:
+        """Nombre de tours pour parcourir cette distance."""
+        return math.ceil(distance / (UNIT_CLASS_MAP[unit_type].MAX_DISTANCE + self.movement_bonus))
+
+    # ---------- Actions ----------
+
+    def reach(self, unit) -> Set[int]:
+        """Tuiles découvertes où l'unité peut aller ce tour-ci."""
+        return Movement.get_reachable_tiles(self.state, unit) & self.known
+
+    def move(self, unit, tile_id: int) -> bool:
+        if not self.engine.move_unit(unit, tile_id):
+            return False
+        self.refresh()
+        return True
+
+    def step(self, unit, field: Dict[int, float]) -> bool:
+        """Avance l'unité vers la source d'un champ, si cela l'en rapproche."""
+        here = field.get(unit.tile_id, math.inf)
+        if here == 0 or not unit.can_move():
+            return False
+        options = [(field[t], t) for t in self.reach(unit) if t in field]
+        if not options or min(options)[0] >= here:
+            return False
+        return self.move(unit, min(options)[1])

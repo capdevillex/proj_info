@@ -1,0 +1,58 @@
+{
+  "equilibre": {
+    "description": "Sans contrainte de style : le plus fort.",
+    "style": {},
+    "regle": {
+      "spacing": 2,
+      "material_bias": 3.0,
+      "food_horizon": 3.0,
+      "science_share": 0.8
+    }
+  },
+  "agressif": {
+    "description": "S'étend, puis lève tôt une grande armée qui explore, harcèle et prend des villes.",
+    "style": {
+      "army_share": 0.6,
+      "army_urgency": 0.3,
+      "caution": 0.2,
+      "assault_ratio": 1.0,
+      "raid_turns": 14,
+      "scouts": 2,
+      "military_tech": 2.0
+    },
+    "regle": {
+      "spacing": 2,
+      "material_bias": 3.0,
+      "food_horizon": 3.0,
+      "science_share": 0.8
+    }
+  },
+  "batisseur": {
+    "description": "Villes espacées et bien aménagées, gardées, peu belliqueuses ; riche plus que savant.",
+    "style": {
+      "spacing": 3,
+      "tile_bias": 2.5,
+      "science_share": 0.3,
+      "garrison": 0.8,
+      "assault_ratio": 3.0
+    },
+    "regle": {
+      "material_bias": 3.0,
+      "food_horizon": 3.0
+    }
+  },
+  "scientifique": {
+    "description": "Peu de villes, Universités et recherche, armée défensive.",
+    "style": {
+      "spacing": 3,
+      "science_share": 1.0,
+      "assault_ratio": 3.0,
+      "raid_turns": 4,
+      "exploration_tech": 0.5
+    },
+    "regle": {
+      "material_bias": 3.0,
+      "food_horizon": 3.0
+    }
+  }
+}

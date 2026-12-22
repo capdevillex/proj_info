@@ -7,6 +7,7 @@ from core.ai.advanced_ai import AdvancedAI
 from core.ai.base_ai import BaseAI
 from core.ai.basic_ai import BasicAI
 from core.ai.city_state_ai import CityStateAI
+from core.ai.utility import UtilityAI
 
 # Stratégies choisies par la clé "strategy" de ai_params. Cette clé suit le royaume dans
 # la sauvegarde ; sans elle (anciennes parties), un royaume joue AdvancedAI.
@@ -14,6 +15,7 @@ AI_CLASSES = {
     "advanced": AdvancedAI,
     "basic": BasicAI,
     "city_state": CityStateAI,
+    "utility": UtilityAI,
 }
 
 
