@@ -6,15 +6,15 @@ from world.biome import Biome
 
 
 class GameConfig:
-    TILE_SIZE = 2
+    CELL_SIZE = 2
     TILE_AVG_AREA = 35
     HEIGHT = 250
     WIDTH = (HEIGHT * 16) // 9
 
     FPS = 60
 
-    SCREEN_WIDTH = WIDTH * TILE_SIZE
-    SCREEN_HEIGHT = HEIGHT * TILE_SIZE
+    SCREEN_WIDTH = WIDTH * CELL_SIZE
+    SCREEN_HEIGHT = HEIGHT * CELL_SIZE
 
     LOG_MAP_GENERATION = True
     BORDER_STRENGTH = 2.75
