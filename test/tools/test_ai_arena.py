@@ -5,13 +5,14 @@ import random
 import pytest
 
 import tools.ai_arena as arena_module
-from ai_helpers import make_grid_map
+from ai_helpers import make_grid_map, make_state
 from tools.ai_arena import (
     Arena, estimate, format_result, game_shares, load_map, make_controller, parse_seeds, parse_spec, play_game,
     solo_race, verdict,
 )
 from world.kingdom import Kingdom
 from world.resources import Resource
+from world.unit import Soldier
 
 
 def small_map(*_):
@@ -79,6 +80,14 @@ def test_games_are_reproducible(fake_map):
         del game["temps"]
     assert games[0] == games[1]
     assert all(kingdom["villes"] for kingdom in games[0]["royaumes"])
+
+
+def test_power_is_counted_in_soldiers():
+    """Quelles que soient les statistiques du jeu, un soldat en pleine forme vaut 1."""
+    state = make_state(make_grid_map(3, 3))
+    state.units = [Soldier(0, 0), Soldier(1, 0)]
+    state.units[1].hp /= 2
+    assert arena_module.measure(state, 0, 0)["puissance"] == pytest.approx(1.5)
 
 
 def test_identical_ais_are_exactly_even(fake_map):

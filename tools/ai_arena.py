@@ -29,6 +29,7 @@ import statistics
 import sys
 import tempfile
 import time
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
@@ -48,21 +49,23 @@ import core.game_state as game_state  # noqa: E402
 from config import GameConfig as gc  # noqa: E402
 from core.ai.factory import AI_CLASSES, create_ai  # noqa: E402
 from core.game_engine import GameEngine  # noqa: E402
+from core.systems.victory import DOMINATION, TECHNOLOGY, WEALTH  # noqa: E402
 from world.city import City  # noqa: E402
 from world.kingdom import Kingdom  # noqa: E402
 from world.map import Map  # noqa: E402
 from world.technology import TECH_TREE  # noqa: E402
-from world.unit import Unit  # noqa: E402
+from world.unit import Soldier, Unit  # noqa: E402
 
-DEFAULT_TURNS = 120
+DEFAULT_TURNS = 300  # assez pour que presque toutes les parties aient un vainqueur
 DEFAULT_COPIES = 2  # royaumes tenus par chaque concurrent dans une même partie
 DEFAULT_JOBS = 3
 DEFAULT_CACHE = Path(tempfile.gettempdir()) / f"imperium_arene_{os.getuid() if hasattr(os, 'getuid') else 0}"
 
 # Points d'un royaume en fin de partie. Une ville vaut le temps qu'il faut pour en refaire une.
+# La puissance se compte en équivalents soldat.
 POINTS = {"villes": 10.0, "population": 1.0, "technologies": 5.0, "puissance": 0.5}
 METRICS = ("villes", "population", "technologies", "puissance", "or", "captures", "elimine")
-SOLDIER_ATTACK = 8  # la puissance se compte en équivalents soldat
+VICTORIES = (DOMINATION, TECHNOLOGY, WEALTH)
 Z95 = 1.96
 
 
@@ -228,7 +231,7 @@ def measure(state, kingdom_id: int, captures: int) -> dict:
         "villes": len(cities),
         "population": sum(c.population for c in cities),
         "technologies": len(state.get_kingdom(kingdom_id).researched),
-        "puissance": sum(u.BASE_ATTACK * u.hp / u.BASE_HP for u in units) / SOLDIER_ATTACK,
+        "puissance": sum(u.BASE_ATTACK * u.hp / u.BASE_HP for u in units) / Soldier.BASE_ATTACK,
         "or": state.player_resources[kingdom_id]["gold"],
         "captures": captures,
         "elimine": int(not cities and not units),
@@ -258,6 +261,7 @@ def play_game(specs: Sequence[str], seed: int, turns: int, city_states: int, cac
         "seed": seed,
         "tours": state.turn,
         "vainqueur": winner_of(state) if victory else None,
+        "fin": state.victory_type if victory else None,
         "erreurs": errors,
         "trace": counter.first,
         "royaumes": [measure(state, i, captures.get(i, 0)) for i in range(len(specs))],
@@ -398,6 +402,9 @@ def summarize(specs: Sequence[str], games: List[Tuple[Tuple[int, ...], dict]]) -
                                 for s, rows_ in zip(per_seed, shares.values())]),
             "victoires": sum(g["vainqueur"] is not None and g["vainqueur"] < len(seats)
                              and seats[g["vainqueur"]] == c for seats, g in games),
+            "fins": Counter(g["fin"] for seats, g in games
+                            if g["vainqueur"] is not None and g["vainqueur"] < len(seats)
+                            and seats[g["vainqueur"]] == c),
             "ms_moyen": 1000 * statistics.fmean(times),
             "ms_max": 1000 * max(times),
             **{key: statistics.fmean(r[key] for r in results) for key in METRICS},
@@ -406,6 +413,7 @@ def summarize(specs: Sequence[str], games: List[Tuple[Tuple[int, ...], dict]]) -
         "parties": len(games),
         "seeds": len(shares),
         "tours": statistics.fmean(g["tours"] for _, g in games),
+        "tours_mediane": statistics.median(g["tours"] for _, g in games),
         "erreurs": sum(g["erreurs"] for _, g in games),
         "trace": next((g["trace"] for _, g in games if g["erreurs"]), ""),
         "concurrents": rows,
@@ -427,16 +435,17 @@ def format_result(result: dict) -> str:
     rows = result["concurrents"]
     width = max(len("IA"), *(len(r["ia"]) for r in rows))
     lines = [
-        f"{result['parties']} parties, {result['seeds']} seeds, {result['tours']:.0f} tours en moyenne, "
+        f"{result['parties']} parties, {result['seeds']} seeds, durée médiane {result['tours_mediane']:.0f} tours, "
         f"{result['erreurs']} erreur(s) ; parité = {1 / len(rows):.3f}",
         f"{'IA':{width}}  part des points   succès  vict.  villes   pop  techs  puiss.     or  capt.  élim."
-        "  ms moy/max  verdict (95 %)",
+        "  ms moy/max  dom/tech/rich  verdict (95 %)",
     ]
     for r in rows:
         lines.append(
             f"{r['ia']:{width}}  {str(r['part']):15}  {r['succes'].mean:6.0%} {r['victoires']:6d} "
             f"{r['villes']:7.1f} {r['population']:5.0f} {r['technologies']:6.1f} {r['puissance']:7.1f} "
             f"{r['or']:6.0f} {r['captures']:6.2f} {r['elimine']:6.0%}  {r['ms_moyen']:4.0f}/{r['ms_max']:<5.0f}  "
+            f"{'/'.join(str(r['fins'][kind]) for kind in VICTORIES):>13}  "
             f"{'NUL (erreurs)' if result['erreurs'] else verdict(r, 1 / len(rows))}"
         )
     if result["erreurs"]:
