@@ -1,0 +1,120 @@
+"""
+Gestes de souris sur la carte : Ctrl + glisser déplace la vue.
+
+La boucle de jeu montre chaque entrée à MapMouse avant tout autre traitement. Un clic sans
+mouvement lui échappe et garde ses usages. Un geste commencé sur l'interface ne touche pas la
+carte ; commencé sur la carte, il finit proprement où que le bouton soit relâché, et s'arrête si
+un panneau s'ouvre, si une touche de jeu est pressée ou si la fenêtre perd la main.
+"""
+
+import pygame
+
+from ui.camera import screen_to_world
+from ui.ui_utils import compute_tile_size
+
+THRESHOLD = 5  # pixels de l'interface au-delà desquels un clic devient un geste
+
+# États : attente, bouton pressé sur la carte, sur l'interface, vue déplacée, geste terminé
+_IDLE, _PRESSED, _ON_UI, _PAN, _OVER = "idle", "pressed", "on_ui", "pan", "over"
+_HARMLESS_KEYS = {
+    pygame.K_z, pygame.K_q, pygame.K_s, pygame.K_d, pygame.K_LCTRL, pygame.K_RCTRL,
+    pygame.K_LSHIFT, pygame.K_RSHIFT,
+}
+
+
+class MapMouse:
+    """Suit le bouton gauche de la souris, de sa pression à son relâchement."""
+
+    def __init__(self, ui_manager):
+        self._ui = ui_manager
+        self._state = _IDLE
+        self._start = self._pos = (0, 0)  # pression, et dernière position connue
+        self._anchor = (0.0, 0.0)  # point saisi, en cellules de la carte
+
+    @property
+    def active(self) -> bool:
+        """Un geste est en cours : la carte et l'interface ne réagissent plus au survol."""
+        return self._state == _PAN
+
+    @property
+    def _moved(self) -> bool:
+        return max(abs(a - b) for a, b in zip(self._start, self._pos)) >= THRESHOLD
+
+    def handle_event(self, event) -> bool:
+        """Suit une entrée. True si elle appartient à un geste et ne doit rien faire d'autre."""
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self._press(event.pos)
+        elif event.type == pygame.MOUSEMOTION:
+            self._pos = event.pos
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            return self._release(event.pos)
+        elif event.type == pygame.WINDOWFOCUSLOST:
+            self.cancel()
+        elif event.type == pygame.KEYDOWN and self.active and event.key not in _HARMLESS_KEYS:
+            self.cancel()
+            return event.key == pygame.K_ESCAPE  # elle n'a servi qu'à cela
+        return self.active and event.type == pygame.MOUSEBUTTONUP  # clic droit pendant un geste
+
+    def _press(self, pos) -> None:
+        self.cancel()
+        self._start = self._pos = pos
+        self._anchor = self._cell(pos)
+        if self._is_blocked() or self._ui.is_mouse_over_ui(pos) or self._is_on_sound(pos):
+            self._state = _ON_UI
+        elif pygame.key.get_mods() & pygame.KMOD_CTRL:
+            self._state = _PAN
+        else:
+            self._state = _PRESSED
+
+    def _release(self, pos) -> bool:
+        self._pos = pos
+        self.update()
+        state, self._state = self._state, _IDLE
+        self._ui.camera.held = False
+        if state == _ON_UI:  # un bouton pressé puis relâché ailleurs
+            return self._moved and not self._ui.is_mouse_over_ui(pos)
+        return state in (_PAN, _OVER)
+
+    def cancel(self) -> None:
+        """Abandonne le geste en cours ; le relâchement du bouton ne fera rien."""
+        if self.active:
+            self._state = _OVER
+        self._ui.camera.held = False
+
+    def update(self) -> None:
+        """Applique le geste en cours. À appeler à chaque image, avant la caméra."""
+        if self.active and self._is_blocked():
+            self.cancel()
+        if self._state == _PAN:
+            self._pan()
+
+    def _pan(self) -> None:
+        """Ramène le point saisi sous le curseur, quels que soient le zoom et la fenêtre."""
+        camera, size = self._ui.camera, self._tile_size()
+        (x, y), (column, row) = self._cell(self._pos), self._anchor
+        camera.x += (column - x) * size
+        camera.y += (row - y) * size
+        camera.dx = camera.dy = 0
+        camera.held = self._pos != self._start
+
+    # ---------- Repères ----------
+
+    def _tile_size(self) -> int:
+        ui = self._ui
+        return compute_tile_size(ui.screen_width, ui.screen_height, ui.game_engine.state.map)
+
+    def _cell(self, pos) -> tuple:
+        """Point de la carte sous une position de l'écran, en cellules."""
+        camera, size = self._ui.camera, self._tile_size()
+        x, y = screen_to_world(*pos, camera.x, camera.y, camera.zoom)
+        return x / size, y / size
+
+    def _is_blocked(self) -> bool:
+        """La carte n'est pas aux mains du joueur : panneau ouvert, écran de fin, tour des IA…"""
+        ui, engine = self._ui, self._ui.game_engine
+        return (engine.input_locked or engine.game_over_pending or ui.handoff.visible
+                or any(panel.visible for panel in ui.big_panels()))
+
+    def _is_on_sound(self, pos) -> bool:
+        rect = self._ui.sound_rect
+        return rect is not None and rect.collidepoint(pos)

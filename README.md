@@ -27,6 +27,11 @@ L'écran de départ règle les royaumes, la difficulté, les cités-états, la s
 
 La touche **R** relance une carte de la même taille. Une partie chargée garde la sienne.
 
+## Souris et caméra
+
+- **Z**, **Q**, **S**, **D** déplacent la vue, la molette zoome vers le curseur.
+- **Ctrl + clic gauche maintenu** fait glisser la carte : le point saisi reste sous le curseur. Relâcher ne fait rien d'autre.
+
 ## Menu pause et sauvegardes
 
 **Échap** fait un pas à la fois : fermer le panneau ouvert, puis annuler la sélection, puis ouvrir le menu pause, que propose aussi le bouton « Menu » en bas à droite. On y reprend, sauvegarde, charge, règle les paramètres, lit l'aide, revient à l'accueil ou quitte. La partie est figée pendant ce temps.

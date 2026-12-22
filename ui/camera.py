@@ -35,6 +35,12 @@ class Camera:
 
         self.dx = 0
         self.dy = 0
+        self.held = False  # la souris tient la carte et l'a déplacée (ui/map_input.py)
+
+    @property
+    def is_moving(self):
+        """Le joueur déplace la vue, au clavier ou à la souris."""
+        return self.held or bool(self.dx or self.dy)
 
     def update(self, dt, game_map, tile_size, window_w, window_h):
         keys = pygame.key.get_pressed()

@@ -203,7 +203,7 @@ class TutorialGuide:
             return
         self._pulse += dt
         ui, camera = self._ui, self._ui.camera
-        if camera.dx or camera.dy:
+        if camera.is_moving:
             self.tutorial.note("panned")
         if self._seen is not None and camera.zoom != self._seen[0]:
             self.tutorial.note("zoomed")
@@ -216,7 +216,7 @@ class TutorialGuide:
         self._open_panel = next((name for name, panel in panels.items() if panel.visible), None)
         if self._open_panel not in (None, "research"):
             self.tutorial.note(self._open_panel)
-        seen = (camera.zoom, bool(camera.dx or camera.dy), id(ui.selected_unit), self._open_panel,
+        seen = (camera.zoom, camera.is_moving, id(ui.selected_unit), self._open_panel,
                 ui.game_engine.state.turn, self._events)
         if seen != self._seen:
             self._seen = seen

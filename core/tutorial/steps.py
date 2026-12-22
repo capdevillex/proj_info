@@ -42,7 +42,7 @@ STEPS = (
     Step(
         "camera", "Regarder autour de soi",
         "Un bon suzerain surveille ses terres, surtout quand il n'en a pas encore.",
-        goals=(("panned", "Déplacer la vue : Z, Q, S, D"),
+        goals=(("panned", "Déplacer la vue : Z, Q, S, D, ou Ctrl + glisser"),
                ("zoomed", "Zoomer : molette de la souris")),
         praise="Belle vue. Il manque juste un palais.", brief=True,
     ),

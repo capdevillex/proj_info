@@ -1,4 +1,4 @@
-"""Lance avec le vrai pygame les scénarios de l'aide, du tutoriel et des unités."""
+"""Lance avec le vrai pygame les scénarios de l'aide, du tutoriel, des unités, de la souris et des ordres."""
 import os
 import re
 import subprocess
@@ -10,7 +10,8 @@ import pytest
 
 _SCRIPTS = {  # nom du scénario -> fichier
     name: script
-    for script in map(Path(__file__).with_name, ("guide_scenarios.py", "unit_scenarios.py"))
+    for script in map(Path(__file__).with_name,
+                      ("guide_scenarios.py", "unit_scenarios.py", "order_scenarios.py"))
     for name in re.findall(
         r"^        (\w+),$", script.read_text(encoding="utf-8").split("SCENARIOS = {")[1], re.M
     )

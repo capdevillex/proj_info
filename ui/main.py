@@ -335,6 +335,10 @@ def main():
             if pause.handle_event(event):
                 continue
 
+            if ui_manager.map_mouse.handle_event(event):
+                ui_manager.cancel_end_turn_confirmation()
+                continue
+
             if sound_panel.handle_event(event):
                 ui_manager.cancel_end_turn_confirmation()
                 continue
@@ -608,12 +612,13 @@ def main():
         # -------- UPDATE --------
         if ui_manager.diplomacy.pop_change():
             _refresh_selection(ui_manager, unit_selector)
+        ui_manager.map_mouse.update()
         camera.update(dt, gs.map, tile_size, window_w, window_h)
         real_mouse = (-1, -1) if pause.active else display.mouse()
         # Ce que le réglage du son recouvre ne réagit pas à la souris
         mouse_pos = (-1, -1) if sound_panel.contains(real_mouse) else real_mouse
         hovered_tile = None
-        if not ui_manager.is_mouse_over_ui(mouse_pos):
+        if not ui_manager.map_mouse.active and not ui_manager.is_mouse_over_ui(mouse_pos):
             hovered_tile = get_hovered_tile(gs.map, camera, tile_size, mouse_pos)
         # Invalider le rendu si la fenêtre a été redimensionnée
         if (window_w, window_h) != getattr(

@@ -39,6 +39,7 @@ from ui.handoff_screen import HandoffScreen
 from ui.help_panel import HelpPanel
 from ui.inventory_panel import InventoryPanel
 from ui.labels import resource_label, unit_label
+from ui.map_input import MapMouse
 from ui.notifications import Notifications
 from ui.palette import (
     C_BLUE_ACC,
@@ -255,6 +256,7 @@ class UIManager:
         self.handoff = HandoffScreen()
         self.help_panel = HelpPanel()
         self.tutorial = TutorialGuide(self)
+        self.map_mouse = MapMouse(self)
         self.fps_value = 60.0
 
         # --- Surface de fond de la sidebar (statique entre fin de tour et resize) ---
@@ -741,7 +743,7 @@ class UIManager:
         if zone is not None:
             return ("diplomacy", zone)
         # Ne pas masquer le menu ouvert avec l'infobulle des tuiles voisines
-        if self._context_menu_visible or self.is_mouse_over_ui(mouse_pos):
+        if self._context_menu_visible or self.map_mouse.active or self.is_mouse_over_ui(mouse_pos):
             return None
         return ("tile", self.hovered_tile.id) if self.hovered_tile else None
 

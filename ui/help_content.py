@@ -42,6 +42,7 @@ class Page(NamedTuple):
 MOUSE_HINTS = (
     "Clic gauche : choisir, déplacer, attaquer",
     "ZQSD : déplacer la vue",
+    "Ctrl + glisser : déplacer la carte",
     "Molette : zoomer",
     "Suppr : démobiliser une unité",
 )
