@@ -105,7 +105,6 @@ class RenderPipeline:
         Author : Victor
         """
         self.font = font
-        self._small_font = pygame.font.SysFont("consolas,monospace", 11)
         self.show_centers = False
 
         self.world = WorldImage(self.get_owner_color)
@@ -456,17 +455,16 @@ class RenderPipeline:
 
     # --- Villes ---
 
-    def _city_label(self, city, color, small: bool, owner_label: str = ""):
+    def _city_label(self, city, color, owner_label: str = ""):
         """Étiquette d'une ville : son nom sur fond sombre, souligné à la couleur du royaume."""
         caption = f"{city.name} — {owner_label}" if owner_label else city.name
-        key = (caption, color, small)
+        key = (caption, color)
         if key not in self._labels:
-            font = self._small_font if small else self.font
-            text = font.render(caption, True, (244, 240, 226))
-            label = pygame.Surface((text.get_width() + 10, text.get_height() + 6), pygame.SRCALPHA)
+            text = self.font.render(caption, False, (244, 240, 226))
+            label = pygame.Surface((text.get_width() + 10, text.get_height() + 1), pygame.SRCALPHA)
             label.fill((14, 17, 26, 215))
             label.fill((*color, 255), (0, label.get_height() - 3, label.get_width(), 3))
-            label.blit(text, (5, 1))
+            label.blit(text, (5, -2))
             self._labels[key] = label
         return self._labels[key]
 
@@ -487,8 +485,7 @@ class RenderPipeline:
             )
             color = tuple(self.get_owner_color(game_state, city.owner))
             kingdom = game_state.get_kingdom(city.owner)
-            label = self._city_label(city, color, small=scale < 1,
-                                     owner_label=kingdom_map_label(kingdom))
+            label = self._city_label(city, color, owner_label=kingdom_map_label(kingdom))
             rect = label.get_rect(midbottom=(x, y - int(_CITY_LABEL_Y * scale)))
             if area.collidepoint(x, y):
                 rect.clamp_ip(area)

@@ -12,6 +12,7 @@ from ui.animation import read_enabled, write_enabled
 from ui.camera import Camera
 from ui.end_screen import INPUT_EVENTS, EndScreen
 from ui.renderer import RenderPipeline
+from ui import fonts
 from ui.start_screen import StartScreen
 from ui.scale import Display, preference_path
 from ui.ui_manager import UIManager
@@ -24,8 +25,8 @@ from world.selector import UnitSelector
 
 pygame.init()
 
-font = pygame.font.SysFont("consolas,monospace", 15)
-button_font = pygame.font.SysFont("consolas,monospace", 15)
+font = fonts.font()
+button_font = font
 
 img_path = Path(".") / "img"
 
