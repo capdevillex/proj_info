@@ -91,8 +91,8 @@ class Road(Construction):
 class University(Construction):
     """Génère de la science, tant que le trésor du royaume peut la financer."""
 
-    COST = {"wood": 10, "stone": 10}
-    UPKEEP = 2
+    COST = {"wood": 25, "stone": 25}
+    UPKEEP = 6  # deux pièces par point de science : c'est le premier emploi de l'or
     SCIENCE = 3  # science générée par tour
 
     def __init__(self, tile: Tile):

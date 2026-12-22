@@ -11,6 +11,7 @@ from core.game_engine import GameEngine
 from world.construction import University
 from world.kingdom import Kingdom
 from world.resources import Resource
+from world.technology import TECH_TREE
 from world.unit import UnitType
 
 W, H = 12, 8
@@ -159,7 +160,7 @@ class TestEconomy:
         kingdom = engine.state.get_kingdom(1)
         for _ in range(12):
             engine.end_turn()
-            kingdom.research_progress = 1000
+            kingdom.research_progress = max(tech.cost for tech in TECH_TREE.values())
         assert len(kingdom.researched) >= 11
 
 

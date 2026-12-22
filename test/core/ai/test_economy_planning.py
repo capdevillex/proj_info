@@ -5,6 +5,7 @@ from ai_helpers import add_city, discover_all, make_advanced_game, make_grid_map
 from config import GameConfig as gc
 from core.systems.economy import Economy
 from world.biome import Biome
+from world.construction import University
 from world.resources import Resource
 from world.unit import UnitType
 
@@ -56,14 +57,14 @@ def test_buildings_follow_needs(game):
 
 def test_builds_universities_only_when_affordable(game):
     engine, ai = game
-    engine.state.player_resources[1].update(wood=10, stone=10)
+    engine.state.player_resources[1].update(University.COST)
     set_income(engine, 1)
     play(engine, ai)
     assert "Université" not in buildings(engine)
 
-    engine.state.player_resources[1].update(wood=10, stone=10)
+    engine.state.player_resources[1].update(University.COST)
     engine.state.map.tiles[CENTER].constructions.clear()
-    set_income(engine, 30)
+    set_income(engine, 15 * University.UPKEEP)
     play(engine, ai)
     assert "Université" in buildings(engine)
 

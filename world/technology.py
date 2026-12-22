@@ -51,15 +51,15 @@ _TECHNOLOGIES = [
         "+25 % de science", {"science_bonus": 0.25},
     ),
     Technology(
-        "monnaie", "Monnaie", "Économie", 45, ("outillage",),
+        "monnaie", "Monnaie", "Économie", 70, ("outillage",),
         "+2 or par ville", {"city_gold_bonus": 2},
     ),
     Technology(
-        "irrigation", "Irrigation", "Économie", 60, ("agriculture",),
+        "irrigation", "Irrigation", "Économie", 200, ("agriculture",),
         "Croissance des villes 50 % plus rapide", {"growth_bonus": 0.5},
     ),
     Technology(
-        "philosophie", "Philosophie", "Économie", 100, ("ecriture", "monnaie"),
+        "philosophie", "Philosophie", "Économie", 900, ("ecriture", "monnaie"),
         "+50 % de science", {"science_bonus": 0.5},
     ),
     # Militaire
@@ -68,11 +68,11 @@ _TECHNOLOGIES = [
         "+10 % d'attaque", {"attack_bonus": 0.10},
     ),
     Technology(
-        "armures", "Armures", "Militaire", 40, ("forge",),
+        "armures", "Armures", "Militaire", 250, ("forge",),
         "+15 % de défense", {"defense_bonus": 0.15},
     ),
     Technology(
-        "tactique", "Tactique", "Militaire", 90, ("armures", "ecriture"),
+        "tactique", "Tactique", "Militaire", 1600, ("armures", "ecriture"),
         "+15 % d'attaque", {"attack_bonus": 0.15},
     ),
     # Exploration
@@ -81,11 +81,11 @@ _TECHNOLOGIES = [
         "+1 tuile de vision pour les unités", {"vision_bonus": 1},
     ),
     Technology(
-        "equitation", "Équitation", "Exploration", 50, ("cartographie",),
+        "equitation", "Équitation", "Exploration", 300, ("cartographie",),
         "+1 point de mouvement", {"movement_bonus": 1},
     ),
     Technology(
-        "logistique", "Logistique", "Exploration", 100, ("equitation", "monnaie"),
+        "logistique", "Logistique", "Exploration", 1800, ("equitation", "monnaie"),
         "+1 point de mouvement", {"movement_bonus": 1},
     ),
 ]
