@@ -6,6 +6,7 @@ dans un processus séparé par test_ui_scenarios.py. Usage manuel, depuis la rac
 """
 import os
 import sys
+import traceback
 from enum import Enum
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -513,6 +514,14 @@ SCENARIOS = {
 }
 
 if __name__ == "__main__":
+    failed = False
     for name in sys.argv[1:] or SCENARIOS:
-        SCENARIOS[name]()
-        print("OK", name)
+        try:
+            SCENARIOS[name]()
+        except Exception:
+            failed = True
+            print("ÉCHEC", name)
+            traceback.print_exc(file=sys.stdout)
+        else:
+            print("OK", name)
+    sys.exit(failed)
