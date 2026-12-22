@@ -34,6 +34,18 @@ class Combat:
         Biome.DESERT: 0.9,  # -10% défense dans le désert
     }
 
+    # Spécialisation : bonus d'attaque selon le terrain de la CIBLE
+    TARGET_TERRAIN_BONUS = {
+        UnitType.CAVALRY: {Biome.PLAIN: 1.25, Biome.DESERT: 1.25},  # Charge à découvert
+        UnitType.SOLDIER: {Biome.FOREST: 1.25, Biome.MOUNTAIN: 1.25},  # Combat rapproché
+        UnitType.BOAT: {Biome.WATER: 1.25},  # Bataille navale
+    }
+
+    # Spécialisation : bonus d'attaque selon le terrain de l'ATTAQUANT
+    POSITION_TERRAIN_BONUS = {
+        UnitType.ARCHER: {Biome.MOUNTAIN: 1.25},  # Tir en hauteur
+    }
+
     # Part de l'attaque toujours infligée, même contre une défense supérieure :
     # sans ce plancher, deux soldats (8 - 8) ne pourraient jamais se blesser.
     MIN_DAMAGE_RATIO = 0.25
@@ -80,7 +92,7 @@ class Combat:
         Calcule les dégâts infligés, sans effet de bord.
 
         Formule : damage = max(attack - defense * terrain, attack * MIN_DAMAGE_RATIO)
-                           * type_modifier * hp_ratio
+                           * type_modifier * unit_terrain_modifier * hp_ratio
 
         Author : Victor, multiple changes by Xavier
         """
@@ -100,12 +112,22 @@ class Combat:
         defender_tile = state.map.tiles.get(defender.tile_id)
         terrain_modifier = self.TERRAIN_DEFENSE_MODIFIER.get(defender_tile.biome, 1.0) if defender_tile else 1.0
 
+        # Spécialisation de l'attaquant selon le terrain
+        attacker_tile = state.map.tiles.get(attacker.tile_id)
+        unit_terrain_modifier = 1.0
+        if defender_tile:
+            bonus = self.TARGET_TERRAIN_BONUS.get(attacker.unit_type, {})
+            unit_terrain_modifier *= bonus.get(defender_tile.biome, 1.0)
+        if attacker_tile:
+            bonus = self.POSITION_TERRAIN_BONUS.get(attacker.unit_type, {})
+            unit_terrain_modifier *= bonus.get(attacker_tile.biome, 1.0)
+
         # Modificateur de santé
         hp_ratio = attacker.hp / attacker.BASE_HP
 
         # Formule finale
         raw_damage = max(attack - defense * terrain_modifier, attack * self.MIN_DAMAGE_RATIO)
-        return raw_damage * type_modifier * hp_ratio
+        return raw_damage * type_modifier * unit_terrain_modifier * hp_ratio
 
     def execute_dash(self, state, unit, target_tile_id):
         """

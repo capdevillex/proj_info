@@ -1,6 +1,6 @@
 """Tests unitaires pour core/systems/combat.py"""
 import pytest
-from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby
+from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby, Boat
 from world.biome import Biome
 from core.systems.combat import Combat
 from helpers import make_tile, make_linear_map, MockMap, MockGameState
@@ -171,6 +171,36 @@ class TestComputeDamage:
         dfn = Soldier(tile_id=1, owner=1)
         state = make_state_with_units(atk, dfn)
         assert combat.compute_damage(state, atk, dfn) == 0
+
+
+#  Spécialisation selon le terrain
+
+class TestUnitTerrainBonus:
+    def damage(self, combat, atk_cls, dfn_cls, atk_biome, dfn_biome):
+        atk, dfn = atk_cls(tile_id=0, owner=0), dfn_cls(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        state.map.tiles[0].biome = atk_biome
+        state.map.tiles[1].biome = dfn_biome
+        return combat.compute_damage(state, atk, dfn)
+
+    def test_cavalry_charges_in_the_open(self, combat):
+        dmg = self.damage(combat, Cavalry, Colon, Biome.PLAIN, Biome.PLAIN)
+        assert dmg == pytest.approx((Cavalry.BASE_ATTACK - Colon.BASE_DEFENSE) * 1.25)
+
+    def test_soldier_bonus_against_target_in_forest(self, combat):
+        dmg = self.damage(combat, Soldier, Colon, Biome.PLAIN, Biome.FOREST)
+        assert dmg == pytest.approx((Soldier.BASE_ATTACK - Colon.BASE_DEFENSE * 1.3) * 1.25)
+
+    def test_archer_shoots_better_from_mountain(self, combat):
+        low = self.damage(combat, Archer, Colon, Biome.PLAIN, Biome.PLAIN)
+        high = self.damage(combat, Archer, Colon, Biome.MOUNTAIN, Biome.PLAIN)
+        assert high == pytest.approx(low * 1.25)
+
+    def test_boat_bonus_on_water_only(self, combat):
+        naval = self.damage(combat, Boat, Boat, Biome.WATER, Biome.WATER)
+        assert naval == pytest.approx((Boat.BASE_ATTACK - Boat.BASE_DEFENSE * 0.8) * 1.25)
+        coastal = self.damage(combat, Boat, Colon, Biome.WATER, Biome.PLAIN)
+        assert coastal == pytest.approx(Boat.BASE_ATTACK - Colon.BASE_DEFENSE)
 
 
 #  can_attack
