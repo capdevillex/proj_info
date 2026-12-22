@@ -78,6 +78,7 @@ class Unit:
         self.upkeep_cost    = self.UPKEEP_COST
         self.can_dash       = self.DASH
         self.base_cost      = self.BASE_COST
+        self.turns_without_supply = 0  # tours consécutifs hors ravitaillement
 
 
     def __repr__(self):

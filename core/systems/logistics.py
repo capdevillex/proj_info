@@ -1,0 +1,110 @@
+"""
+Module de logistique : ravitaillement des unités et attrition.
+
+Le ravitaillement part des tuiles des villes d'un royaume, se prolonge le long
+des routes qui leur sont reliées, et rayonne de quelques tuiles autour de ce
+réseau. Une unité non volante qui reste trop longtemps en dehors perd des PV.
+"""
+
+from collections import deque
+
+from core.game_state import GameState
+from core.systems.movement import Movement
+from world.unit import Unit
+
+
+class Logistics:
+    """Système de ravitaillement, sans état propre : le compteur est porté par l'unité."""
+
+    # Portée du ravitaillement, en tuiles, autour des villes et de leurs routes
+    SUPPLY_RANGE = 3
+    # Nombre de tours tolérés hors ravitaillement avant de perdre des PV
+    GRACE_TURNS = 3
+    # Part des PV maximums perdue à chaque tour au-delà du délai de grâce
+    ATTRITION_RATIO = 0.10
+
+    @staticmethod
+    def get_supplied_tiles(state: GameState, kingdom_id: int) -> set[int]:
+        """
+        Calcule les tuiles ravitaillées d'un royaume.
+
+        Returns:
+            set: IDs des tuiles ravitaillées, vide si le royaume n'a pas de ville
+        """
+        tiles = state.map.tiles
+        supplied = {
+            tile_id
+            for city in state.cities
+            if city.owner == kingdom_id
+            for tile_id in city.tile_ids
+            if tile_id in tiles
+        }
+
+        # Réseau : les routes reliées aux villes, de proche en proche
+        queue = deque(supplied)
+        while queue:
+            for neighbor_id in tiles[queue.popleft()].neighbors:
+                if neighbor_id not in supplied and Movement.has_road(tiles[neighbor_id]):
+                    supplied.add(neighbor_id)
+                    queue.append(neighbor_id)
+
+        # Rayonnement autour du réseau
+        frontier = supplied
+        for _ in range(Logistics.SUPPLY_RANGE):
+            frontier = {n for tile_id in frontier for n in tiles[tile_id].neighbors} - supplied
+            supplied = supplied | frontier
+
+        return supplied
+
+    @staticmethod
+    def is_supplied(state: GameState, unit: Unit) -> bool:
+        """
+        Indique si une unité échappe à l'attrition.
+
+        C'est toujours le cas d'une unité volante, et de celles d'un royaume
+        sans ville (début de partie, avant que le colon ne s'installe).
+        """
+        if Logistics._is_exempt(state, unit):
+            return True
+        return unit.tile_id in Logistics.get_supplied_tiles(state, unit.owner)
+
+    @staticmethod
+    def update(state: GameState) -> list[Unit]:
+        """
+        Fait passer un tour de logistique à toutes les unités.
+
+        Met à jour leur compteur de tours hors ravitaillement et leur retire des
+        PV une fois le délai de grâce écoulé.
+
+        Returns:
+            list: Unités mortes d'attrition ; à l'appelant de les retirer du jeu
+        """
+        supplied_by_kingdom = {}  # un seul calcul par royaume
+        dead = []
+
+        for unit in state.units:
+            if not Logistics._is_exempt(state, unit):
+                if unit.owner not in supplied_by_kingdom:
+                    supplied_by_kingdom[unit.owner] = Logistics.get_supplied_tiles(
+                        state, unit.owner
+                    )
+                supplied = unit.tile_id in supplied_by_kingdom[unit.owner]
+            else:
+                supplied = True
+
+            if supplied:
+                unit.turns_without_supply = 0
+                continue
+
+            unit.turns_without_supply += 1
+            if unit.turns_without_supply > Logistics.GRACE_TURNS:
+                unit.hp -= unit.BASE_HP * Logistics.ATTRITION_RATIO
+                if unit.hp <= 0:
+                    dead.append(unit)
+
+        return dead
+
+    @staticmethod
+    def _is_exempt(state: GameState, unit: Unit) -> bool:
+        """Unité volante, ou royaume qui n'a aucune ville pour la ravitailler."""
+        return unit.FLY or not any(city.owner == unit.owner for city in state.cities)
