@@ -89,7 +89,7 @@ class TestComputeDamage:
     def test_forest_defense_modifier(self, combat):
         """La forêt donne +30% de défense au défenseur."""
         atk = Cavalry(tile_id=0, owner=0)
-        dfn = Soldier(tile_id=1, owner=1)
+        dfn = Archer(tile_id=1, owner=1)
         tiles = {
             0: make_tile(0, biome=Biome.PLAIN),
             1: make_tile(1, biome=Biome.FOREST),
@@ -100,11 +100,10 @@ class TestComputeDamage:
         tiles[0].add_unit(atk)
         tiles[1].add_unit(dfn)
 
-        plain_dmg_formula = Cavalry.BASE_ATTACK - Soldier.BASE_DEFENSE * 1.0
-        forest_dmg_formula = Cavalry.BASE_ATTACK - Soldier.BASE_DEFENSE * 1.3
+        forest_dmg_formula = Cavalry.BASE_ATTACK - Archer.BASE_DEFENSE * 1.3
         dmg = combat.compute_damage(state, atk, dfn)
-        # modificateur Cavalry vs Soldier = 0.7, hp=1.0
-        assert dmg == pytest.approx(forest_dmg_formula * 0.7)
+        # modificateur Cavalry vs Archer = 1.5, hp=1.0
+        assert dmg == pytest.approx(forest_dmg_formula * 1.5)
 
     def test_mountain_defense_modifier(self, combat):
         """La montagne donne +50% de défense."""
@@ -150,6 +149,28 @@ class TestComputeDamage:
         dmg = combat.compute_damage(state, atk, dfn)
         expected = (Baby.BASE_ATTACK - Colon.BASE_DEFENSE) * 1.0 * 1.0
         assert dmg == pytest.approx(expected)
+
+    def test_minimum_damage_when_defense_cancels_attack(self, combat):
+        """Soldat contre soldat (8 - 8) : le plancher évite un combat sans fin."""
+        atk = Soldier(tile_id=0, owner=0)
+        dfn = Soldier(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        expected = Soldier.BASE_ATTACK * Combat.MIN_DAMAGE_RATIO
+        assert combat.compute_damage(state, atk, dfn) == pytest.approx(expected)
+
+    def test_minimum_damage_scales_with_hp(self, combat):
+        atk = Soldier(tile_id=0, owner=0)
+        dfn = Soldier(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        full = combat.compute_damage(state, atk, dfn)
+        atk.hp = atk.BASE_HP / 2
+        assert combat.compute_damage(state, atk, dfn) == pytest.approx(full / 2)
+
+    def test_colon_deals_no_damage(self, combat):
+        atk = Colon(tile_id=0, owner=0)
+        dfn = Soldier(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        assert combat.compute_damage(state, atk, dfn) == 0
 
 
 #  can_attack

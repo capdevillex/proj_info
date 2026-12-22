@@ -34,11 +34,15 @@ class Combat:
         Biome.DESERT: 0.9,  # -10% défense dans le désert
     }
 
+    # Part de l'attaque toujours infligée, même contre une défense supérieure :
+    # sans ce plancher, deux soldats (8 - 8) ne pourraient jamais se blesser.
+    MIN_DAMAGE_RATIO = 0.25
+
     def resolve(self, state, attacker, defender):
         """
         Résout un combat entre deux unités.
 
-        Formule : damage = base_damage * attack / (attack + defense) * terrain_modifier * (HP / MaxHP)
+        La formule des dégâts est décrite dans compute_damage.
 
         Args:
             state: L'état du jeu
@@ -53,9 +57,7 @@ class Combat:
         # Calculer les dégâts
         damage = self.compute_damage(state, attacker, defender)
 
-        # Appliquer les dégâts (TODO: ajouter HP aux unités)
-
-
+        # Appliquer les dégâts
         print(f"⚔️ Combat : {attacker.unit_type.name} attaque {defender.unit_type.name}")
         print(f"avant :{defender.hp}")
         print(f"   Dégâts infligés : {damage:.1f}")
@@ -75,6 +77,11 @@ class Combat:
 
     def compute_damage(self, state, attacker, defender):
         """
+        Calcule les dégâts infligés, sans effet de bord.
+
+        Formule : damage = max(attack - defense * terrain, attack * MIN_DAMAGE_RATIO)
+                           * type_modifier * hp_ratio
+
         Author : Victor, multiple changes by Xavier
         """
 
@@ -97,10 +104,8 @@ class Combat:
         hp_ratio = attacker.hp / attacker.BASE_HP
 
         # Formule finale
-        damage = max(0, attack - (defense * terrain_modifier)) * type_modifier * hp_ratio
-        
-
-        return damage
+        raw_damage = max(attack - defense * terrain_modifier, attack * self.MIN_DAMAGE_RATIO)
+        return raw_damage * type_modifier * hp_ratio
 
     def execute_dash(self, state, unit, target_tile_id):
         """
