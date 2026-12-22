@@ -19,7 +19,21 @@ from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
 from ui.camera import Camera, world_to_screen
+from ui.labels import unit_label
+from ui.palette import (
+    C_BLUE_ACC,
+    C_BORDER,
+    C_BORDER_LIT,
+    C_GREEN,
+    C_PANEL_BG,
+    C_PANEL_BG2,
+    C_RED,
+    C_TEXT_BRIGHT,
+    C_TEXT_DIM,
+    C_TEXT,
+)
 from ui.renderer import RenderPipeline
+from ui.status_bar import fit_hints, status_hints, tile_segments
 from ui.ui_utils import compute_tile_size
 from ui.view_mode import (
     ViewMode,
@@ -33,19 +47,6 @@ from world.construction import Farm, Mine, Road, Scierie
 from world.resources import Resource
 from world.tile import Tile
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP, Soldier,Archer,Colon, Cavalry, Plane
-
-#  Palette UI
-C_PANEL_BG = (12, 16, 24)  # fond principal
-C_PANEL_BG2 = (18, 24, 36)  # fond secondaire
-C_BORDER = (40, 60, 90)  # bordure froide
-C_BORDER_LIT = (70, 110, 160)  # bordure éclairée
-C_TEXT_DIM = (110, 130, 155)  # texte discret
-C_TEXT = (185, 205, 225)  # texte normal
-C_TEXT_BRIGHT = (225, 240, 255)  # texte important
-C_GOLD = (210, 175, 90)  # or / accent
-C_RED = (200, 80, 70)
-C_GREEN = (90, 190, 110)
-C_BLUE_ACC = (80, 150, 220)
 
 # Icônes textuelles pour chaque ressource (emoji visibles sur la plupart des OS)
 RESOURCE_ICONS = {
@@ -762,55 +763,34 @@ class UIManager:
         _draw_panel(screen, bar_rect, bg=C_PANEL_BG, border=C_BORDER)
         pygame.draw.line(screen, C_BORDER_LIT, (0, y_offset), (sw, y_offset), 1)
 
-        x_cur = cw + 12
-        text_y = y_offset + 6
+        left, right = cw + 12, sw - 12
 
-        # FPS
-        fps_s = self._fnt_tiny.render(f"FPS {self.fps_value:.1f}", True, C_TEXT_DIM)
-        screen.blit(fps_s, (x_cur, text_y))
-        x_cur += fps_s.get_width() + 20
-
-        # Zoom
-        fps_s = self._fnt_tiny.render(f"Zoom {self.camera.zoom:.5f}", True, C_TEXT_DIM)
-        screen.blit(fps_s, (x_cur, text_y))
-        x_cur += fps_s.get_width() + 20
-
-        # Seed
-        seed_s = self._fnt_tiny.render(f"seed {self.game_engine.state.map.seed}", True, C_TEXT_DIM)
-        screen.blit(seed_s, (x_cur, text_y))
-        x_cur += seed_s.get_width() + 24
-
-        # Infos tuile survolée
+        # Ligne 1 : tuile survolée, limitée à ce que le joueur peut voir
         if self.hovered_tile:
-            tile: Tile = self.hovered_tile
-            parts = [
-                (f"Tile #{tile.id}", C_TEXT),
-                (f"  {tile.biome.name}", C_BLUE_ACC),
-                (f"  {tile.resource.name}", C_GOLD if tile.resource.name != "NONE" else C_TEXT_DIM),
-                (f"  aire {tile.area}", C_TEXT_DIM),
-            ]
-            if tile.constructions:
-                names = ", ".join(c.name for c in tile.constructions)
-                parts.append((f"  [{names}]", C_GOLD))
-            for text, color in parts:
+            x_cur = left
+            for text, color in tile_segments(self.game_engine.state, self.hovered_tile):
                 s = self._fnt_small.render(text, True, color)
-                screen.blit(s, (x_cur, y_offset + 16))
-                x_cur += s.get_width()
+                if x_cur + s.get_width() > right:
+                    break
+                screen.blit(s, (x_cur, y_offset + 8))
+                x_cur += s.get_width() + 14
 
-            if tile.has_units():
-                u = tile.units[0]
-                u_s = self._fnt_small.render(
-                    f"  ◆ {u.unit_type.name} (j{u.owner+1})", True, C_GREEN
-                )
-                screen.blit(u_s, (x_cur, y_offset + 16))
-
-        # Raccourcis clavier (droite)
-        hint = self._fnt_tiny.render(
-            f"1-4 : type unité  | Unité courante : {selected_unit_type.name} | Esc : déselect  |  R : nouvelle carte  |  clic droit : fonder ville",
-            True,
-            C_TEXT_DIM,
+        # Ligne 2 : informations techniques à gauche, raccourcis clavier à droite
+        text_y = y_offset + 31
+        tech = (
+            f"FPS {self.fps_value:.0f}  Zoom {self.camera.zoom:.1f}"
+            f"  Seed {self.game_engine.state.map.seed}"
         )
-        screen.blit(hint, (sw - hint.get_width() - 16, y_offset + 34))
+        tech_s = self._fnt_tiny.render(tech, True, C_TEXT_DIM)
+        screen.blit(tech_s, (left, text_y))
+
+        hint = fit_hints(
+            status_hints(self.view_mode, unit_label(selected_unit_type)),
+            right - left - tech_s.get_width() - 24,
+            lambda text: self._fnt_tiny.size(text)[0],
+        )
+        hint_s = self._fnt_tiny.render(hint, True, C_TEXT_DIM)
+        screen.blit(hint_s, (right - hint_s.get_width(), text_y))
 
     #  Panneau infos tuile
     def _draw_tile_info(self, screen, cw, sh):

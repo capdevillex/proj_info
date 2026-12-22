@@ -7,6 +7,7 @@ from pygame import base
 from core.game_state import GameState
 from ui.camera import world_to_screen
 from ui.sprites import crop_alpha, load_sprite, resize
+from ui.view_mode import is_tile_known, visible_units
 from world.construction import Road
 from world.map import Map
 from world.resources import Resource
@@ -246,7 +247,7 @@ class RenderPipeline:
             building = next((c for c in tile.constructions if not isinstance(c, Road)), None)
             if building is None:
                 continue
-            if game_state.use_ti and not (game_state.discovered & (1 << tile.id)):
+            if not is_tile_known(game_state, tile.id):
                 continue
             buildings.append((tile, building.name))
         return buildings
@@ -529,7 +530,7 @@ class RenderPipeline:
 
         self.damage_numbers = remaining
 
-    def _draw_hp_bar(self, screen, cx, cy, unit, bar_w):
+    def _draw_hp_bar(self, screen, cx, cy, unit, bar_w, is_enemy):
         """
         Dessine une barre d'HP sous une unité centrée en (cx, cy).
         Author : Victor
@@ -538,8 +539,6 @@ class RenderPipeline:
         bar_y = cy + bar_w // 2 + 2  # sous le sprite, quelle que soit la longueur de la barre
         bar_w *= unit.BASE_HP / 75
         bar_h = max(3, bar_w // 8)
-
-        is_enemy = unit.owner != 0
 
         bg_rect = pygame.Rect(cx - bar_w // 2, bar_y, bar_w, bar_h)
         pygame.draw.rect(screen, (0, 0, 0) if is_enemy else (40, 40, 40), bg_rect)
@@ -568,9 +567,6 @@ class RenderPipeline:
             if not tile.has_units():
                 continue
 
-            tile_hidden_fow = game_state.use_fow and not (game_state.visibility & (1 << tile.id))
-            tile_hidden_ti  = game_state.use_ti  and not (game_state.discovered & (1 << tile.id))
-
             # Position du centre de la tuile
             tile_center_x, tile_center_y = tile.center
             world_x = tile_center_x * tile_size
@@ -584,9 +580,8 @@ class RenderPipeline:
             screen_y = int(screen_y)
 
             # Dessiner chaque unité
-            for unit in tile.units:
-                if unit.owner != 0 and (tile_hidden_fow or tile_hidden_ti):
-                    continue
+            for unit in visible_units(game_state, tile):
+                is_enemy = unit.owner != game_state.current_player
                 # 1. Calculer la taille souhaitée
                 base_diameter = unit.SIZE * 2
                 # quantization pour améliorer les performances du cache et éviter les tailles d'image trop petites
@@ -594,7 +589,7 @@ class RenderPipeline:
                 scaled_size = max(1, int(scaled_size))
 
                 # 2. Récupérer l'image du type à cette taille
-                scaled_img = self.get_unit_image(unit, scaled_size, red_tint=unit.owner != 0)
+                scaled_img = self.get_unit_image(unit, scaled_size, red_tint=is_enemy)
 
                 # 3. Centrer et afficher
                 img_rect = scaled_img.get_rect(center=(screen_x, screen_y))
@@ -606,7 +601,7 @@ class RenderPipeline:
                 screen.blit(scaled_img, img_rect)
 
                 # 4. Barre d'HP sous l'unité
-                self._draw_hp_bar(screen, screen_x, screen_y, unit, scaled_size)
+                self._draw_hp_bar(screen, screen_x, screen_y, unit, scaled_size, is_enemy)
 
     def render_cities(self, screen, game_state, cam, tile_size):
         """
@@ -616,7 +611,7 @@ class RenderPipeline:
         for city in game_state.cities:
             # Récupérer la tuile centrale de la ville
             tile = game_state.map.tiles.get(city.center_tile_id)
-            if not tile:
+            if not tile or not is_tile_known(game_state, tile.id):
                 continue
 
             # Position du centre de la tuile

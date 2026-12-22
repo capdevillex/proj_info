@@ -1,0 +1,60 @@
+"""Contenu de la barre de statut : fonctions pures, séparées du dessin."""
+
+from ui.labels import biome_label, tile_resource_label, unit_label
+from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_DIM
+from ui.view_mode import ViewMode, is_tile_known, is_tile_visible, visible_units
+
+HINT_SEPARATOR = "  |  "
+
+
+def tile_segments(state, tile) -> list[tuple[str, tuple]]:
+    """Textes colorés décrivant la tuile, sans rien révéler de ce qui est caché."""
+    if not is_tile_known(state, tile.id):
+        return [("Terra incognita", C_TEXT_DIM)]
+
+    segments = [(f"Tuile {tile.id}", C_TEXT), (biome_label(tile.biome), C_BLUE_ACC)]
+    resource = tile_resource_label(tile.resource)
+    if resource:
+        segments.append((resource, C_GOLD))
+    if tile.constructions:
+        segments.append((f"[{', '.join(c.name for c in tile.constructions)}]", C_GOLD))
+    for unit in visible_units(state, tile):
+        color = C_GREEN if unit.owner == state.current_player else C_RED
+        segments.append((f"◆ {unit_label(unit.unit_type)} (j{unit.owner + 1})", color))
+    if not is_tile_visible(state, tile.id):
+        segments.append(("hors de vue", C_TEXT_DIM))
+    return segments
+
+
+def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
+    """Raccourcis utiles dans le mode courant, du plus au moins important."""
+    if mode is ViewMode.ADMIN:
+        return [
+            f"1-7 : type placé ({unit_name})",
+            "F1 : mode Joueur",
+            "Échap : désélectionner",
+            "R : nouvelle carte",
+            "F5/F9 : sauver/charger",
+        ]
+    return [
+        "Clic droit : actions",
+        "Espace : fin du tour",
+        "F1 : mode Admin",
+        "Échap : désélectionner",
+        "R : nouvelle carte",
+        "F5/F9 : sauver/charger",
+    ]
+
+
+def fit_hints(hints: list[str], max_width: int, measure) -> str:
+    """Assemble autant de raccourcis que possible sans dépasser `max_width`.
+
+    `measure` donne la largeur en pixels d'un texte.
+    """
+    line = ""
+    for hint in hints:
+        candidate = line + HINT_SEPARATOR + hint if line else hint
+        if measure(candidate) > max_width:
+            break
+        line = candidate
+    return line
