@@ -1558,6 +1558,93 @@ def cities_are_founded_from_the_menu():
     assert managers[0]._context_menu_visible  # menu de la ville, sans colon
 
 
+def _menu_actions(ui):
+    """Actions proposées par le menu ouvert, sans doublon ; vide s'il est fermé."""
+    return {entry[1] for entry in ui._context_all_btns} if ui._context_menu_visible else set()
+
+
+def occupied_tiles_have_a_menu():
+    """Dans la vraie boucle : une unité, amie ou ennemie, n'empêche pas d'aménager sa tuile."""
+    game = Game()
+    state = game.state
+    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    city = game.found_player_city()
+    state.player_resources[0].update(gold=1000)
+    state.map.tiles[city.center_tile_id].biome = Biome.PLAIN
+    center = state.map.tiles[city.center_tile_id]
+    foe_tile = next(t for t in (state.map.tiles[n] for n in sorted(center.neighbors))
+                    if not t.is_water())
+    city.tile_ids.add(foe_tile.id)
+    friend = game.engine.spawn_unit(UnitType.SOLDIER, center.id, 0)
+    foe = game.engine.spawn_unit(UnitType.SOLDIER, foe_tile.id, 1)
+    managers, seen = [], []
+
+    def watch(ui):
+        managers[:] = [ui]
+        seen.append((_menu_actions(ui), ui.selected_unit, foe.hp < foe.BASE_HP))
+
+    def click(button, tile):
+        return lambda: _mouse_event(managers[0], button, _tile_pos(managers[0], tile))
+
+    escape = _key(pygame.K_ESCAPE)
+    _play([game], [
+        click(3, center), escape, click(3, foe_tile), escape,
+        click(1, center), click(3, foe_tile), [], click(1, foe_tile), [], [],
+    ], watch)
+    menus = [actions for actions, _, _ in seen]
+    offered = {"manage_city", "build"}  # aucune recrue : la tuile est prise
+    assert menus[1] == menus[3] == menus[6] == offered, menus
+    assert menus[0] == menus[2] == menus[4] == set(), menus
+    # Le clic droit n'attaque ni ne désélectionne ; le clic gauche attaque toujours
+    assert seen[6][1] is friend and not seen[7][2], seen
+    assert seen[-1][2], seen
+
+
+def occupied_tiles_only_offer_what_is_allowed():
+    """Le moteur accepte tout ce que propose une tuile occupée, et le brouillard reste muet."""
+    game = Game()
+    state, ui = game.state, game.ui
+    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    city = game.found_player_city()
+    tiles = state.map.tiles
+    for resource in ("food", "wood", "stone", "iron", "gold"):
+        city.stock[resource] = 10_000
+    state.player_resources[0]["gold"] = 10_000
+    free = [t for t in game.free_land_tiles() if t.id not in city.tile_ids]
+    border = next(t for t in free if t.neighbors & city.tile_ids
+                  and state.map.dist(city.center_tile_id, t.id) <= gc.CITY_EXTENSION_RADIUS)
+    game.engine.spawn_unit(UnitType.SOLDIER, border.id, 1)
+    ui.open_construction_menu(border)
+    assert _menu_actions(ui) == {"build", "buy_tile"}
+    for _, action, payload, _ in list(ui._context_all_btns):
+        if action == "build":
+            assert game.engine.build_construction(border, payload, 0), payload
+        else:
+            assert game.engine.buy_tile(*payload, 0)
+
+    # Territoire étranger : rien à y faire, donc pas de menu
+    city.owner = 1
+    ui.open_construction_menu(tiles[city.center_tile_id])
+    assert not _menu_actions(ui)
+    city.owner = 0
+
+    # Une unité cachée ne change rien au menu ; en terre inconnue, il n'y en a pas
+    hidden = next(t for t in free if t is not border)
+    state.use_fow = state.use_ti = True
+    state.visibility, state.discovered = 0, 1 << hidden.id
+    ui.open_construction_menu(hidden)
+    before = [(entry[0].text, entry[1]) for entry in ui._context_all_btns]
+    game.engine.spawn_unit(UnitType.COLON, hidden.id, 1)
+    state.visibility = 0
+    ui.open_construction_menu(hidden)
+    assert ui._context_menu_visible
+    assert [(entry[0].text, entry[1]) for entry in ui._context_all_btns] == before
+    ui.close_construction_menu()
+    state.discovered = 0
+    ui.open_construction_menu(hidden)
+    assert not ui._context_menu_visible
+
+
 def refused_foundation_stays_in_the_menu():
     """Indisponible, le bouton reste visible, sans effet, et l'infobulle dit pourquoi."""
     game = Game()
@@ -2133,6 +2220,8 @@ SCENARIOS = {
         game_runs_on_a_poor_console,
         refused_city_is_explained,
         cities_are_founded_from_the_menu,
+        occupied_tiles_have_a_menu,
+        occupied_tiles_only_offer_what_is_allowed,
         refused_foundation_stays_in_the_menu,
         the_menu_finds_the_colon_of_a_stack,
         forbidden_sites_are_hatched_for_a_colon,

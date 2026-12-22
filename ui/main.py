@@ -17,7 +17,7 @@ from ui.start_screen import StartScreen
 from ui.scale import Display, preference_path
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
-from ui.view_mode import visible_tile_ids, visible_units
+from ui.view_mode import visible_tile_ids
 from utils.console import tolerate_unencodable_output
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.selector import UnitSelector
@@ -395,10 +395,9 @@ def main():
                     ui_manager.close_construction_menu()
                     hovered_tile = get_hovered_tile(game_map, camera, tile_size, mouse_pos)
 
-                    # Menu d'une tuile libre, ou portant un colon à faire agir
-                    if hovered_tile and (
-                        not visible_units(gs, hovered_tile) or ui_manager.colon_at(hovered_tile)
-                    ):
+                    # Une unité n'empêche pas d'aménager sa tuile : le menu, qui ne propose
+                    # que ce qui y est permis, ne s'ouvre pas s'il est vide
+                    if hovered_tile:
                         ui_manager.open_construction_menu(hovered_tile)
 
         # Entre deux joueurs humains, rien de la partie n'est mis à jour ni dessiné
