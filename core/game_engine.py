@@ -344,8 +344,8 @@ class GameEngine:
             tile_id = self.get_corner_tile(corner)
             if tile_id is not None:
                 unit = self.spawn_unit(UnitType.COLON, tile_id, owner=kingdom_id)
-                if unit and kingdom_id == self.state.current_player:
-                    unit.upkeep_cost = 0  # colon de départ du joueur : entretien offert
+                if unit:
+                    unit.upkeep_cost = 0  # colon de départ : entretien offert
             else:
                 print(f"⚠️ Impossible de trouver une tuile de départ pour le royaume {kingdom_id}")
 

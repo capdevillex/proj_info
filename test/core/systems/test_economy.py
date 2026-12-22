@@ -113,11 +113,20 @@ class TestEconomyUpdate:
         # La production de la ville doit avoir été traitée
         city.calculate_production.assert_called_once()
 
-    def test_gold_can_go_negative(self):
-        """L'entretien peut mettre les ressources en négatif (pas de plancher)."""
+    def test_every_kingdom_pays_its_upkeep(self):
+        econ = Economy()
+        state = make_state_with_cities(units=[Soldier(0, owner=0), Soldier(1, owner=1)], player=0)
+        state.player_resources[0]["gold"] = 10
+        state.player_resources[1] = {"food": 0, "wood": 0, "stone": 0, "iron": 0, "gold": 7}
+        econ.update(state)
+        assert state.player_resources[0]["gold"] == 10 - Soldier.UPKEEP_COST
+        assert state.player_resources[1]["gold"] == 7 - Soldier.UPKEEP_COST
+
+    def test_gold_never_goes_negative(self):
+        """Un royaume insolvable vide son trésor, sans dette."""
         econ = Economy()
         u = Colon(tile_id=0, owner=0)  # upkeep=10
         state = make_state_with_cities(units=[u], player=0)
         state.player_resources[0]["gold"] = 5
         econ.update(state)
-        assert state.player_resources[0]["gold"] == 5 - Colon.UPKEEP_COST
+        assert state.player_resources[0]["gold"] == 0

@@ -4,17 +4,31 @@ from core.game_state import GameState
 class Economy:
     def update(self, game_state: GameState):
         """
-        Met à jour les ressources du joueur en fonction des unités et des villes.
+        Met à jour les ressources de chaque royaume en fonction des unités et des villes.
         Author : Victor
         """
 
         # Calculer les ressources générées par les villes
         self.process_city_production(game_state)
 
-        # Calculer les coûts d'entretien des unités
+        # Prélever l'entretien de tous les royaumes
+        self.process_upkeep(game_state)
+
+    def process_upkeep(self, game_state: GameState):
+        """
+        Prélève l'entretien (en or) de chaque royaume, joueur comme IA.
+
+        Règle de faillite : l'or ne descend jamais sous 0. Un royaume incapable de
+        payer vide son trésor, sans dette reportée sur les tours suivants.
+        """
+        upkeep = {}
         for unit in game_state.units:
-            if unit.owner == game_state.current_player:
-                game_state.player_resources[unit.owner]["gold"] -= unit.upkeep_cost
+            upkeep[unit.owner] = upkeep.get(unit.owner, 0) + unit.upkeep_cost
+
+        for owner, amount in upkeep.items():
+            resources = game_state.player_resources.get(owner)
+            if resources is not None:
+                resources["gold"] = max(0, resources["gold"] - amount)
 
     def process_city_production(self, game_state: GameState):
         """
