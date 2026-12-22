@@ -526,7 +526,7 @@ class GameEngine:
             "Carmin-sur-mer", "Kaamelott", "Eden", "Relifac-le-Haut",
             "Utopia", "Paradis", "Lavanville", "Harmonie", "Prospérité",
             "Liberté", "Féli-Cité", "Espoir", "Lumière",
-            "Auffrac-les-Congères", "Victorville", "Cap-de-ville"
+            "Auffrac-les-Congères", "Victorville", "Cap-de-ville",
             "Gloire", "Honneur",
         ]
         # Récupérer les noms déjà utilisés
