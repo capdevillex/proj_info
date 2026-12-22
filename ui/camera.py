@@ -71,6 +71,13 @@ class Camera:
         self.x = max(0, min(self.x, max_x))
         self.y = max(0, min(self.y, max_y))
 
+    def center_on(self, world_x, world_y, window_w, window_h, zoom):
+        """Place un point du monde au centre de la zone de carte, caméra arrêtée."""
+        self.zoom = zoom
+        self.x = world_x - (window_w - gc.SIDEBAR_WIDTH) / 2 / zoom
+        self.y = world_y - (window_h - gc.STATUS_H) / 2 / zoom
+        self.dx = self.dy = 0
+
     def apply_zoom(self, mouse_pos, zoom_delta):
         mx, my = mouse_pos
 

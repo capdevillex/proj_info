@@ -25,12 +25,13 @@ from core.new_game import LIMITS, GameSettings
 from core.systems.events import GameEvent
 from core.systems.logistics import Logistics
 from ui import main
-from ui.camera import Camera
+from ui.camera import Camera, world_to_screen
 from ui.end_screen import EndScreen
 from ui.renderer import RenderPipeline
 from ui.sprites import SPRITE_SIZE
 from ui.start_screen import StartScreen
 from ui.ui_manager import UIManager
+from ui.ui_utils import compute_tile_size
 from ui.view_mode import ViewMode
 from world.biome import Biome
 from world.construction import Construction
@@ -550,25 +551,23 @@ def research_shortcuts():
 def new_game_deselects_the_unit():
     """R abandonne la sélection de l'ancienne partie, et ses nombres de dégâts."""
     games = [Game(), Game()]
-    selected = []
-    original = main.UnitSelector
-
-    class BusySelector(UnitSelector):
-        def __init__(self):
-            super().__init__()
-            self.select_unit(games[0].state.units[0], games[0].state)
+    state = games[0].state
+    selector, selected = UnitSelector(), []
 
     def watch(ui):
         selected.append(ui.selected_unit)
-        if len(selected) == 2:
-            ui.renderer.add_damage_number(games[0].state.units[0].tile_id, 5, games[0].state.map, 2)
+        if len(selected) == 1:
+            selector.select_unit(state.units[0], state)
+        elif len(selected) == 2:
+            ui.renderer.add_damage_number(state.units[0].tile_id, 5, state.map, 2)
 
-    main.UnitSelector = BusySelector
+    original = main.UnitSelector
+    main.UnitSelector = lambda: selector
     try:
         ui = _play(games, [[], _key(pygame.K_r)], watch)
     finally:
         main.UnitSelector = original
-    assert selected == [None, games[0].state.units[0], None]
+    assert selected == [None, state.units[0], None]
     assert ui.game_engine is games[1].engine
     assert not ui.renderer.damage_numbers
 
@@ -631,6 +630,133 @@ def start_screen_fits_in_the_default_window():
     assert not start._row_rect(3).colliderect(start.start_button.rect)
 
 
+def _hotseat_game():
+    """Partie à deux humains et une IA inactive, chacun avec une ville loin des autres."""
+    game = Game()
+    game.state.add_kingdom(Kingdom(1, "Joueur 2", (235, 70, 170)))
+    game.state.add_kingdom(Kingdom(2, "Barbares", (190, 70, 60), is_ai=True))
+    first = game.found_player_city()
+    tiles = sorted(
+        game.free_land_tiles(), key=lambda t: game.state.map.dist(first.center_tile_id, t.id)
+    )
+    for owner, tile in ((1, tiles[-1]), (2, tiles[len(tiles) // 2])):
+        colon = game.engine.spawn_unit(UnitType.COLON, tile.id, owner)
+        assert game.engine.found_city(colon)
+    game.state.settled_kingdoms = {0, 1, 2}
+    return game
+
+
+def handing_over_leaves_nothing_of_the_previous_player():
+    """Sélection, menu, panneau, infobulle, annonces et dégâts disparaissent au changement."""
+    game = _hotseat_game()
+    ui, state = game.ui, game.state
+    tile = state.map.tiles[state.cities[0].center_tile_id]
+    soldier = game.engine.spawn_unit(UnitType.SOLDIER, tile.id, 0)
+    selector = UnitSelector()
+    selector.select_unit(soldier, state)
+    ui.set_view_mode(ViewMode.ADMIN)
+    ui.hovered_tile, ui.selected_unit = tile, soldier
+    game.hover((600, 400))
+    assert ui.tooltip.visible
+    ui.open_construction_menu(tile)
+    ui.research_panel.toggle()
+    ui.notifications.push("secret")
+    game.renderer.add_damage_number(tile.id, 5, state.map, 2)
+
+    main._end_turn(ui, selector)
+    assert state.current_player == 1 and ui.handoff.visible
+    assert not selector.is_unit_selected()
+    assert ui.view_mode is ViewMode.PLAYER and state.use_fow and state.use_ti
+    assert not (ui._context_menu_visible or ui.research_panel.visible or ui.tooltip.visible)
+    assert not (ui.notifications.messages or game.renderer.damage_numbers)
+    assert ui.hovered_tile is None and ui.selected_unit is None
+    assert not state.discovered >> tile.id & 1
+
+
+def handoff_screen_hides_everything_until_confirmed():
+    """L'écran est identique quelle que soit la partie dessous, et ne cède qu'à sa validation."""
+    game = _hotseat_game()
+    main._end_turn(game.ui, UnitSelector())
+    handoff = game.ui.handoff
+    pictures = []
+    for color in ((255, 0, 0), (0, 0, 255)):
+        game.screen.fill(color)
+        handoff.draw(game.screen, (0, 0))
+        pictures.append(pygame.image.tobytes(game.screen, "RGB"))
+    assert pictures[0] == pictures[1]
+
+    def send(event_type, **attributes):
+        return handoff.handle_event(pygame.event.Event(event_type, attributes))
+
+    for code in (pygame.K_SPACE, pygame.K_ESCAPE, pygame.K_t, pygame.K_F1):
+        assert send(pygame.KEYDOWN, key=code)
+    assert send(pygame.MOUSEWHEEL, y=1)
+    assert send(pygame.MOUSEBUTTONUP, button=1, pos=game.ui.next_turn_button.rect.center)
+    assert not send(pygame.KEYDOWN, key=pygame.K_F5)
+    assert handoff.visible
+    assert send(pygame.MOUSEBUTTONUP, button=1, pos=handoff.button.rect.center)
+    assert not handoff.visible
+
+
+def each_human_gets_their_own_notifications():
+    """Les annonces d'un round attendent le tour de leur destinataire."""
+    game = _hotseat_game()
+    selector = UnitSelector()
+    for kingdom in game.state.kingdoms:
+        kingdom.research_progress = 1000
+    assert game.engine.start_research(0, "forge") and game.engine.start_research(1, "ecriture")
+    main._end_turn(game.ui, selector)
+    assert not game.ui.notifications.messages
+    main._end_turn(game.ui, selector)
+    game.engine.last_events = [GameEvent("famine", "Famine", "du second", 1, "danger")]
+    assert ["Forge" in text for text, _ in game.ui.notifications.messages] == [True]
+    main._end_turn(game.ui, selector)
+    texts = [text for text, _ in game.ui.notifications.messages]
+    assert len(texts) == 2 and "Écriture" in texts[0] and "du second" in texts[1]
+
+
+def eliminated_human_is_announced():
+    """Le joueur éliminé est annoncé au suivant, et sa disparition supprime le passage de main."""
+    game = _hotseat_game()
+    game.engine.capture_city(game.state.get_cities_by_owner(1)[0], 0)
+    main._end_turn(game.ui, UnitSelector())
+    assert game.state.current_player == 0 and game.state.turn == 1
+    assert not game.ui.handoff.visible
+    assert game.ui.notifications.messages == [("Joueur 2 est éliminé", "danger")]
+
+
+def hotseat_through_the_real_loop():
+    """Deux humains jouent un round complet : passages de main, caméra, brouillard."""
+    game = _hotseat_game()
+    state, seen = game.state, []
+    capitals = {
+        city.owner: state.map.tiles[city.center_tile_id].center for city in state.cities
+    }
+
+    def watch(ui):
+        camera = ui.camera
+        seen.append((state.current_player, state.turn, ui.handoff.visible, camera.zoom > 1))
+        if not ui.handoff.visible and camera.zoom > 1:  # la capitale est à l'écran
+            size = pygame.display.get_window_size()
+            x, y = capitals[state.current_player]
+            tile_size = compute_tile_size(*size)
+            pos = world_to_screen(x * tile_size, y * tile_size, camera.x, camera.y, camera.zoom)
+            assert pygame.Rect((0, 0), size).collidepoint(pos)
+
+    space, enter = _key(pygame.K_SPACE), _key(pygame.K_RETURN)
+    # Un double appui sur Espace ne franchit pas l'écran de passage
+    _play([game], [enter, space + space, space, enter, space, enter], watch)
+    assert seen == [
+        (0, 0, True, False),
+        (0, 0, False, True),
+        (1, 0, True, True),
+        (1, 0, True, True),
+        (1, 0, False, True),
+        (0, 1, True, True),
+        (0, 1, False, True),
+    ]
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -665,6 +791,11 @@ SCENARIOS = {
         start_screen_with_the_mouse,
         start_screen_with_the_keyboard,
         start_screen_fits_in_the_default_window,
+        handing_over_leaves_nothing_of_the_previous_player,
+        handoff_screen_hides_everything_until_confirmed,
+        each_human_gets_their_own_notifications,
+        eliminated_human_is_announced,
+        hotseat_through_the_real_loop,
     )
 }
 

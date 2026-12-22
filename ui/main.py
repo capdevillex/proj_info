@@ -9,7 +9,7 @@ from core.new_game import GameSettings, add_kingdoms
 from core.ai.factory import register_controllers
 from core.persistence import save_game, load_game
 from ui.camera import Camera
-from ui.end_screen import EndScreen
+from ui.end_screen import INPUT_EVENTS, EndScreen
 from ui.renderer import RenderPipeline
 from ui.start_screen import StartScreen
 from ui.ui_manager import UIManager
@@ -54,6 +54,10 @@ def _open_game(engine: GameEngine, ui_manager: UIManager, unit_selector: UnitSel
     ui_manager.renderer.damage_numbers.clear()
     ui_manager.mark_dirty()
     ui_manager.renderer.clear_cache()
+    if len(engine.state.human_ids) > 1:
+        ui_manager.hand_over()
+    else:
+        ui_manager.handoff.close()
 
 
 def _toggle_view_mode(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
@@ -65,10 +69,15 @@ def _toggle_view_mode(ui_manager: UIManager, unit_selector: UnitSelector) -> Non
 
 def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
     """Termine le tour ; le brouillard et la carte ont pu changer pendant les tours IA."""
+    state = ui_manager.game_engine.state
+    player = state.current_player
     ui_manager.game_engine.end_turn()
-    ui_manager.notify_completed_research()
-    ui_manager.notify_events()
     unit_selector.deselect_unit()
+    if state.current_player != player:
+        ui_manager.hand_over()
+        # Une touche pressée pendant les tours IA ne doit pas valider le passage de main
+        pygame.event.clear(INPUT_EVENTS)
+    ui_manager.notify_round()
     ui_manager.mark_dirty()
     ui_manager.renderer.clear_cache()
 
@@ -137,6 +146,7 @@ def main():
     ui_manager = UIManager(game_engine, renderer, button_font, camera)
     unit_selector = UnitSelector()
     end_screen = EndScreen()
+    _open_game(game_engine, ui_manager, unit_selector)
 
     # Type d'unité à placer par défaut
     selected_unit_type = UnitType.SOLDIER
@@ -158,6 +168,11 @@ def main():
                 running = False
 
             if game_engine.game_over_pending and end_screen.handle_event(event, game_engine):
+                continue
+
+            if ui_manager.handoff.visible and ui_manager.handoff.handle_event(event):
+                if not ui_manager.handoff.visible:
+                    ui_manager.center_on_kingdom(window_w, window_h)
                 continue
 
             # Touches non-verrouillées (toujours actives)
@@ -330,6 +345,14 @@ def main():
                     # si n'a pas d'unité sur la case, ouverture du menu de construction
                     elif hovered_tile:
                         ui_manager.open_construction_menu(hovered_tile)
+
+        # Entre deux joueurs humains, rien de la partie n'est mis à jour ni dessiné
+        if ui_manager.handoff.visible:
+            ui_manager.handoff.draw(screen, pygame.mouse.get_pos(), dt)
+            if game_engine.game_over_pending:
+                end_screen.draw(screen, gs, pygame.mouse.get_pos(), dt)
+            pygame.display.flip()
+            continue
 
         # -------- UPDATE --------
         camera.update(dt, gs.map, tile_size, window_w, window_h)

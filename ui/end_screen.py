@@ -21,8 +21,8 @@ from ui.palette import C_BORDER_LIT, C_GOLD, C_PANEL_BG, C_RED, C_TEXT, C_TEXT_D
 NEW_GAME_KEY = pygame.K_r
 _CONTINUE_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_ESCAPE)
 # Touches laissées à la boucle principale : nouvelle partie, sauvegarde, chargement
-_PASSTHROUGH_KEYS = (NEW_GAME_KEY, pygame.K_F5, pygame.K_F9)
-_INPUT_EVENTS = (
+PASSTHROUGH_KEYS = (NEW_GAME_KEY, pygame.K_F5, pygame.K_F9)
+INPUT_EVENTS = (
     pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEWHEEL,
 )
 
@@ -90,10 +90,10 @@ class EndScreen:
         Returns:
             True si l'événement est consommé et ne doit pas atteindre la partie.
         """
-        if event.type not in _INPUT_EVENTS:
+        if event.type not in INPUT_EVENTS:
             return False
         if event.type == pygame.KEYDOWN:
-            if event.key in _PASSTHROUGH_KEYS:
+            if event.key in PASSTHROUGH_KEYS:
                 return False
             if event.key in _CONTINUE_KEYS:
                 engine.continue_after_end()

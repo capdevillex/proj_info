@@ -22,6 +22,7 @@ from core.game_state import TurnPhase
 from core.systems.events import visible_events
 from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
+from ui.handoff_screen import HandoffScreen
 from ui.labels import resource_label, unit_label
 from ui.notifications import Notifications
 from ui.palette import (
@@ -114,6 +115,8 @@ _SIDE_BTN_H = 24
 _SIDE_BTN_PITCH = 28  # écart vertical : la recherche et 5 rangées tiennent à 888x500
 _RESEARCH_BTN_H = 36  # bouton de recherche, sur deux lignes
 _SIDE_BTN_GAP = 6  # espace entre deux boutons d'une même rangée
+
+_KINGDOM_ZOOM = 3.0  # zoom de la caméra centrée sur un royaume
 
 
 def _lerp_color(a, b, t):
@@ -239,6 +242,7 @@ class UIManager:
         self.tooltip = Tooltip(self._fnt_normal, self._fnt_tiny)
         self.notifications = Notifications(self._fnt_tiny)
         self.research_panel = ResearchPanel()
+        self.handoff = HandoffScreen()
         self.fps_value = 60.0
 
         # --- Surface de fond de la sidebar (statique entre fin de tour et resize) ---
@@ -291,6 +295,55 @@ class UIManager:
         self.view_mode_button.set_text(f"Mode : {mode.value} (F1)")
         self.close_construction_menu()
         self._apply_visibility()
+
+    # --- Plusieurs joueurs humains ---
+
+    def hand_over(self) -> None:
+        """Cache la partie en attendant le joueur courant, et oublie ce que voyait le précédent.
+
+        À appeler avant notify_round(), dont les annonces dépendent du nouveau joueur.
+        """
+        state = self.game_engine.state
+        self.set_view_mode(ViewMode.PLAYER)  # ferme aussi le menu et vide les caches du rendu
+        self.research_panel.close()
+        self.notifications.clear()
+        self.renderer.damage_numbers.clear()
+        self.tooltip.update(None, 0)
+        self.hovered_tile = self.selected_unit = None
+        self.attackable_tiles = set()
+        self._res_anim.clear()
+        self._enemy_owner = None
+        self._refresh_enemy_button()
+        self.mark_dirty()
+        self.handoff.show(state.get_kingdom(state.current_player), state.turn)
+
+    def center_on_kingdom(self, window_w: int, window_h: int) -> None:
+        """Centre la caméra sur la première ville du joueur courant, à défaut sur une unité."""
+        state = self.game_engine.state
+        player = state.current_player
+        tile_ids = [city.center_tile_id for city in state.get_cities_by_owner(player)]
+        tile_ids += [unit.tile_id for unit in state.units if unit.owner == player]
+        if tile_ids:
+            x, y = state.map.tiles[tile_ids[0]].center
+            tile_size = compute_tile_size(window_w, window_h)
+            self.camera.center_on(
+                x * tile_size, y * tile_size, window_w, window_h, _KINGDOM_ZOOM
+            )
+
+    def notify_round(self) -> None:
+        """Annonce au joueur courant ce que le dernier round lui a apporté."""
+        self.notify_completed_research()
+        self.notify_events()
+        self.notify_eliminations()
+
+    def notify_eliminations(self) -> None:
+        """Annonce les joueurs humains éliminés, dont le tour est désormais sauté."""
+        state = self.game_engine.state
+        if len(state.human_ids) > 1:  # seul, l'écran de fin s'en charge
+            for kingdom_id in self.game_engine.last_eliminated:
+                self.notifications.push(
+                    f"{state.get_kingdom(kingdom_id).name} est éliminé", "danger"
+                )
 
     def notify_completed_research(self) -> None:
         """Annonce les technologies que le joueur vient de terminer."""
