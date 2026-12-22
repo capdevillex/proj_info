@@ -31,6 +31,7 @@ from core.game_state import GameState
 from core.new_game import LIMITS, GameSettings
 from core.systems.events import GameEvent
 from core.systems.logistics import Logistics
+from core.systems.movement import Movement
 from ui import main, ui_manager
 from ui.camera import Camera, world_to_screen
 from ui.city_sites import FOREIGN, OWN, hatch_codes
@@ -879,6 +880,7 @@ def research_panel_starts_available_research():
 
 def research_choice_clears_end_turn_warning():
     game = Game()
+    game.state.units[0].has_moved = True  # seule la recherche manque
     selector = UnitSelector()
     game.ui.toggle_research_panel()
     game.draw()
@@ -899,8 +901,115 @@ def research_choice_clears_end_turn_warning():
 def completed_tree_does_not_require_confirmation():
     game = Game()
     game.state.kingdoms[0].researched.update(TECH_TREE)
+    game.state.units[0].has_moved = True
     main._end_turn(game.ui, UnitSelector())
     assert game.state.turn == 1
+
+
+def idle_colon_requires_confirmation():
+    """Un colon oublié bloque une fois la fin du tour, et se retrouve sélectionné à l'écran."""
+    game = Game()
+    ui, state, colon = game.ui, game.state, game.state.units[0]
+    assert game.engine.start_research(0, "forge")
+    selector = UnitSelector()
+    x, y = state.map.tiles[colon.tile_id].center
+    far = [0 if value > middle else 2 * middle for value, middle in ((x, 40), (y, 30))]
+    game.camera.center_on(far[0] * 2, far[1] * 2, *SCREEN_SIZE, 20)
+    main._end_turn(ui, selector)
+    assert state.turn == 0 and ui.next_turn_button.text == "Confirmer"
+    assert ui._end_turn_warning.startswith("Un colon n'a pas bougé.")
+    assert selector.selected_unit is colon and game.camera.zoom == 20
+    assert pygame.Rect((0, 0), SCREEN_SIZE).collidepoint(_tile_pos(ui, state.map.tiles[colon.tile_id]))
+    game.draw()
+    main._end_turn(ui, selector)
+    assert state.turn == 1 and ui.next_turn_button.text == "Fin du tour"
+    assert not selector.is_unit_selected()
+
+
+def only_colons_able_to_move_require_confirmation():
+    """Ni un colon déplacé, cerné, étranger, ni un colon devenu ville ne bloquent le tour."""
+    game = Game()
+    ui, state, colon = game.ui, game.state, game.state.units[0]
+    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    assert ui.idle_colons() == [colon]
+    assert game.engine.move_unit(colon, min(Movement.get_reachable_tiles(state, colon)))
+    assert not ui.idle_colons()
+    colon.reset_turn()
+    colon.owner = 1
+    assert not ui.idle_colons()
+    colon.owner = 0
+    walls = []
+    for tile_id in Movement.get_reachable_tiles(state, colon):
+        water = state.map.tiles[tile_id].is_water()
+        walls.append(game.engine.spawn_unit(UnitType.BOAT if water else UnitType.SOLDIER, tile_id, 0))
+    assert walls and not colon.has_moved and not ui.idle_colons()
+    for wall in walls:
+        game.engine.remove_unit(wall)
+    assert ui.idle_colons() == [colon]
+    assert game.engine.found_city(colon) and not ui.idle_colons()
+    assert game.engine.start_research(0, "forge")
+    main._end_turn(ui, UnitSelector())
+    assert state.turn == 1
+
+
+def one_confirmation_for_every_reason():
+    """Recherche et colon oubliés : une seule demande, entière dans la plus petite fenêtre."""
+    game = Game()
+    ui, state = game.ui, game.state
+    game.engine.spawn_unit(UnitType.COLON, game.free_land_tiles()[-1].id, 0)
+    ui.update_positions(888, 500)
+    game.screen = pygame.display.set_mode((888, 500))
+    game.camera.zoom, ui.fps_value = 25.0, 100
+    main._end_turn(ui, UnitSelector())
+    warning = ui._end_turn_warning
+    assert "recherche" in warning and "2 colons n'ont pas bougé" in warning
+    drawn, original = [], ui_manager.draw_text
+
+    def spy(surface, text, *args, **kwargs):
+        if text == warning:
+            drawn.append(text_width(text) <= kwargs["max_width"])
+        return original(surface, text, *args, **kwargs)
+
+    ui_manager.draw_text = spy
+    try:
+        game.draw()
+    finally:
+        ui_manager.draw_text = original
+        pygame.display.set_mode(SCREEN_SIZE)
+    assert drawn == [True]
+    main._end_turn(ui, UnitSelector())
+    assert state.turn == 1
+
+
+def idle_colon_through_the_real_loop():
+    """Espace puis bouton : une autre touche annule, un second appui confirme."""
+    game = Game()
+    assert game.engine.start_research(0, "forge")
+    managers, seen = [], []
+
+    def watch(ui):
+        managers[:] = [ui]
+        seen.append((game.state.turn, ui.next_turn_button.text == "Confirmer"))
+
+    def click_turn():
+        return _mouse_event(managers[0], 1, managers[0].next_turn_button.rect.center)
+
+    _play([game], [_key(pygame.K_SPACE), _key(pygame.K_ESCAPE), click_turn, click_turn], watch)
+    assert seen == [(0, False), (0, True), (0, False), (0, True), (1, False)]
+
+
+def hotseat_only_checks_the_current_player():
+    """Le colon de l'autre joueur humain ne retient pas le tour."""
+    game = _hotseat_game()
+    selector = UnitSelector()
+    assert game.engine.start_research(0, "forge") and game.engine.start_research(1, "forge")
+    assert game.engine.spawn_unit(UnitType.COLON, game.free_land_tiles()[-1].id, 1)
+    main._end_turn(game.ui, selector)
+    assert game.state.current_player == 1
+    main._end_turn(game.ui, selector)
+    assert game.state.current_player == 1 and game.ui._end_turn_warning
+    main._end_turn(game.ui, selector)
+    assert game.state.current_player == 0 and game.state.turn == 1
 
 
 def research_tooltips_leave_the_card_visible():
@@ -1472,6 +1581,11 @@ SCENARIOS = {
         research_panel_starts_available_research,
         research_choice_clears_end_turn_warning,
         completed_tree_does_not_require_confirmation,
+        idle_colon_requires_confirmation,
+        only_colons_able_to_move_require_confirmation,
+        one_confirmation_for_every_reason,
+        idle_colon_through_the_real_loop,
+        hotseat_only_checks_the_current_player,
         research_panel_blocks_the_map,
         research_tooltips_leave_the_card_visible,
         research_panel_fits_every_window,

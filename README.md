@@ -24,6 +24,7 @@ Les prix des unités incluent désormais des matériaux. Une quantité rouge sig
 
 - Un clic droit sur la tuile d'un colon ouvre son menu, dont le bouton « Fonder une ville » est le seul moyen de fonder. Il est grisé si l'emplacement est interdit, et son infobulle dit pourquoi.
 - Quand un colon est sélectionné, les terres interdites sont hachurées : en gris (traits montants) à cause d'une de vos villes, en rouge (traits descendants) à cause d'une ville étrangère connue.
+- Finir le tour (bouton ou Espace) demande confirmation si un colon peut encore bouger et n'a pas bougé, ou si aucune recherche n'est en cours. Toute autre action annule la demande.
 
 ## Économie
 

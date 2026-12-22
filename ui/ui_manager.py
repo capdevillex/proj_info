@@ -20,6 +20,7 @@ from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
 from core.systems.events import visible_events
+from core.systems.movement import Movement
 from core.systems.networks import Network, network_of
 from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
@@ -197,7 +198,7 @@ class UIManager:
             role=HEADING,
             is_toggleable=False,
         )
-        self._end_turn_confirmation = False
+        self._end_turn_warning = ""  # raisons de confirmer la fin du tour, vide sans demande
 
         #  Bouton Quitter
         self.quit_button = Button(
@@ -326,27 +327,64 @@ class UIManager:
         self.notify_eliminations()
 
     def confirm_end_turn(self) -> bool:
-        """Demande au joueur de confirmer la fin du tour sans recherche."""
+        """Indique si le tour peut finir, ou demande d'abord au joueur de confirmer un oubli."""
+        warning = "" if self._end_turn_warning else self._forgotten_actions()
+        self.cancel_end_turn_confirmation()
+        if warning:
+            self._end_turn_warning = warning
+            self.next_turn_button.set_text("Confirmer")
+        return not warning
+
+    def _forgotten_actions(self) -> str:
+        """Ce que le joueur courant a pu oublier avant de finir son tour, vide si rien."""
         state = self.game_engine.state
         kingdom = state.get_kingdom(state.current_player)
-        if (
-            not self._end_turn_confirmation
-            and state.phase is TurnPhase.PLAYER_TURN
-            and kingdom is not None
-            and not kingdom.is_ai
-            and kingdom.current_research is None
-            and Research.available(kingdom)
+        if state.phase is not TurnPhase.PLAYER_TURN or kingdom is None or kingdom.is_ai:
+            return ""
+        reasons = []
+        no_research = kingdom.current_research is None and Research.available(kingdom)
+        if no_research:
+            reasons.append("aucune recherche en cours")
+        colons = len(self.idle_colons())
+        if colons:
+            reasons.append("un colon n'a pas bougé" if colons == 1
+                           else f"{colons} colons n'ont pas bougé")
+        if not reasons:
+            return ""
+        text = " et ".join(reasons)
+        advice = "Espace pour confirmer."
+        if no_research and not colons:
+            choose = "Cliquez une carte" if self.research_panel.visible else "T pour choisir"
+            advice = f"{choose}, {advice}"
+        return f"{text[0].upper()}{text[1:]}. {advice}"
+
+    def idle_colons(self) -> list[Unit]:
+        """Colons du joueur courant qui n'ont pas bougé ce tour et peuvent encore le faire."""
+        state = self.game_engine.state
+        return [
+            unit for unit in state.units
+            if unit.unit_type == UnitType.COLON and unit.owner == state.current_player
+            and unit.can_move() and Movement.get_reachable_tiles(state, unit)
+        ]
+
+    def show_tile(self, tile_id: int) -> None:
+        """Centre la caméra sur une tuile si elle est hors de l'écran, sans changer le zoom."""
+        x, y = self.game_engine.state.map.tiles[tile_id].center
+        size = compute_tile_size(self.screen_width, self.screen_height)
+        camera = self.camera
+        area = pygame.Rect(gc.SIDEBAR_WIDTH, 0, self.screen_width - gc.SIDEBAR_WIDTH,
+                           self.screen_height - gc.STATUS_H)
+        if not area.collidepoint(
+            world_to_screen(x * size, y * size, camera.x, camera.y, camera.zoom)
         ):
-            self._end_turn_confirmation = True
-            self.next_turn_button.set_text("Confirmer")
-            return False
-        self.cancel_end_turn_confirmation()
-        return True
+            camera.center_on(
+                x * size, y * size, self.screen_width, self.screen_height, camera.zoom
+            )
 
     def cancel_end_turn_confirmation(self) -> None:
         """Oublie une demande de confirmation quand le joueur agit autrement."""
-        if self._end_turn_confirmation:
-            self._end_turn_confirmation = False
+        if self._end_turn_warning:
+            self._end_turn_warning = ""
             self.next_turn_button.set_text("Fin du tour")
 
     def notify_eliminations(self) -> None:
@@ -1048,11 +1086,10 @@ class UIManager:
         right = draw_text(screen, tech, C_TEXT_DIM, midright=(sw - 12, middle)).left - 18
 
         x = _SIDE_BTN_X
-        if self._end_turn_confirmation:
-            choose = "Cliquez une carte" if self.research_panel.visible else "T pour choisir"
+        if self._end_turn_warning:
             x = draw_glyph(screen, "danger", C_GOLD, midleft=(x, middle)).right + 8
             x = draw_text(
-                screen, f"Aucune recherche en cours. {choose}, Espace pour confirmer.", C_GOLD,
+                screen, self._end_turn_warning, C_GOLD,
                 max_width=right - x, midleft=(x, middle),
             ).right + 18
         elif self.hovered_tile:

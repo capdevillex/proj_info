@@ -80,8 +80,9 @@ def _toggle_animations(ui_manager: UIManager) -> None:
 
 
 def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
-    """Termine le tour après une éventuelle confirmation de recherche."""
+    """Termine le tour, après confirmation s'il reste une recherche ou un colon oublié."""
     if not ui_manager.confirm_end_turn():
+        _show_idle_colon(ui_manager, unit_selector)
         return
     state = ui_manager.game_engine.state
     player = state.current_player
@@ -105,6 +106,16 @@ def _select_unit(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector)
     unit_selector.select_unit(unit, state)
     # Ne pas trahir la position des ennemis cachés par le brouillard
     unit_selector.attackable_tiles = visible_tile_ids(state, unit_selector.attackable_tiles)
+
+
+def _show_idle_colon(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
+    """Sélectionne et montre un colon qui n'a pas bougé, sauf si l'un d'eux l'est déjà."""
+    colons = ui_manager.idle_colons()
+    if not colons:
+        return
+    if unit_selector.selected_unit not in colons:
+        _select_unit(colons[0], ui_manager, unit_selector)
+    ui_manager.show_tile(unit_selector.selected_unit.tile_id)
 
 
 def _attack_tile(
