@@ -31,3 +31,5 @@ Les prix des unités incluent désormais des matériaux. Une quantité rouge sig
 ## Crédits graphiques
 
 Les sprites de la carte sont adaptés du pack [Free 16x16 Mini World Sprites](https://merchant-shade.itch.io/16x16-mini-world-sprites) de Shade et octoshrimpy, publié sous CC0 1.0, et complétés par des dessins originaux. Le script `python tools/build_sprites.py` les régénère depuis l'archive du dépôt.
+
+Les polices de l'interface, Jersey et Jacquard de Sarah Cadigan-Fried, sont livrées dans `fonts/` sous licence SIL Open Font License 1.1.
