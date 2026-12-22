@@ -21,8 +21,10 @@ Author : Victor
 """
 
 import json
+from dataclasses import asdict
 
 from core.game_state import GameState, TurnPhase
+from core.systems.events import ActiveEvent
 from world.biome import Biome
 from world.kingdom import Kingdom
 from world.resources import Resource
@@ -72,6 +74,8 @@ def save_game(state: GameState, path: str) -> dict:
         "end_acknowledged": state.end_acknowledged,
         "wealth_streaks": {str(kid): n for kid, n in state.wealth_streaks.items()},
         "settled_kingdoms": sorted(state.settled_kingdoms),
+        # Événements en cours
+        "active_events": [asdict(event) for event in state.active_events],
         # Royaumes (joueur + IA)
         "kingdoms": [
             {
@@ -190,6 +194,9 @@ def load_game(path: str) -> GameState:
     state.end_acknowledged = data.get("end_acknowledged", False)
     state.wealth_streaks = {int(kid): n for kid, n in data.get("wealth_streaks", {}).items()}
     state.settled_kingdoms = set(data.get("settled_kingdoms", ()))
+
+    # Événements en cours
+    state.active_events = [ActiveEvent(**event) for event in data.get("active_events", ())]
 
     # Royaumes (on remplace le royaume joueur créé par défaut).
     state.kingdoms = [

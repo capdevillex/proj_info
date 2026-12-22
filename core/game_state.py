@@ -74,6 +74,9 @@ class GameState:
         self.wealth_streaks: Dict[int, int] = {}  # tours consécutifs au-dessus du seuil d'or
         self.settled_kingdoms: Set[int] = set()  # royaumes ayant déjà eu une ville ou un colon
 
+        # Événements à durée en cours (ActiveEvent, voir core/systems/events.py)
+        self.active_events: list = []
+
         # Sélection actuelle (joueur humain)
         self.selected_unit_id = None
         self.selected_city_id = None

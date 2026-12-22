@@ -5,5 +5,6 @@ from .visibility import Visibility
 from .research import Research
 from .logistics import Logistics
 from .victory import Victory
+from .events import Events
 
-__all__ = ["Movement", "Combat", "Economy", "Visibility", "Research", "Logistics", "Victory"]
+__all__ = ["Movement", "Combat", "Economy", "Visibility", "Research", "Logistics", "Victory", "Events"]

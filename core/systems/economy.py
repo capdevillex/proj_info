@@ -1,4 +1,5 @@
 from core.game_state import GameState
+from core.systems.events import apply_to_production
 
 
 class Economy:
@@ -68,6 +69,7 @@ class Economy:
         for city in game_state.cities:
             # Calculer la production de la ville
             city.calculate_production(game_state.map)
+            apply_to_production(game_state, city)
 
             # Ajouter la production aux ressources du joueur
             if city.owner not in game_state.player_resources:

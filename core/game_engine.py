@@ -1,7 +1,7 @@
 from typing import Dict, Iterable, List, Optional
 
 from core.game_state import GameState, TurnPhase
-from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory
+from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
 from core.ai.base_ai import BaseAI
 from core.placement import hop_distances, pick_city_state_tile, viable_start_tiles
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
@@ -27,8 +27,11 @@ class GameEngine:
         3. Fin de round → _end_round() (économie, reset mouvement, compteur, FOW)
     """
 
-    def __init__(self, game_state: GameState):
+    def __init__(self, game_state: GameState, event_rng: Optional[random.Random] = None):
         """
+        Args:
+            event_rng: générateur des événements aléatoires, pour des tirages reproductibles
+
         Author : Victor
         """
         self.state = game_state
@@ -39,6 +42,10 @@ class GameEngine:
         self.economy = Economy()
         self.visibility = Visibility(self.state)
         self.research = Research()
+        self.events = Events(event_rng)
+
+        # Événements du dernier round (GameEvent), à filtrer par visible_events() pour l'UI
+        self.last_events: list = []
 
         # Technologies terminées au dernier tour : [(kingdom_id, tech_id), ...]
         self.last_completed_research = []
@@ -343,6 +350,11 @@ class GameEngine:
 
         # Faire avancer la recherche (après l'économie : les Universités dépendent du trésor)
         self.last_completed_research = self.research.update(self.state)
+
+        # Événements aléatoires (après l'économie, qui applique ceux déjà en cours)
+        self.last_events = self.events.update(self.state)
+        if self.last_events:
+            self.needs_ui_update = True  # un incendie change la carte
 
         # Réinitialiser le mouvement de toutes les unités
         for unit in self.state.units:

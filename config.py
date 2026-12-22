@@ -73,6 +73,18 @@ class GameConfig:
     VICTORY_WEALTH_GOLD = 1000  # trésor à atteindre
     VICTORY_WEALTH_TURNS = 10  # tours consécutifs pendant lesquels le conserver
 
+    # Événements aléatoires (voir core/systems/events.py)
+    EVENT_GRACE_TURNS = 15  # tours sans événement en début de partie
+    EVENT_CHANCE = 0.04  # probabilité par royaume et par tour
+    EVENT_WEIGHTS = {"golden_age": 3, "famine": 2, "revolt": 2, "storm": 2, "fire": 1}
+    EVENT_DURATIONS = {"golden_age": 5, "famine": 4, "revolt": 3}  # en tours
+    EVENT_GOLDEN_AGE_FACTOR = 1.5  # production de toutes les villes
+    EVENT_FAMINE_FOOD_FACTOR = 0.5  # nourriture produite par toutes les villes
+    EVENT_REVOLT_FACTOR = 0.0  # or et matériaux produits par la ville révoltée
+    EVENT_STORM_RADIUS = 2  # rayon en tuiles
+    EVENT_STORM_DAMAGE_RATIO = 0.25  # part des PV maximums perdue
+    EVENT_STORM_MIN_HP = 1  # une tempête ne tue pas
+
     # Placement initial des royaumes
     START_MIN_LANDMASS = 60  # taille minimale (en tuiles) de la masse terrestre de départ
     START_LAND_RADIUS = 2  # rayon autour du départ dans lequel on compte les terres
