@@ -6,6 +6,7 @@ from pygame import base
 
 from core.game_state import GameState
 from ui.camera import world_to_screen
+from ui.roads import draw_roads
 from ui.sprites import crop_alpha, load_sprite, resize
 from ui.view_mode import is_tile_known, visible_units
 from world.construction import Road
@@ -198,12 +199,14 @@ class RenderPipeline:
     def build_resource_sf(self, game_state, game_map, tile_size):
         """
         Méthode de pré-render, prépare la surface Pygame sur laquelle rendre les ressources des provinces
+        Les routes y sont tracées en premier, sous les ressources.
         Author : Victor
         """
         scale = gc.RESOURCE_BASE_SCALE
         width_px = game_map.width * tile_size * scale
         height_px = game_map.height * tile_size * scale
         surface = pygame.Surface((width_px, height_px), pygame.SRCALPHA)
+        draw_roads(surface, game_state, tile_size * scale)
 
         for tile in game_map.tiles.values():
             if not tile.resource or tile.resource == Resource.NONE:
