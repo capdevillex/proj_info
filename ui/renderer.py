@@ -7,7 +7,7 @@ from pygame import base
 from core.game_state import GameState
 from ui.camera import world_to_screen
 from ui.sprites import crop_alpha, load_sprite, resize
-from world.construction import Farm, Mine, Road, Scierie
+from world.construction import Road
 from world.map import Map
 from world.resources import Resource
 from world.tile import Tile
@@ -36,7 +36,18 @@ UNIT_SPRITE_FILES = {
     "BABY": "baby.png",
     "PLANE": "plane.png",
     "BOAT": "boat.png",
+    "ARTILLERY": "artillerie.png",
 }
+
+# Images des bâtiments, par nom de construction. Même repli que pour les unités.
+BUILDING_SPRITE_FILES = {
+    "Ferme": "farm2.png",
+    "Mine": "mine.png",
+    "Scierie": "scierie.png",
+    "Université": "universite.png",
+    "Fort": "fort.png",
+}
+BUILDING_SIZE = 2.6  # côté d'un bâtiment, en cellules de la carte (une tuile en fait ~6)
 
 
 class RenderPipeline:
@@ -79,13 +90,12 @@ class RenderPipeline:
 
         self._scaled_cache = {}
 
-        # images des bâtiments (hors routes)
-        self.building_img = {
-            Farm: crop_alpha(pygame.image.load(img_path / "buildings" / "farm2.png").convert_alpha()),
-            Mine: crop_alpha(pygame.image.load(img_path / "buildings" / "mine.png").convert_alpha()),
-            Scierie: crop_alpha(pygame.image.load(img_path / "buildings" / "scierie.png").convert_alpha()),
-        }
-        self.building_sf = None
+        # sprites des bâtiments (hors routes), et tuiles bâties à dessiner
+        self._building_sprites = {}
+        for name in BUILDING_SPRITE_FILES:
+            self.get_building_sprite(name)
+        self._building_cache = {}
+        self._building_tiles = []  # [(tuile, nom du bâtiment)]
         self.building_dirty = True
 
         # Couleurs pour les différents propriétaires de villes
@@ -115,7 +125,6 @@ class RenderPipeline:
         self.border_sf = None
         self.city_overlay_sf = None
         self.city_border_sf = None
-        self.building_sf = None
 
     def get_owner_color(self, owner_id):
         """
@@ -139,6 +148,14 @@ class RenderPipeline:
             path = img_path / file_name if file_name else None
             self._unit_sprites[unit_type] = load_sprite(path, unit_type.name)
         return self._unit_sprites[unit_type]
+
+    def get_building_sprite(self, name):
+        """Retourne le sprite d'un bâtiment, ou un repli s'il n'a pas d'image."""
+        if name not in self._building_sprites:
+            file_name = BUILDING_SPRITE_FILES.get(name)
+            path = img_path / "buildings" / file_name if file_name else None
+            self._building_sprites[name] = load_sprite(path, name)
+        return self._building_sprites[name]
 
     def get_unit_image(self, unit, size, red_tint=False):
         """
@@ -222,34 +239,39 @@ class RenderPipeline:
                 print(f"Erreur ressource {tile.resource.value}: {e}")
         return surface
 
-    def build_building_sf(self, game_state, game_map, tile_size):
-        """
-        Pré-render des bâtiments (hors routes) centrés sur leur tuile.
-        Author : Victor
-        """
-        scale = gc.RESOURCE_BASE_SCALE
-        surface = pygame.Surface(
-            (game_map.width * tile_size * scale, game_map.height * tile_size * scale),
-            pygame.SRCALPHA,
-        )
-
-        for tile in game_map.tiles.values():
+    def list_building_tiles(self, game_state):
+        """Liste les (tuile, nom du bâtiment) à dessiner : routes et terra incognita exclues."""
+        buildings = []
+        for tile in game_state.map.tiles.values():
             building = next((c for c in tile.constructions if not isinstance(c, Road)), None)
             if building is None:
                 continue
             if game_state.use_ti and not (game_state.discovered & (1 << tile.id)):
                 continue
-            img = self.building_img.get(type(building))
-            if img is None:
-                continue
-            target_w = int(tile_size * 0.8 * scale)
-            target_h = target_w * img.get_height() // img.get_width()
-            scaled_img = pygame.transform.scale(img, (target_w, target_h))
-            wx = int(tile.center[0] * tile_size * scale - target_w // 2)
-            wy = int(tile.center[1] * tile_size * scale - target_h // 2)
-            surface.blit(scaled_img, (wx, wy))
+            buildings.append((tile, building.name))
+        return buildings
 
-        return surface
+    def render_buildings(self, screen, game_state, cam, tile_size):
+        """Dessine les bâtiments (hors routes) à l'écran, centrés sur leur tuile."""
+        if self.building_dirty:
+            self._building_tiles = self.list_building_tiles(game_state)
+            self.building_dirty = False
+
+        # même quantification que les unités, pour limiter le nombre de tailles en cache
+        size = max(4, int(BUILDING_SIZE * tile_size * cam.zoom // 4) * 4)
+        screen_rect = screen.get_rect()
+        for tile, name in self._building_tiles:
+            center = world_to_screen(
+                tile.center[0] * tile_size, tile.center[1] * tile_size, cam.x, cam.y, cam.zoom
+            )
+            rect = pygame.Rect(0, 0, size, size)
+            rect.center = center
+            if not rect.colliderect(screen_rect):
+                continue
+            key = (name, size)
+            if key not in self._building_cache:
+                self._building_cache[key] = resize(self.get_building_sprite(name), (size, size))
+            screen.blit(self._building_cache[key], rect)
 
     def build_city_overlay_sf(self, game_map, game_state, tile_size):
         """
@@ -624,6 +646,7 @@ class RenderPipeline:
         Author : Victor
         """
         self.render_world(screen, game_state.map, game_state, cam, tile_size)
+        self.render_buildings(screen, game_state, cam, tile_size)
         self.render_overlay(screen, game_state, cam, tile_size, hovered_tile)
         self.render_units(screen, game_state, cam, tile_size)
         self.render_cities(screen, game_state, cam, tile_size)
@@ -651,10 +674,6 @@ class RenderPipeline:
             self.city_overlay_sf = self.build_city_overlay_sf(game_map, game_state, tile_size)
             self.city_border_sf = self.build_city_border_sf(game_map, game_state, tile_size)
             self.city_dirty = False
-
-        if self.building_sf is None or self.building_dirty:
-            self.building_sf = self.build_building_sf(game_state, game_map, tile_size)
-            self.building_dirty = False
 
         window_w, window_h = pygame.display.get_window_size()
         view_w = window_w - gc.SIDEBAR_WIDTH
@@ -701,21 +720,6 @@ class RenderPipeline:
             ),
         )
         screen.blit(scaled_res, (offset_x, offset_y))
-
-        # Rendu des bâtiments (hors routes)
-        if self.building_sf:
-            clipped_bld = pygame.Rect(
-                clipped.x * scale,
-                clipped.y * scale,
-                clipped.width * scale,
-                clipped.height * scale,
-            )
-            sub_bld = self.building_sf.subsurface(clipped_bld)
-            scaled_bld = pygame.transform.scale(
-                sub_bld,
-                (int(clipped.width * cam.zoom), int(clipped.height * cam.zoom)),
-            )
-            screen.blit(scaled_bld, (offset_x, offset_y))
 
         # Dessiner la teinte des villes
         if self.city_overlay_sf:

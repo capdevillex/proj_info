@@ -25,6 +25,7 @@ from ui.renderer import RenderPipeline
 from ui.sprites import SPRITE_SIZE
 from ui.ui_manager import UIManager
 from world.biome import Biome
+from world.construction import Construction
 from world.unit import UnitType
 
 SCREEN_SIZE = (1280, 720)
@@ -101,6 +102,17 @@ def unit_without_image_gets_a_placeholder():
     game.draw()
 
 
+def building_without_image_gets_a_placeholder():
+    """Un bâtiment inconnu du rendu s'affiche avec un repli, sans exception."""
+    game = Game()
+    names = ["Ferme", "Université", "Fort", "Tour de guet"]
+    for tile, name in zip(game.free_land_tiles(), names):
+        tile.constructions.append(Construction(name, {}, tile))
+    game.renderer.clear_cache()
+    game.draw()
+    assert sorted(n for _, n in game.renderer._building_tiles) == sorted(names)
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -108,6 +120,7 @@ SCENARIOS = {
         draw_smoke,
         units_share_the_same_footprint,
         unit_without_image_gets_a_placeholder,
+        building_without_image_gets_a_placeholder,
     )
 }
 
