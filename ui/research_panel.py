@@ -86,12 +86,13 @@ def turns_label(turns: int | None) -> str:
 
 
 def tree_layout(tree):
-    """Coordonnées par profondeur. Les racines suivent l'ordre des filières.
+    """Coordonnées par profondeur. Chaque filière commence sur sa propre ligne.
 
     Un enfant hérite de la ligne de son premier parent, sauf si elle est occupée.
-    Les nouveaux départs sont ajoutés en bas du graphe.
+    Écriture garde une ligne libre à l'étape 2 pour ses deux liens directs à l'étape 3.
     """
-    roots = ("agriculture", "cartographie", "outillage", "ecriture", "forge")
+    lanes = ("cartographie", "equitation", "outillage", "ecriture", "forge", "agriculture")
+    preferred_rows = {key: row for row, key in enumerate(lanes)}
     positions = {}
     occupied = set()
 
@@ -100,14 +101,14 @@ def tree_layout(tree):
             return positions[key]
         parents = [place(parent) for parent in tree[key].prerequisites]
         column = 1 + max((col for col, _ in parents), default=-1)
-        row = parents[0][1] if parents else 0
+        row = preferred_rows.get(key, parents[0][1] if parents else 0)
         while (column, row) in occupied:
             row += 1
         positions[key] = column, row
         occupied.add((column, row))
         return column, row
 
-    for key in (*roots, *tree):
+    for key in (*lanes, *tree):
         if key in tree:
             place(key)
     return positions
@@ -162,7 +163,8 @@ _PADDING = 8
 _TITLE_H = 28
 _BRANCH_H = 20
 _GUTTER = 40  # couloir des liens, à droite de chaque colonne
-_CARD_GAP = 10
+_CARD_GAP = 6
+_MIN_CARD_H = 56
 _CARD_PAD = 10
 _CLOSE_SIZE = 18
 _ARROW = 4
@@ -236,7 +238,7 @@ class ResearchPanel:
         cards_top = _TITLE_H + _BRANCH_H + _CARD_GAP
         self._viewport = pygame.Rect(_PADDING, cards_top, max(1, width - 2 * _PADDING),
                                      max(1, height - cards_top - _PADDING))
-        pitch = max(66, (self._viewport.height + _CARD_GAP) // self._rows)
+        pitch = max(_MIN_CARD_H + _CARD_GAP, (self._viewport.height + _CARD_GAP) // self._rows)
         step = max(205, (self._viewport.width + _GUTTER) // self._columns)
         limits = (max(0, self._columns * step - _GUTTER - self._viewport.width),
                   max(0, self._rows * pitch - _CARD_GAP - self._viewport.height))

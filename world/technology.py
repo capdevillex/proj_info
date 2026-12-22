@@ -11,7 +11,9 @@ technologies acquises d'un royaume s'additionnent. Clés utilisées :
     growth_bonus         accélération de la croissance des villes (0.5 = +50 %)
     science_bonus        multiplicateur de science (0.25 = +25 %)
     attack_bonus         multiplicateur d'attaque des unités
+    naval_attack_bonus   bonus d'attaque réservé aux bateaux
     defense_bonus        multiplicateur de défense des unités
+    supply_range_bonus   tuiles supplémentaires de portée du ravitaillement
     movement_bonus       points de mouvement supplémentaires
     vision_bonus         tuiles de vision supplémentaires pour les unités
 """
@@ -62,6 +64,10 @@ _TECHNOLOGIES = [
         "philosophie", "Philosophie", "Économie", 900, ("ecriture", "monnaie"),
         "+50 % de science", {"science_bonus": 0.5},
     ),
+    Technology(
+        "astronomie", "Astronomie", "Économie", 300, ("navigation",),
+        "+10 % de science", {"science_bonus": 0.10},
+    ),
     # Militaire
     Technology(
         "forge", "Forge", "Militaire", 25, (),
@@ -75,17 +81,27 @@ _TECHNOLOGIES = [
         "tactique", "Tactique", "Militaire", 1600, ("armures", "ecriture"),
         "+15 % d'attaque", {"attack_bonus": 0.15},
     ),
+    Technology(
+        "intendance", "Intendance", "Militaire", 350, ("armures",),
+        "+1 tuile de portée du ravitaillement et +10 % de défense",
+        {"supply_range_bonus": 1, "defense_bonus": 0.10},
+    ),
     # Exploration
     Technology(
         "cartographie", "Cartographie", "Exploration", 20, (),
         "+1 tuile de vision pour les unités", {"vision_bonus": 1},
     ),
     Technology(
+        "navigation", "Navigation", "Exploration", 100, ("cartographie",),
+        "+1 tuile de vision pour toutes les unités et +20 % d'attaque pour les bateaux",
+        {"vision_bonus": 1, "naval_attack_bonus": 0.20},
+    ),
+    Technology(
         "equitation", "Équitation", "Exploration", 300, ("cartographie",),
         "+1 point de mouvement", {"movement_bonus": 1},
     ),
     Technology(
-        "logistique", "Logistique", "Exploration", 1800, ("equitation", "monnaie"),
+        "logistique", "Logistique", "Exploration", 1300, ("equitation", "monnaie"),
         "+1 point de mouvement", {"movement_bonus": 1},
     ),
 ]

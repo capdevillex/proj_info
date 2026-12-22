@@ -10,6 +10,7 @@ from collections import deque
 
 from core.game_state import GameState
 from core.systems.movement import Movement
+from world.technology import kingdom_effect
 from world.unit import Unit
 
 
@@ -50,7 +51,8 @@ class Logistics:
 
         # Rayonnement autour du réseau
         frontier = supplied
-        for _ in range(Logistics.SUPPLY_RANGE):
+        radius = Logistics.SUPPLY_RANGE + int(kingdom_effect(state, kingdom_id, "supply_range_bonus"))
+        for _ in range(radius):
             frontier = {n for tile_id in frontier for n in tiles[tile_id].neighbors} - supplied
             supplied = supplied | frontier
 

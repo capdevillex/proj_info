@@ -139,7 +139,10 @@ class Combat:
         defense = defender.BASE_DEFENSE
 
         # Bonus technologiques
-        attack  *= kingdom_effect(state, attacker.owner, "attack_bonus", 1.0)
+        attack_factor = kingdom_effect(state, attacker.owner, "attack_bonus", 1.0)
+        if attacker.unit_type == UnitType.BOAT:
+            attack_factor += kingdom_effect(state, attacker.owner, "naval_attack_bonus")
+        attack *= attack_factor
         defense *= kingdom_effect(state, defender.owner, "defense_bonus", 1.0)
 
         # Modificateur de type (triangle d'or (non))

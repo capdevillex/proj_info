@@ -9,6 +9,7 @@ from core.persistence import save_game, load_game
 from world.city import City
 from world.construction import Farm, Road
 from world.kingdom import Kingdom
+from world.technology import TECH_TREE
 from world.unit import Unit, UnitType
 
 
@@ -116,6 +117,16 @@ class TestRoundTrip:
         assert kingdom.researched == {"agriculture"}
         assert kingdom.current_research == "irrigation"
         assert kingdom.research_progress > 0
+
+    def test_resume_astronomy_after_navigation(self, game, path):
+        kingdom = game.state.get_kingdom(0)
+        kingdom.researched |= {"cartographie", "navigation"}
+        assert game.start_research(0, "astronomie")
+        kingdom.research_progress = TECH_TREE["astronomie"].cost - 1
+        save_game(game.state, path)
+        loaded = load_game(path)
+        GameEngine(loaded).end_turn()
+        assert {"navigation", "astronomie"} <= loaded.get_kingdom(0).researched
 
     def test_new_ids_do_not_collide(self, game, path):
         save_game(game.state, path)
