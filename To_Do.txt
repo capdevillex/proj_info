@@ -1,14 +1,26 @@
+-----------EN COURS------------
+
+Économie (agent externe, branche todo/entrepots)
+    Inventaire par ville (20 par ressource, 100 or) et entrepôts à trois niveaux
+    Bonus par niveau de +10/+20/+35 par ressource et +25/+50/+75 or
+    Conversion en or selon la population et les réserves minimales choisies
+    Transferts automatiques par marchand et constructions payées par la ville la plus proche
+
 -----------A FAIRE-------------
 
-Refonte graphique (textures des terrains, meilleurs sprites, performances)
+Vérifier en jeu la lisibilité à faible zoom et autour des villes denses
+Vérifier la mise à l’échelle de l’interface sur un écran 4K sous Wayland
 
-Équilibrage, suite :
-    La victoire par richesse domine entre IA bien gérées
-    Donner un emploi au bois et à la pierre en fin de partie
-    Artillerie trop faible à prix égal
-    Renforcer le profil d'IA scientifique
+Équilibrage à vérifier après la refonte de l’économie
+    Mesurer la fréquence des victoires par richesse entre IA
+    Vérifier les dépenses de matériaux en partie humaine (départs sans fer et débouchés du bois et de la pierre en fin de partie)
+    Mesurer l’efficacité de l’artillerie au regard de son coût
+    Évaluer le profil d’IA scientifique
 
 ----------FAIT-----------------
+
+Sprite du marchand et recoloration selon le royaume
+Navigation, Astronomie et Intendance avec effets en jeu et évaluation par les IA
 
 V : Fenêtre basique
 V : Génération procédurale de la carte
@@ -54,6 +66,7 @@ Point de vue Admin/Joueur (F1) pour déplacer et placer les ennemis
 Système de sauvegarde de partie
 Dessins de même taille
 Recherche et arbre technologique (T)
+Arbre des technologies organisé par prérequis, avec des liens entre branches
 Combat avancé : modificateurs de terrain, spécialisation des unités
 Attrition logistique (distance à une route ou une ville)
 Population des villes
@@ -62,7 +75,11 @@ IA basique et cités-états
 IA plus complète, puis IA par utilité avec un style par royaume
 Banc d'essai et réglage automatique des IA (tools/)
 UI avancée : infobulles, notifications, panneau de recherche
+Refonte graphique intégrée (textures des terrains, sprites recolorés, couches du monde mises en cache)
+Mise à l’échelle de l’interface et réglages avec F7 et F8
+Optimisation mesurée de la génération de carte, des trajets, de la vision et du rendu
 Équilibrage des unités, des villes et de l'économie
+Coûts en matériaux pour les unités et plafonds de collecte par royaume
 Conditions de victoire : domination, technologie, richesse
 Événements aléatoires
 Multijoueur local
