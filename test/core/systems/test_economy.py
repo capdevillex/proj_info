@@ -5,7 +5,7 @@ from world.city import City
 from world.construction import University
 from world.unit import Soldier, Colon
 from world.resources import Resource
-from core.systems.economy import Economy
+from core.systems.economy import UNPAID_DAMAGE_RATIO, UNPAID_MIN_HP, Economy
 from helpers import make_tile, MockMap, MockGameState
 
 
@@ -144,6 +144,47 @@ class TestEconomyUpdate:
         state.player_resources[0]["gold"] = 5
         econ.update(state)
         assert state.player_resources[0]["gold"] == 0
+
+
+class TestUnpaidUpkeep:
+    """Une solde impayée affaiblit l'armée sans jamais la détruire."""
+
+    def make_state(self, *units, gold=0, cities=True):
+        state = make_state_with_cities(units=list(units), cities=[make_city_mock()] if cities else [])
+        state.player_resources[0]["gold"] = gold
+        return state
+
+    def test_paid_army_keeps_its_health(self):
+        unit = Soldier(0, owner=0)
+        Economy().process_upkeep(self.make_state(unit, gold=Soldier.UPKEEP_COST))
+        assert unit.hp == Soldier.BASE_HP
+
+    def test_damage_follows_the_unpaid_share(self):
+        nothing_paid, half_paid = Soldier(0, owner=0), [Soldier(0, owner=0), Soldier(1, owner=0)]
+        Economy().process_upkeep(self.make_state(nothing_paid))
+        Economy().process_upkeep(self.make_state(*half_paid, gold=Soldier.UPKEEP_COST))
+        assert nothing_paid.hp == pytest.approx(Soldier.BASE_HP * (1 - UNPAID_DAMAGE_RATIO))
+        for unit in half_paid:
+            assert unit.hp == pytest.approx(Soldier.BASE_HP * (1 - UNPAID_DAMAGE_RATIO / 2))
+
+    def test_long_bankruptcy_never_kills(self):
+        unit = Soldier(0, owner=0)
+        state = self.make_state(unit)
+        for _ in range(50):
+            Economy().process_upkeep(state)
+        assert unit.hp == UNPAID_MIN_HP and state.units == [unit]
+
+    def test_kingdom_without_a_city_is_spared(self):
+        unit = Soldier(0, owner=0)
+        Economy().process_upkeep(self.make_state(unit, cities=False))
+        assert unit.hp == Soldier.BASE_HP
+
+    def test_colons_and_other_kingdoms_are_spared(self):
+        colon, rival = Colon(0, owner=0), Soldier(1, owner=1)
+        state = self.make_state(colon, rival)
+        state.player_resources[1] = {"gold": 10}
+        Economy().process_upkeep(state)
+        assert colon.hp == Colon.BASE_HP and rival.hp == Soldier.BASE_HP
 
 
 class TestProcessPopulation:

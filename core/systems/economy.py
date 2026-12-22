@@ -1,6 +1,10 @@
 from core.game_state import GameState
 from core.systems.events import apply_to_production
 
+# Part des PV maximums que perd une unité armée quand rien de l'entretien n'est payé
+UNPAID_DAMAGE_RATIO = 0.10
+UNPAID_MIN_HP = 1  # une solde impayée affaiblit, elle ne tue pas
+
 
 class Economy:
     def update(self, game_state: GameState):
@@ -43,7 +47,10 @@ class Economy:
         Prélève l'entretien (en or) des unités et bâtiments de chaque royaume, joueur comme IA.
 
         Règle de faillite : l'or ne descend jamais sous 0. Un royaume incapable de
-        payer vide son trésor, sans dette reportée sur les tours suivants.
+        payer vide son trésor, sans dette reportée sur les tours suivants, mais ses
+        unités armées s'affaiblissent à proportion de ce qui manque (UNPAID_DAMAGE_RATIO).
+        Les colons sont épargnés, ainsi que les royaumes sans ville, qui n'ont pas de
+        revenus (même exemption que pour l'attrition).
         """
         upkeep = {}
         for unit in game_state.units:
@@ -53,10 +60,23 @@ class Economy:
             amount = city.get_constructions_upkeep(game_state.map)
             upkeep[city.owner] = upkeep.get(city.owner, 0) + amount
 
+        settled = {city.owner for city in game_state.cities}
         for owner, amount in upkeep.items():
             resources = game_state.player_resources.get(owner)
-            if resources is not None:
-                resources["gold"] = max(0, resources["gold"] - amount)
+            if resources is None:
+                continue
+            missing = amount - resources["gold"]
+            resources["gold"] = max(0, -missing)
+            if missing > 0 and owner in settled:
+                self._weaken_unpaid_units(game_state, owner, missing / amount)
+
+    @staticmethod
+    def _weaken_unpaid_units(game_state: GameState, owner: int, unpaid_share: float) -> None:
+        """Retire des PV aux unités armées d'un royaume, selon la part impayée (0 à 1)."""
+        for unit in game_state.units:
+            if unit.owner == owner and unit.BASE_ATTACK > 0:
+                damage = unit.BASE_HP * UNPAID_DAMAGE_RATIO * unpaid_share
+                unit.hp = max(min(unit.hp, UNPAID_MIN_HP), unit.hp - damage)
 
     def process_city_production(self, game_state: GameState):
         """
