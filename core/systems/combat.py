@@ -46,6 +46,11 @@ class Combat:
         UnitType.ARCHER: {Biome.MOUNTAIN: 1.25},  # Tir en hauteur
     }
 
+    # Part des dégâts qui traverse un fort construit sur la tuile du défenseur.
+    # Appliquée après le plancher, pour protéger même une unité déjà bien défendue.
+    FORT_NAME = "Fort"
+    FORT_DAMAGE_MODIFIER = 0.6
+
     # Part de l'attaque toujours infligée, même contre une défense supérieure :
     # sans ce plancher, deux soldats (8 - 8) ne pourraient jamais se blesser.
     MIN_DAMAGE_RATIO = 0.25
@@ -87,12 +92,18 @@ class Combat:
 
         return result
 
+    @staticmethod
+    def has_fort(tile):
+        """Indique si un fort est construit sur la tuile."""
+        return any(c.name == Combat.FORT_NAME for c in tile.constructions)
+
     def compute_damage(self, state, attacker, defender):
         """
         Calcule les dégâts infligés, sans effet de bord.
 
         Formule : damage = max(attack - defense * terrain, attack * MIN_DAMAGE_RATIO)
-                           * type_modifier * unit_terrain_modifier * hp_ratio
+                           * type_modifier * unit_terrain_modifier
+                           * fort_modifier * hp_ratio
 
         Author : Victor, multiple changes by Xavier
         """
@@ -122,12 +133,17 @@ class Combat:
             bonus = self.POSITION_TERRAIN_BONUS.get(attacker.unit_type, {})
             unit_terrain_modifier *= bonus.get(attacker_tile.biome, 1.0)
 
+        # Protection d'un fort sur la tuile du défenseur
+        fort_modifier = 1.0
+        if defender_tile and self.has_fort(defender_tile):
+            fort_modifier = self.FORT_DAMAGE_MODIFIER
+
         # Modificateur de santé
         hp_ratio = attacker.hp / attacker.BASE_HP
 
         # Formule finale
         raw_damage = max(attack - defense * terrain_modifier, attack * self.MIN_DAMAGE_RATIO)
-        return raw_damage * type_modifier * unit_terrain_modifier * hp_ratio
+        return raw_damage * type_modifier * unit_terrain_modifier * fort_modifier * hp_ratio
 
     def execute_dash(self, state, unit, target_tile_id):
         """

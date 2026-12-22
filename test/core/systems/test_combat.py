@@ -2,6 +2,7 @@
 import pytest
 from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby, Boat
 from world.biome import Biome
+from world.construction import Construction, Farm
 from core.systems.combat import Combat
 from helpers import make_tile, make_linear_map, MockMap, MockGameState
 
@@ -201,6 +202,30 @@ class TestUnitTerrainBonus:
         assert naval == pytest.approx((Boat.BASE_ATTACK - Boat.BASE_DEFENSE * 0.8) * 1.25)
         coastal = self.damage(combat, Boat, Colon, Biome.WATER, Biome.PLAIN)
         assert coastal == pytest.approx(Boat.BASE_ATTACK - Colon.BASE_DEFENSE)
+
+
+#  Fort
+
+class TestFort:
+    @pytest.mark.parametrize("dfn_cls", [Colon, Soldier])
+    def test_fort_protects_defender(self, combat, dfn_cls):
+        """Le fort protège aussi quand le plancher de dégâts s'applique (Soldier)."""
+        atk, dfn = Soldier(tile_id=0, owner=0), dfn_cls(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        tile = state.map.tiles[1]
+        base = combat.compute_damage(state, atk, dfn)
+        tile.constructions.append(Construction("Fort", {}, tile))
+        dmg = combat.compute_damage(state, atk, dfn)
+        assert dmg == pytest.approx(base * Combat.FORT_DAMAGE_MODIFIER)
+
+    def test_fort_under_attacker_and_other_buildings_do_not_protect(self, combat):
+        atk, dfn = Soldier(tile_id=0, owner=0), Colon(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        base = combat.compute_damage(state, atk, dfn)
+        tiles = state.map.tiles
+        tiles[0].constructions.append(Construction("Fort", {}, tiles[0]))
+        tiles[1].constructions.append(Farm(tiles[1]))
+        assert combat.compute_damage(state, atk, dfn) == pytest.approx(base)
 
 
 #  can_attack
