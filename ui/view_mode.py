@@ -56,6 +56,14 @@ def visible_tile_ids(state, tile_ids) -> set:
     return {tile_id for tile_id in tile_ids if is_tile_visible(state, tile_id)}
 
 
+def is_kingdom_known(state, kingdom_id: int) -> bool:
+    """Le joueur courant peut lire le nom de ce royaume : il l'a rencontré, ou voit toute la carte."""
+    if kingdom_id == state.current_player or not getattr(state, "use_fow", False):
+        return True
+    diplomacy = getattr(state, "diplomacy", None)
+    return diplomacy is None or diplomacy.knows(state.current_player, kingdom_id)
+
+
 # --- Royaume propriétaire des unités ennemies placées ---
 
 

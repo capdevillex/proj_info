@@ -32,6 +32,7 @@ from core.game_state import GameState
 from core.map_size import MapSize
 from core.new_game import LIMITS, GameSettings
 from core.persistence import load_game, save_game
+from core.relations import Proposal, Status, are_hostile
 from core.systems.events import GameEvent
 from core.systems.logistics import Logistics
 from core.systems.movement import Movement
@@ -502,7 +503,8 @@ def hud_fits_every_window():
             ui.update_positions(*size)
             ui.draw(screen, UnitType.ARTILLERY, (0, 0))
             status = pygame.Rect(0, size[1] - gc.STATUS_H, size[0], gc.STATUS_H)
-            rects = [b.rect for b in (*ui._sidebar_buttons(), ui.quit_button, ui.next_turn_button)]
+            rects = [b.rect for b in (*ui._sidebar_buttons(), ui.quit_button, ui.next_turn_button,
+                                      ui.diplomacy_button)]
             rects += [ui._turn_indicator_rect(), status]
             if ui._sidebar_hints:  # sinon les raccourcis passent dans la barre de statut
                 top = ui._hints_top(len(ui._sidebar_hints))
@@ -1778,7 +1780,8 @@ def hatchings_differ_without_color():
 def _facing_a_soldier(game):
     """Un cavalier du joueur et un soldat ennemi à trois tuiles, en terrain découvert."""
     state, engine = game.state, game.engine
-    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    if state.get_kingdom(1) is None:
+        state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
     for unit in list(state.units):
         engine.remove_unit(unit)
     tiles = state.map.tiles
@@ -1851,6 +1854,8 @@ def enemy_zones_are_marked_and_explained():
     engine.remove_unit(foe)
     select(knight)
     assert _marked_tiles(game, selector) == around | {foe.tile_id}
+    assert tooltip(min(around))["Zone de contrôle"][0] == "Fort (inconnu)"
+    state.diplomacy.met[0] = {1}
     assert tooltip(min(around))["Zone de contrôle"][0] == "Fort (Barbares)"
     ring = next(t for t in around if tiles[t].neighbors & around)
     engine.remove_unit(knight)
@@ -1864,7 +1869,7 @@ def enemy_zones_are_marked_and_explained():
 
 
 def hidden_enemy_stops_and_is_announced():
-    """Arrêté par un ennemi caché, le joueur l'apprend à l'arrivée."""
+    """Arrêté par ce qu'il ne voyait pas, le joueur l'apprend à l'arrivée."""
     game = Game()
     state, tiles = game.state, game.state.map.tiles
     knight, foe = _facing_a_soldier(game)
@@ -1874,7 +1879,7 @@ def hidden_enemy_stops_and_is_announced():
     assert knight.tile_id in tiles[foe.tile_id].neighbors
     assert state.visibility >> foe.tile_id & 1
     assert not selector.is_unit_selected()
-    assert "ennemi jusque-là caché" in game.ui.notifications.messages[-1][0]
+    assert "jusque-là cachée" in game.ui.notifications.messages[-1][0]
 
 
 def control_marks_have_their_own_shapes():
@@ -2270,6 +2275,353 @@ def hotseat_through_the_real_loop():
     ]
 
 
+def _diplomatic_game(met=(1, 2), humans=1):
+    """Partie où le joueur connaît les royaumes `met` : 1 et 2 sont grands, 3 est une cité-état."""
+    game = Game()
+    state = game.state
+    game.found_player_city()
+    names = ("Barbares", "Nomades", "Raguse")
+    sites = [t for t in reversed(game.free_land_tiles()) if t.id not in state.cities[0].tile_ids]
+    for i, name in enumerate(names, 1):
+        is_ai = i >= humans
+        state.add_kingdom(Kingdom(i, name, (60 * i, 90, 200 - 40 * i), is_ai=is_ai,
+                                  is_city_state=i == 3))
+        state.add_city(City(f"Capitale {i}", i, sites[i * 25].id, state))
+        state.player_resources[i]["gold"] = 200
+    state.player_resources[0]["gold"] = 200
+    state.diplomacy.met[0] = set(met)
+    state.turn = 20
+    game.ui.update_positions(*SCREEN_SIZE)
+    return game
+
+
+def _diplomacy_zone(game, *key):
+    game.draw()
+    return game.ui.diplomacy.panel.zone_rect(key).center
+
+
+def _diplomatic_action(game, label):
+    """Position du bouton d'action qui porte ce libellé."""
+    game.draw()
+    panel = game.ui.diplomacy.panel
+    index = [action.label for action in panel._actions].index(label)
+    return panel.zone_rect(("action", index)).center
+
+
+def diplomacy_panel_lists_only_met_kingdoms():
+    """Un royaume jamais rencontré n'apparaît nulle part, pas même comme ennemi d'un autre."""
+    import ui.diplomacy_panel as module
+    game = _diplomatic_game(met=())
+    assert game.click(game.ui.diplomacy_button.rect.center) == "diplomacy_panel"
+    panel = game.ui.diplomacy.panel
+    game.draw()
+    assert panel.visible and panel._kingdoms == [] and panel.selected is None
+    game.state.diplomacy.met[0] = {1, 3}
+    written, original = [], module.draw_text
+    module.draw_text = lambda surface, text, *a, **k: written.append(text) or original(surface, text, *a, **k)
+    try:
+        panel.invalidate()
+        for kingdom_id in (1, 3):
+            game.click(_diplomacy_zone(game, "select", kingdom_id))
+            game.draw()
+            assert panel.selected == kingdom_id
+    finally:
+        module.draw_text = original
+    assert "Barbares" in written and "Raguse" in written
+    assert not any("Nomades" in text for text in written)
+
+
+def diplomacy_panel_acts_and_explains():
+    """Offrir, commercer et déclarer la guerre passent par le moteur ; un refus dit pourquoi."""
+    game = _diplomatic_game(met=(1, 3))
+    state, diplomacy, panel = game.state, game.engine.diplomacy, game.ui.diplomacy.panel
+    answers = ["Nous préférons la guerre", None, None]
+    game.engine.register_ai(SimpleNamespace(kingdom_id=1, answer=lambda *_: answers.pop(0)))
+    game.ui.toggle_diplomacy_panel()
+    peace = _diplomatic_action(game, "Proposer la paix")
+    assert game.click(peace) == "diplomacy_panel"
+    assert panel.reply == ("Refus de Barbares : Nous préférons la guerre", False)
+    game.draw()
+    assert "réessayez" in panel._actions[0].error
+    game.click(peace)  # impossible : rien n'est envoyé
+    assert len(answers) == 2
+    state.diplomacy.refusals.clear()
+    panel.invalidate()
+    game.click(_diplomatic_action(game, "Paix contre 50 or"))
+    assert not are_hostile(state, 0, 1) and state.player_resources[0]["gold"] == 150
+    assert any("Paix" in text for text, _ in game.ui.notifications.messages)
+    assert game.ui.diplomacy.pop_change() and not game.ui.diplomacy.pop_change()
+
+    game.click(_diplomatic_action(game, "Accord commercial"))
+    assert state.diplomacy.relation(0, 1).trade
+    game.draw()
+    assert "Trêve" in panel._actions[-1].error
+    state.turn = 40
+    war = _diplomatic_action(game, "Déclarer la guerre")
+    for confirm in (False, True):
+        game.click(war)
+        dialog = game.ui.diplomacy.dialog
+        game.draw()
+        assert dialog.visible and not are_hostile(state, 0, 1)
+        button = dialog.confirm_button if confirm else dialog.cancel_button
+        assert dialog.handle_event(
+            pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=button.rect.center))
+        assert not dialog.visible and are_hostile(state, 0, 1) is confirm
+
+    state.diplomacy.edit(0, 3).status = Status.PEACE
+    game.click(_diplomacy_zone(game, "select", 3))
+    game.click(_diplomatic_action(game, "Donner 25 or"))
+    assert state.diplomacy.influence[0, 3] == gc.GIFT_INFLUENCE
+    assert diplomacy.pop_news(0) == []
+
+
+def diplomacy_panel_fits_every_window():
+    """À toutes les échelles, chaque zone visible est dans le panneau, à part des autres."""
+    import ui.diplomacy_panel as module
+    sizes = sorted({logical_size(window, scale) for scale in SCALES
+                    for window in ((888, 500), (1366, 768), (1920, 1080), (3840, 2160))})
+    game = _diplomatic_game(met=(1, 2, 3))
+    state, panel = game.state, game.ui.diplomacy.panel
+    for kingdom in state.kingdoms:
+        kingdom.name = f"Saint-Empire de Constantinople {kingdom.kingdom_id}"
+    state.diplomacy.edit(0, 2).status = Status.ALLIANCE
+    state.diplomacy.edit(0, 3).status = Status.PEACE
+    state.diplomacy.proposals = [Proposal("peace", 1, 0, gold=50)]
+    written, original = [], module.draw_text
+
+    def spy(surface, *args, **kwargs):
+        clip = surface.get_clip()
+        written.append(original(surface, *args, **kwargs).clip(clip))
+        return written[-1]
+
+    game.ui.toggle_diplomacy_panel()
+    assert panel.selected == 1  # l'offre reçue est montrée d'abord
+    module.draw_text = spy
+    try:
+        for size in sizes:
+            game.ui.update_positions(*size)
+            area = pygame.Rect(
+                gc.SIDEBAR_WIDTH, 0, size[0] - gc.SIDEBAR_WIDTH, size[1] - gc.STATUS_H)
+            for selected in (1, 2, 3):
+                panel._select(selected)
+                for notches in (0, -100):
+                    screen = pygame.Surface(size)
+                    game.ui.draw(screen, UnitType.SOLDIER, (0, 0))
+                    panel._mouse = panel.rect.right - 60, panel.rect.centery
+                    panel.scroll(notches)
+                    panel._drawn_key = None
+                    written.clear()
+                    game.ui.draw(screen, UnitType.SOLDIER, (0, 0))
+                    assert area.contains(panel.rect), (size, panel.rect)
+                    inside, seen = pygame.Rect((0, 0), panel.rect.size), []
+                    texts = [r for r in written if r.width and r.height]
+                    assert all(inside.contains(r) for r in texts), size
+                    for i, rect in enumerate(texts):
+                        assert rect.inflate(0, -8).collidelist(
+                            [r.inflate(0, -8) for r in texts[:i]]) == -1, (size, selected, rect)
+                    for key, zone in panel._zones.items():
+                        column = "list" if key[0] == "select" else "detail"
+                        visible = zone if key[0] in ("close", "scroll") else zone.clip(panel._views[column])
+                        if visible.width and visible.height:
+                            assert inside.contains(visible), (size, key)
+                            assert visible.collidelist(seen) == -1, (size, key)
+                            seen.append(visible)
+                            assert panel.zone_at(visible.move(panel.rect.topleft).center) == key
+    finally:
+        module.draw_text = original
+
+
+def diplomacy_panel_blocks_the_map():
+    """Aucun clic ne traverse le panneau ni la confirmation ; un clic à côté ferme le panneau."""
+    game = _diplomatic_game()
+    ui, panel = game.ui, game.ui.diplomacy.panel
+    outside = (gc.SIDEBAR_WIDTH + 5, 600)
+    assert not ui.is_mouse_over_ui(outside)
+    assert ui.is_mouse_over_ui(ui.diplomacy_button.rect.center)
+    ui.toggle_diplomacy_panel()
+    game.draw()
+    assert ui.is_mouse_over_ui(outside)
+    assert game.click((panel.rect.x + 2, panel.rect.bottom - 3)) == "diplomacy_panel" and panel.visible
+    picture = panel._surface
+    game.draw()
+    assert panel._surface is picture  # rien n'est refait sans changement
+    assert game.click(outside) == "diplomacy_panel" and not panel.visible
+    ui.toggle_inventory_panel()
+    ui.toggle_diplomacy_panel()
+    assert panel.visible and not ui.inventory_panel.visible
+    ui.toggle_research_panel()
+    assert ui.research_panel.visible and not panel.visible
+    ui.toggle_research_panel()
+    game.state.diplomacy.edit(0, 1).status = Status.PEACE
+    ui.diplomacy.ask_war(0, 1)
+    assert ui.diplomacy.dialog.visible and ui.is_mouse_over_ui(outside)
+    for event in (pygame.event.Event(pygame.MOUSEWHEEL, y=1), *_key(pygame.K_SPACE)):
+        assert ui.diplomacy.dialog.handle_event(event)
+    assert ui.diplomacy.dialog.visible
+
+
+def attacking_a_peaceful_kingdom_asks_first():
+    """Dans la vraie boucle : le clic ouvre une confirmation, Échap renonce, Entrée attaque."""
+    game = _diplomatic_game(met=(1,))
+    state = game.state
+    tile = next(t for t in game.free_land_tiles() if any(
+        not state.map.tiles[n].is_water() and not state.map.tiles[n].units for n in t.neighbors))
+    near = next(n for n in tile.neighbors
+                if not state.map.tiles[n].is_water() and not state.map.tiles[n].units)
+    mine = game.engine.spawn_unit(UnitType.SOLDIER, tile.id, 0)
+    other = game.engine.spawn_unit(UnitType.SOLDIER, near, 1)
+    state.diplomacy.edit(0, 1).status = Status.PEACE
+    seen, managers = [], []
+
+    def watch(ui):
+        managers[:] = [ui]
+        seen.append((ui.diplomacy.dialog.visible, are_hostile(state, 0, 1), other.hp < other.BASE_HP))
+
+    def click(unit):
+        return lambda: _mouse_event(managers[0], 1, _tile_pos(managers[0], state.map.tiles[unit.tile_id]))
+
+    _play([game], [[], click(mine), click(other), _key(pygame.K_SPACE), _key(pygame.K_ESCAPE),
+                   click(other), _key(pygame.K_RETURN), []], watch)
+    assert seen[3:9] == [
+        (True, False, False), (True, False, False), (False, False, False), (True, False, False),
+        (False, True, True), (False, True, True),
+    ], seen
+    assert state.turn == 20
+
+
+def offers_wait_for_the_other_human():
+    """L'offre du premier joueur s'ouvre d'elle-même au tour du second, qui y répond."""
+    game = _diplomatic_game(met=(1,), humans=2)
+    state, ui, selector = game.state, game.ui, UnitSelector()
+    state.kingdoms[0].is_ai = False
+    ui.toggle_diplomacy_panel()
+    game.click(_diplomatic_action(game, "Proposer la paix"))
+    assert ui.diplomacy.panel.reply == ("Offre envoyée : réponse à son prochain tour", True)
+    assert are_hostile(state, 0, 1) and not ui.diplomacy.pending()
+    for kingdom in state.kingdoms:
+        kingdom.current_research = "forge"
+    ui.confirm_end_turn = lambda: True
+    main._end_turn(ui, selector)
+    assert state.current_player == 1 and ui.handoff.visible
+    panel = ui.diplomacy.panel
+    assert panel.visible and panel.selected == 0 and ui.diplomacy.button_label().endswith("1 offre")
+    del ui.confirm_end_turn
+    panel.close()
+    assert not ui.confirm_end_turn() and "offre attend" in ui._end_turn_warning
+    ui.toggle_diplomacy_panel()
+    game.click(_diplomacy_zone(game, "accept", 0))
+    assert not are_hostile(state, 0, 1) and not ui.diplomacy.pending()
+    ui.confirm_end_turn = lambda: True
+    main._end_turn(ui, selector)
+    assert state.current_player == 0 and not panel.visible
+    assert any("Paix entre" in text for text, _ in ui.notifications.messages)
+
+
+def tooltips_tell_the_relation():
+    """Les infobulles disent la relation, et annoncent qu'une attaque déclarerait la guerre."""
+    game = _diplomatic_game(met=(1,))
+    state, ui = game.state, game.ui
+    state.use_fow = state.use_ti = False
+    city = state.get_cities_by_owner(1)[0]
+    tile = state.map.tiles[city.center_tile_id]
+    unit = game.engine.spawn_unit(UnitType.SOLDIER, tile.id, 1)
+    near = next(n for n in tile.neighbors if not state.map.tiles[n].is_water())
+    ui.selected_unit = game.engine.spawn_unit(UnitType.SOLDIER, near, 0)
+    ui.hovered_tile = tile
+    assert unit is not None
+    for status in Status:
+        state.diplomacy.edit(0, 1).status = status
+        ui.attackable_tiles = set()
+        sections = ui._tooltip_sections((600, 300))
+        texts = [text for section in sections for text, _ in section.lines]
+        assert texts.count(f"Relation : {status.value.lower()}") == 2
+        assert ("Il faudrait déclarer la guerre" in texts) is (status is not Status.WAR)
+
+
+def zones_follow_the_relations():
+    """Dans la vraie boucle : pas de zone en paix, et dès la guerre déclarée elle est là."""
+    game = _diplomatic_game(met=(1,))
+    state, tiles = game.state, game.state.map.tiles
+    knight, foe = _facing_a_soldier(game)
+    around = tiles[foe.tile_id].neighbors
+    state.diplomacy.edit(0, 1).status = Status.PEACE
+    game.engine.spawn_unit(UnitType.SOLDIER, max(around - {min(around)}), 0)  # il voit l'ennemi
+    seen, managers = [], []
+
+    def watch(ui):
+        managers[:] = [ui]
+        marks = ui.renderer._control_marks._sites
+        ui.hovered_tile = tiles[min(around)]
+        titles = [s.title for s in ui._tooltip_sections((600, 300))] if ui.selected_unit else []
+        seen.append((are_hostile(state, 0, 1), bool(marks[0]), "Zone de contrôle" in titles))
+
+    def select():
+        return _mouse_event(managers[0], 1, _tile_pos(managers[0], tiles[knight.tile_id]))
+
+    def ask():
+        managers[0].diplomacy.ask_war(0, 1)
+        return []
+
+    _play([game], [[], select, [], ask, _key(pygame.K_RETURN), []], watch)
+    assert seen[3] == (False, False, False), seen
+    assert seen[-1] == (True, True, True), seen
+
+
+def fog_hides_the_names_of_unmet_kingdoms():
+    """Ni infobulle ni étiquette ne nomme un royaume non rencontré, même sur une tuile connue."""
+    game = _diplomatic_game(met=(1,))
+    state, tiles = game.state, game.state.map.tiles
+    known, unmet = (state.get_cities_by_owner(k)[0] for k in (1, 2))
+    state.use_fow = state.use_ti = True
+    state.discovered = (1 << len(tiles)) - 1
+    state.visibility = 0
+    captions, original = [], game.renderer._city_label
+    game.renderer._city_label = lambda city, color, owner_label="": (
+        captions.append(owner_label) or original(city, color, owner_label))
+    for city, shown in ((known, True), (unmet, False)):
+        tile = tiles[city.center_tile_id]
+        tile.constructions.append(Fort(tile))
+        near = next(t for t in tile.neighbors if not tiles[t].is_water())
+        unit = game.engine.spawn_unit(UnitType.SOLDIER, near, 0)
+        state.visibility = 0
+        game.ui.selected_unit, texts = unit, []
+        for hovered in (tile, tiles[near]):
+            game.ui.hovered_tile = hovered
+            texts += [t for s in game.ui._tooltip_sections((600, 300)) for t, _ in s.lines]
+        name = state.get_kingdom(city.owner).name
+        assert any(name in text for text in texts) is shown, texts
+        assert any(text.startswith("Fort (") for text in texts), texts
+    game.renderer.render_cities(game.screen, state, game.camera, 2)
+    assert "IA Barbares" in captions and "IA Nomades" not in captions and "?" in captions
+
+
+def right_click_never_declares_war():
+    """Sur une unité en paix, le clic droit n'attaque pas ; le clic gauche demande d'abord."""
+    game = _diplomatic_game(met=(1,))
+    state, tiles = game.state, game.state.map.tiles
+    city = state.cities[0]
+    site = next(tiles[t] for t in sorted(tiles[city.center_tile_id].neighbors)
+                if not tiles[t].is_water() and not tiles[t].units)
+    city.tile_ids.add(site.id)
+    near = next(t for t in site.neighbors if not tiles[t].is_water() and not tiles[t].units)
+    guest = game.engine.spawn_unit(UnitType.SOLDIER, site.id, 1)
+    mine = game.engine.spawn_unit(UnitType.SOLDIER, near, 0)
+    state.diplomacy.edit(0, 1).status = Status.PEACE
+    seen, managers = [], []
+
+    def watch(ui):
+        managers[:] = [ui]
+        seen.append((ui._context_menu_visible, ui.diplomacy.dialog.visible))
+
+    def click(button, tile_id):
+        return lambda: _mouse_event(managers[0], button, _tile_pos(managers[0], tiles[tile_id]))
+
+    _play([game], [[], click(1, near), click(3, site.id), _key(pygame.K_ESCAPE), click(1, near),
+                   click(1, site.id), click(3, site.id), []], watch)
+    assert (True, False) in seen and seen[-1] == (False, True), seen
+    assert not are_hostile(state, 0, 1) and guest.hp == guest.BASE_HP and mine.tile_id == near
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -2357,6 +2709,16 @@ SCENARIOS = {
         each_human_gets_their_own_notifications,
         eliminated_human_is_announced,
         hotseat_through_the_real_loop,
+        diplomacy_panel_lists_only_met_kingdoms,
+        diplomacy_panel_acts_and_explains,
+        diplomacy_panel_fits_every_window,
+        diplomacy_panel_blocks_the_map,
+        attacking_a_peaceful_kingdom_asks_first,
+        offers_wait_for_the_other_human,
+        tooltips_tell_the_relation,
+        zones_follow_the_relations,
+        fog_hides_the_names_of_unmet_kingdoms,
+        right_click_never_declares_war,
     )
 }
 

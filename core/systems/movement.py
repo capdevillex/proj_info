@@ -327,14 +327,24 @@ class Movement:
         return Movement._plan(game_state, unit, zone or ControlZone(game_state, unit.owner))[0]
 
     @staticmethod
+    def comes_within_reach(game_state: GameState, unit: Unit, tile_id: int) -> bool:
+        """Indique si une unité non volante irait ce tour-ci jusqu'à une tuile, droit de s'y arrêter ou non."""
+        zone = ControlZone(game_state, unit.owner)
+        return unit.can_move() and tile_id in Movement._spread(game_state, unit, zone)[0]
+
+    @staticmethod
+    def _spread(game_state: GameState, unit: Unit, zone: ControlZone) -> tuple:
+        """Résultat de _dijkstra pour ce que l'unité peut parcourir ce tour-ci."""
+        reach = unit.max_distance + kingdom_effect(game_state, unit.owner, "movement_bonus")
+        return Movement._dijkstra(
+            game_state.map, unit.tile_id, reach, unit.unit_type, unit.owner, zone
+        )
+
+    @staticmethod
     def _plan(game_state: GameState, unit: Unit, zone: ControlZone) -> tuple:
         """Tuiles accessibles à une unité terrestre ou navale, et {tuile: tuile précédente}."""
         map_ = game_state.map
-        max_distance = unit.max_distance + kingdom_effect(game_state, unit.owner, "movement_bonus")
-
-        distances, previous = Movement._dijkstra(
-            map_, unit.tile_id, max_distance, unit.unit_type, unit.owner, zone
-        )
+        distances, previous = Movement._spread(game_state, unit, zone)
 
         # Retourner toutes les tuiles accessibles
         reachable = set()
@@ -350,10 +360,6 @@ class Movement:
                 and not (game_state.discovered & (1 << tile_id))
             ):
                     continue
-
-            # On ne dépasse pas le mouvement max
-            if movement_cost > max_distance:
-                continue
 
             tile = map_.tiles[tile_id]
 

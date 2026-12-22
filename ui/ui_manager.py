@@ -6,6 +6,7 @@ Layout :
   - Barre de statut en bas, infos tuile survolée
   - Arbre des technologies, par-dessus la carte (touche T)
   - Inventaires de toutes les villes, par-dessus la carte (touche I)
+  - Diplomatie, par-dessus la carte (touche P, ou bouton sous l'indicateur de tour)
   - Bouton "Fin du tour" bas droite (grand, bien visible)
   - Indicateur tour / joueur , coin haut droit
 """
@@ -27,6 +28,7 @@ from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
 from ui.city_panel import CityPanel
 from ui.control_marks import control_sections
+from ui.diplomacy_desk import DiplomacyDesk
 from ui.glyphs import draw_glyph, glyph
 from ui.handoff_screen import HandoffScreen
 from ui.inventory_panel import InventoryPanel
@@ -194,6 +196,9 @@ class UIManager:
         )
         self._end_turn_warning = ""  # raisons de confirmer la fin du tour, vide sans demande
 
+        #  Bouton de la diplomatie, sous l'indicateur de tour
+        self.diplomacy_button = Button(x=0, y=0, width=200, height=26, text="Diplomatie (P)")
+
         #  Bouton Quitter
         self.quit_button = Button(
             x=0,
@@ -216,6 +221,7 @@ class UIManager:
         self.research_panel = ResearchPanel()
         self.inventory_panel = InventoryPanel()
         self.city_panel = CityPanel()
+        self.diplomacy = DiplomacyDesk(self)
         self.handoff = HandoffScreen()
         self.fps_value = 60.0
 
@@ -260,6 +266,7 @@ class UIManager:
         self._listen()
         self.close_construction_menu()
         self.inventory_panel.reset()
+        self.diplomacy.reset()
         self._enemy_owner = None
         self.notifications.clear()
         self.cancel_end_turn_confirmation()
@@ -294,6 +301,7 @@ class UIManager:
         self.set_view_mode(ViewMode.PLAYER)  # ferme aussi le menu et vide les caches du rendu
         self.research_panel.close()
         self.inventory_panel.reset()
+        self.diplomacy.reset()
         self.notifications.clear()
         self.renderer.clear_effects()
         self.tooltip.update(None, 0)
@@ -326,6 +334,7 @@ class UIManager:
         self.notify_completed_research()
         self.notify_events()
         self.notify_eliminations()
+        self.diplomacy.notify_round()
 
     def confirm_end_turn(self) -> bool:
         """Indique si le tour peut finir, ou demande d'abord au joueur de confirmer un oubli."""
@@ -350,10 +359,16 @@ class UIManager:
         if colons:
             reasons.append("un colon n'a pas bougé" if colons == 1
                            else f"{colons} colons n'ont pas bougé")
+        offers = self.diplomacy.pending()
+        if offers:
+            reasons.append("une offre attend votre réponse" if offers == 1
+                           else f"{offers} offres attendent votre réponse")
         if not reasons:
             return ""
         text = " et ".join(reasons)
         advice = "Espace pour confirmer."
+        if offers and len(reasons) == 1:
+            advice = f"P pour répondre, {advice}"
         if no_research and not colons:
             choose = "Cliquez une carte" if self.research_panel.visible else "T pour choisir"
             advice = f"{choose}, {advice}"
@@ -496,6 +511,8 @@ class UIManager:
         self.research_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.inventory_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.city_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
+        self.diplomacy.panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
+        self.diplomacy_button.rect.topright = sw - 12, self._turn_indicator_rect().bottom + 6
 
         # Fin du tour, bas droite
         self.next_turn_button.set_position(
@@ -548,6 +565,11 @@ class UIManager:
             button.update(mouse_pos, dt)
         self.next_turn_button.update(mouse_pos, dt)
         self.quit_button.update(mouse_pos, dt)
+        self.diplomacy.notify()  # rencontres et reconnaissances survenues pendant le tour
+        self.diplomacy_button.set_text(self.diplomacy.button_label())
+        self.diplomacy_button.primary = self.diplomacy.pending() > 0
+        self.diplomacy_button.update(mouse_pos, dt)
+        self.diplomacy.dialog.update(mouse_pos, dt)
 
         # Mettre à jour les boutons du menu contextuel
         if self._context_menu_visible:
@@ -593,6 +615,7 @@ class UIManager:
                 button.draw(screen)
         self.next_turn_button.draw(screen)
         self.quit_button.draw(screen)
+        self.diplomacy_button.draw(screen)
 
         # Menu contextuel, au-dessus des boutons qu'il peut recouvrir
         self._draw_context_menu(screen)
@@ -607,11 +630,16 @@ class UIManager:
         # Arbre des technologies, par-dessus la carte et ses boutons
         self.research_panel.draw(screen, self.game_engine.state, mouse_pos)
         self.inventory_panel.draw(screen, self.game_engine.state, mouse_pos, self._draw_cost)
+        self.diplomacy.panel.draw(screen, self.game_engine.state, mouse_pos)
 
         # Notifications, en haut de la carte, à gauche de l'indicateur de tour
         self.notifications.draw(
             screen, (cw + 12, 12, self._turn_indicator_rect().left - 12, sh - gc.STATUS_H - 12)
         )
+
+        if self.diplomacy.dialog.visible:
+            self.diplomacy.dialog.draw(screen)
+            return
 
         # Infobulle, au-dessus de tout le reste
         if self.tooltip.visible:
@@ -641,6 +669,9 @@ class UIManager:
         zone = self.inventory_panel.zone_at(mouse_pos)
         if zone is not None:
             return ("inventory", zone)
+        zone = self.diplomacy.panel.zone_at(mouse_pos)
+        if zone is not None:
+            return ("diplomacy", zone)
         # Ne pas masquer le menu ouvert avec l'infobulle des tuiles voisines
         if self._context_menu_visible or self.is_mouse_over_ui(mouse_pos):
             return None
@@ -677,6 +708,8 @@ class UIManager:
             return [technology_section(state, kingdom, TECH_TREE[tech_id])]
         if self.inventory_panel.contains(mouse_pos):
             return self.inventory_panel.tooltip(mouse_pos)
+        if self.diplomacy.panel.contains(mouse_pos):
+            return self.diplomacy.panel.tooltip(mouse_pos)
         if self.hovered_tile is None:
             return []
         sections = hover_sections(
@@ -687,7 +720,10 @@ class UIManager:
             is_out_of_supply=lambda unit: self.renderer.is_out_of_supply(state, unit),
         )
         sections += control_sections(state, self.hovered_tile, self.selected_unit)
-        if self.selected_unit is not None and self.hovered_tile.id in self.attackable_tiles:
+        if self.selected_unit is not None and (
+            self.hovered_tile.id in self.attackable_tiles
+            or self.diplomacy.peaceful_target(self.selected_unit, self.hovered_tile) is not None
+        ):
             sections += attack_sections(state, self.selected_unit, self.hovered_tile)
         return sections
 
@@ -1155,6 +1191,10 @@ class UIManager:
             self._click_inventory_panel(mouse_pos)
             return "inventory_panel"
 
+        if self.diplomacy.panel.contains(mouse_pos):
+            self.diplomacy.click_panel(mouse_pos)
+            return "diplomacy_panel"
+
         if self.city_panel.visible:
             if self.city_panel.contains(mouse_pos):
                 self._click_city_panel(mouse_pos)
@@ -1196,6 +1236,10 @@ class UIManager:
             self.toggle_inventory_panel()
             return "inventory_panel"
 
+        if self.diplomacy_button.is_clicked(mouse_pos):
+            self.toggle_diplomacy_panel()
+            return "diplomacy_panel"
+
         # Bouton de point de vue Joueur / Admin
         if self.view_mode_button.is_clicked(mouse_pos):
             return "toggle_view_mode"
@@ -1220,10 +1264,32 @@ class UIManager:
             self.inventory_panel.close()
             return "inventory_panel"
 
+        if self.diplomacy.panel.visible and not self._is_over_fixed_ui(mouse_pos):
+            self.diplomacy.panel.close()
+            return "diplomacy_panel"
+
         return None
+
+    def toggle_diplomacy_panel(self) -> None:
+        """Ouvre ou ferme l'écran de diplomatie."""
+        if self.diplomacy.panel.visible:
+            self.diplomacy.panel.close()
+        else:
+            self.open_diplomacy_panel()
+
+    def open_diplomacy_panel(self) -> None:
+        """Ouvre l'écran de diplomatie à la place des autres panneaux."""
+        self.research_panel.close()
+        self.inventory_panel.close()
+        self.city_panel.close()
+        self.close_construction_menu()
+        self.cancel_end_turn_confirmation()
+        self.update_positions(self.screen_width, self.screen_height)
+        self.diplomacy.panel.open(self.game_engine.state)
 
     def toggle_inventory_panel(self) -> None:
         """Ouvre ou ferme les inventaires du royaume."""
+        self.diplomacy.panel.close()
         self.research_panel.close()
         self.city_panel.close()
         self.close_construction_menu()
@@ -1233,7 +1299,7 @@ class UIManager:
 
     def close_panel(self) -> bool:
         """Ferme le panneau ouvert sur la carte ; False s'il n'y en a pas."""
-        for panel in (self.research_panel, self.inventory_panel, self.city_panel):
+        for panel in (self.research_panel, self.inventory_panel, self.city_panel, self.diplomacy.panel):
             if panel.visible:
                 panel.close()
                 return True
@@ -1244,10 +1310,14 @@ class UIManager:
         if self.inventory_panel.visible:
             self.inventory_panel.scroll(notches)
             return True
+        if self.diplomacy.panel.visible:
+            self.diplomacy.panel.scroll(notches)
+            return True
         return self.research_panel.visible
 
     def toggle_research_panel(self) -> None:
         """Ouvre ou ferme l'arbre des technologies."""
+        self.diplomacy.panel.close()
         self.inventory_panel.close()
         self.city_panel.close()
         self.close_construction_menu()
@@ -1332,10 +1402,11 @@ class UIManager:
     def is_mouse_over_ui(self, mouse_pos):
         """
         Retourne True si la souris est sur un élément d'interface, ou si l'arbre des
-        technologies ou les inventaires sont ouverts : ils bloquent toute la carte.
+        technologies, les inventaires ou la diplomatie sont ouverts : ils bloquent la carte.
         Author : Victor
         """
-        blocked = self.research_panel.visible or self.inventory_panel.visible
+        blocked = (self.research_panel.visible or self.inventory_panel.visible
+                   or self.diplomacy.panel.visible or self.diplomacy.dialog.visible)
         return blocked or self._is_over_fixed_ui(mouse_pos)
 
     def _is_over_fixed_ui(self, mouse_pos):
@@ -1355,6 +1426,8 @@ class UIManager:
         if self.next_turn_button.rect.collidepoint(mouse_pos):
             return True
         if self.quit_button.rect.collidepoint(mouse_pos):
+            return True
+        if self.diplomacy_button.rect.collidepoint(mouse_pos):
             return True
 
         # Indicateur de tour (haut droite)

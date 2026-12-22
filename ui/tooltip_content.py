@@ -9,15 +9,19 @@ import math
 from dataclasses import dataclass
 
 from config import GameConfig as gc
+from core.relations import are_hostile
 from core.systems.combat import Combat
 from core.systems.movement import Movement
 from core.systems.networks import network_of
 from core.systems.sea_routes import has_port, sea_reach, sea_routes_from
 from core.treasury import MATERIALS
+from ui.diplomacy_content import owner_color, relation_line
 from ui.labels import biome_label, kingdom_kind_label, names_label, resource_label, tile_resource_label, unit_label
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM
 from ui.sea_lanes import is_route_known
-from ui.view_mode import ViewMode, can_control, is_tile_known, is_tile_visible, visible_units
+from ui.view_mode import (
+    ViewMode, can_control, is_kingdom_known, is_tile_known, is_tile_visible, visible_units,
+)
 from world.city import BUILDING_TECH_BONUSES
 from world.technology import kingdom_effect
 from world.unit import UnitType
@@ -48,7 +52,9 @@ def _turns(count: int) -> str:
 
 
 def kingdom_name(state, owner: int) -> str:
-    """Nom du royaume, ou un nom générique s'il n'est pas enregistré."""
+    """Nom du royaume, ou un nom générique s'il n'est ni enregistré ni rencontré."""
+    if not is_kingdom_known(state, owner):
+        return "inconnu"
     for kingdom in getattr(state, "kingdoms", ()):
         if kingdom.kingdom_id == owner:
             return kingdom.name
@@ -56,8 +62,14 @@ def kingdom_name(state, owner: int) -> str:
 
 
 def _owner_line(state, owner: int) -> Line:
-    color = C_GREEN if owner == state.current_player else C_RED
-    return f"Royaume : {kingdom_name(state, owner)}", color
+    return f"Royaume : {kingdom_name(state, owner)}", owner_color(state, owner)
+
+
+def _relation_lines(state, owner: int) -> list[Line]:
+    """Relation du joueur courant avec un autre royaume, rien pour le sien."""
+    if owner == state.current_player or not is_kingdom_known(state, owner):
+        return []
+    return [relation_line(state, state.current_player, owner)]
 
 
 def city_owning_tile(state, tile_id: int):
@@ -104,7 +116,7 @@ def tile_section(state, tile, selected_unit=None) -> TooltipSection:
             lines += _sea_link_lines(state, tile)
     city = city_owning_tile(state, tile.id)
     if city is not None:
-        color = C_GREEN if city.owner == state.current_player else C_RED
+        color = owner_color(state, city.owner)
         lines.append((f"Territoire de {city.name}", color))
     lines.append(_movement_line(tile, selected_unit))
     if not is_tile_visible(state, tile.id):
@@ -135,6 +147,7 @@ def unit_section(
     attack_range = unit.attack_range
     lines = [
         _owner_line(state, unit.owner),
+        *_relation_lines(state, unit.owner),
         (
             f"PV : {max(0, math.ceil(unit.hp))}/{math.ceil(max_hp)}",
             C_RED if unit.hp <= max_hp * _LOW_HP_RATIO else C_TEXT,
@@ -165,12 +178,13 @@ def unit_section(
 def city_section(state, city, mode: ViewMode = ViewMode.PLAYER) -> TooltipSection:
     """Décrit une ville ; sa production n'apparaît que si on la contrôle."""
     kingdom = next((k for k in getattr(state, "kingdoms", ())
-                    if k.kingdom_id == city.owner), None)
-    color = C_GREEN if city.owner == state.current_player else C_RED
+                    if k.kingdom_id == city.owner and is_kingdom_known(state, city.owner)), None)
+    color = owner_color(state, city.owner)
     controlled = can_control(mode, city.owner, state.current_player)
     level = f"   Entrepôt niveau {city.warehouse}" if controlled and city.warehouse else ""
     lines = [
         (kingdom_kind_label(kingdom), color) if kingdom else _owner_line(state, city.owner),
+        *_relation_lines(state, city.owner),
         (f"Population : {city.population}{level}", C_TEXT),
         (f"Âge : {_turns(city.age)}", C_TEXT),
     ]
@@ -245,6 +259,11 @@ def attack_sections(state, attacker, tile) -> list[TooltipSection]:
     defender = next(iter(visible_units(state, tile)), None)
     if defender is None or defender.owner == attacker.owner or not attacker.unit_can_attack():
         return []
+    if not are_hostile(state, attacker.owner, defender.owner):
+        return [TooltipSection(
+            f"Attaquer avec {unit_label(attacker.unit_type)}",
+            (("Il faudrait déclarer la guerre", C_RED),), C_RED,
+        )]
 
     preview = Combat.preview_damage(state, attacker, defender)
     lines = [_damage_line("Dégâts infligés", preview["damage"], defender.hp, "mortels")]

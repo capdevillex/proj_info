@@ -118,19 +118,20 @@ class DiplomacyState:
 # ---------- Questions des autres systèmes ----------
 
 
-def _status(state, a: int, b: int) -> Status:
-    diplomacy = getattr(state, "diplomacy", None)  # absent des états de test
+def status_of(state, a: int, b: int) -> Status:
+    """Relation de deux royaumes ; guerre pour un état de test sans diplomatie."""
+    diplomacy = getattr(state, "diplomacy", None)
     return Status.WAR if diplomacy is None else diplomacy.relation(a, b).status
 
 
 def are_hostile(state, a: int, b: int) -> bool:
     """Indique si deux royaumes sont en guerre : la seule définition d'un ennemi dans le jeu."""
-    return a != b and _status(state, a, b) is Status.WAR
+    return a != b and status_of(state, a, b) is Status.WAR
 
 
 def are_allied(state, a: int, b: int) -> bool:
     """Indique si deux royaumes sont alliés, ou une cité-état et son protecteur."""
-    return a != b and _status(state, a, b) is Status.ALLIANCE
+    return a != b and status_of(state, a, b) is Status.ALLIANCE
 
 
 def friends_of(state, kingdom_id: int) -> FrozenSet[int]:

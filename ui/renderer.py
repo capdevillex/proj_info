@@ -9,6 +9,7 @@ import math
 import pygame
 
 from config import GameConfig as gc
+from core.relations import are_hostile
 from core.systems.logistics import Logistics
 from ui.animation import Animator, idle_lift, unit_shift
 from ui.animation_sprites import TransformCache, effect_image
@@ -18,7 +19,7 @@ from ui.control_marks import ControlMarks
 from ui.labels import kingdom_map_label
 from ui.sprites import load_image, scaled_team_image, shade, team_image
 from ui.terrain import PIXELS_PER_CELL
-from ui.view_mode import is_tile_known, visible_units
+from ui.view_mode import is_kingdom_known, is_tile_known, visible_units
 from ui.world_image import WorldImage, highlight_surface
 from world.unit import UnitType
 
@@ -390,7 +391,7 @@ class RenderPipeline:
                 screen.blit(sprite, rect)
                 self._draw_hp_bar(
                     screen, x, foot + 2 * factor, unit, factor,
-                    is_enemy=unit.owner != game_state.current_player,
+                    is_enemy=are_hostile(game_state, game_state.current_player, unit.owner),
                 )
                 if self.is_out_of_supply(game_state, unit):
                     self._draw_supply_icon(screen, rect, factor)
@@ -437,7 +438,7 @@ class RenderPipeline:
             if pose.grounded:
                 self._draw_hp_bar(
                     screen, x, foot + 2 * factor, unit, factor,
-                    is_enemy=unit.owner != game_state.current_player, hp=pose.hp,
+                    is_enemy=are_hostile(game_state, game_state.current_player, unit.owner), hp=pose.hp,
                 )
                 if self.is_out_of_supply(game_state, unit):
                     self._draw_supply_icon(screen, image.get_rect(center=center), factor)
@@ -497,7 +498,8 @@ class RenderPipeline:
                 tile.center[0] * tile_size, tile.center[1] * tile_size, cam.x, cam.y, cam.zoom
             )
             color = tuple(self.get_owner_color(game_state, city.owner))
-            kingdom = game_state.get_kingdom(city.owner)
+            known = is_kingdom_known(game_state, city.owner)
+            kingdom = game_state.get_kingdom(city.owner) if known else None
             label = self._city_label(city, color, owner_label=kingdom_map_label(kingdom))
             rect = label.get_rect(midbottom=(x, y - int(_CITY_LABEL_Y * scale)))
             if area.collidepoint(x, y):

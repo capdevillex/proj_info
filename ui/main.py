@@ -68,6 +68,7 @@ def _open_game(engine: GameEngine, ui_manager: UIManager, unit_selector: UnitSel
         ui_manager.hand_over()
     else:
         ui_manager.handoff.close()
+    ui_manager.diplomacy.notify_round()
 
 
 def _toggle_view_mode(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
@@ -116,6 +117,17 @@ def _select_unit(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector)
     unit_selector.attackable_tiles = visible_tile_ids(state, unit_selector.attackable_tiles)
 
 
+def _refresh_selection(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
+    """Recalcule ce que peut faire l'unité sélectionnée après un acte diplomatique."""
+    unit, state = unit_selector.selected_unit, ui_manager.game_engine.state
+    ui_manager.renderer.clear_cache()
+    if unit is None:
+        return
+    unit_selector.deselect_unit()
+    if unit in state.units:
+        _select_unit(unit, ui_manager, unit_selector)
+
+
 def _show_idle_colon(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
     """Sélectionne et montre un colon qui n'a pas bougé, sauf si l'un d'eux l'est déjà."""
     colons = ui_manager.idle_colons()
@@ -158,14 +170,14 @@ def _attack_tile(
 
 
 def _move_unit(ui_manager: UIManager, unit_selector: UnitSelector, tile_id: int) -> None:
-    """Déplace l'unité sélectionnée, et signale si un ennemi caché l'a arrêtée en chemin."""
+    """Déplace l'unité sélectionnée, et signale si le brouillard cachait de quoi l'arrêter."""
     unit = unit_selector.selected_unit
     if not ui_manager.game_engine.move_unit(unit, tile_id):
         return
     unit_selector.deselect_unit()
     if unit.tile_id != tile_id:
         ui_manager.notifications.push(
-            f"{unit_label(unit.unit_type)} : déplacement arrêté par un ennemi jusque-là caché",
+            f"{unit_label(unit.unit_type)} : trajet interrompu par une présence jusque-là cachée",
             "danger",
         )
 
@@ -245,6 +257,9 @@ def main():
                     ui_manager.center_on_kingdom(window_w, window_h)
                 continue
 
+            if ui_manager.diplomacy.dialog.handle_event(event):
+                continue
+
             # Touches non-verrouillées (toujours actives)
             if event.type == pygame.KEYDOWN:
                 if event.key != pygame.K_SPACE:
@@ -318,6 +333,8 @@ def main():
                     ui_manager.toggle_research_panel()
                 if event.key == pygame.K_i:
                     ui_manager.toggle_inventory_panel()
+                if event.key == pygame.K_p:
+                    ui_manager.toggle_diplomacy_panel()
                 if event.key == pygame.K_F1:
                     _toggle_view_mode(ui_manager, unit_selector)
 
@@ -387,6 +404,14 @@ def main():
                             # Vérifier si c'est la tuile de l'unité sélectionnée (désélectionner)
                             if hovered_tile.id == unit_selector.selected_unit.tile_id:
                                 unit_selector.deselect_unit()
+                            # Attaquer un royaume en paix demande d'abord de déclarer la guerre
+                            elif ui_manager.diplomacy.guard_attack(
+                                unit_selector.selected_unit, hovered_tile,
+                                lambda tile_id=hovered_tile.id, size=tile_size: _attack_tile(
+                                    ui_manager, unit_selector, tile_id, size
+                                ),
+                            ):
+                                pass
                             # Vérifier si on attaque une unité ennemie (tuile rouge)
                             elif unit_selector.is_tile_attackable(hovered_tile.id):
                                 _attack_tile(
@@ -420,6 +445,8 @@ def main():
             continue
 
         # -------- UPDATE --------
+        if ui_manager.diplomacy.pop_change():
+            _refresh_selection(ui_manager, unit_selector)
         camera.update(dt, gs.map, tile_size, window_w, window_h)
         ui_manager.update_positions(window_w, window_h)
         hovered_tile = None

@@ -41,16 +41,29 @@ Les prix des unités incluent désormais des matériaux. Une quantité rouge sig
 - Un fort fait de même sur les terres voisines, même sans garnison, pour le royaume qui possède le territoire. De plus, une unité armée ne passe pas d'une tuile qu'il contrôle à une autre : elle contourne la zone, ou entre dans le fort s'il est vide. Tant qu'elle l'occupe, le fort est neutralisé. Une unité sans autre issue passe quand même.
 - Les avions ignorent ces zones. Ni eux ni les colons n'en exercent.
 - Quand une unité est sélectionnée, les tuiles contrôlées par les ennemis visibles portent des points (unité) ou de petites croix (fort), et leur infobulle dit qui les contrôle. Un ennemi caché par le brouillard n'est pas annoncé : il arrête l'unité en chemin.
+- Seuls les royaumes avec qui vous êtes en guerre exercent une zone de contrôle contre vous. En paix, unités et forts se laissent traverser ; une déclaration de guerre rétablit leurs zones aussitôt.
 
 ## Économie
 
-- Un clic droit sur une tuile ouvre le menu de ce qu'on peut y faire (construire, gérer la ville, recruter, annexer), même si une unité s'y trouve. On ne recrute pas sur une tuile occupée. Déplacer et attaquer se font au clic gauche.
+- Un clic droit sur une tuile ouvre le menu de ce qu'on peut y faire (construire, gérer la ville, recruter, annexer), même si une unité s'y trouve. On ne recrute pas sur une tuile occupée. Déplacer et attaquer se font au clic gauche, qui demande confirmation si l'attaque déclare une guerre.
 - **I**, ou le bouton de la barre latérale, ouvre les inventaires de toutes vos villes : stocks et variation par tour, minimum à garder avant conversion en or (par inventaire ou partout à la fois), entrepôts à améliorer. Les pénuries à venir, les surplus perdus et les villes isolées y sont signalés.
 - Les villes d'un royaume reliées par une route continue partagent un même inventaire de nourriture, de bois, de pierre et de fer, dont la capacité est la somme des leurs. La route doit entrer dans le territoire de chacune, sans traverser celui d'un autre royaume.
 - Un port se bâtit sur une tuile terrestre au bord de l'eau, dans le territoire d'une ville. Comme une route, il ne prend pas la place d'un bâtiment. Deux ports d'un même royaume séparés par 3 tuiles d'eau au plus se relient d'eux-mêmes : la route maritime, tracée en pointillé, partage les inventaires comme une route. Elle ne change ni les déplacements ni le ravitaillement des unités.
 - L'or est commun à tout le royaume, même sans route.
 - Une dépense est payée par l'inventaire de la ville la plus proche, donc celui de son réseau, et par l'or du royaume.
 - Une ville prise emporte sa part des inventaires communs, proportionnelle à sa capacité.
+
+## Diplomatie
+
+**P**, ou le bouton sous l'indicateur de tour, ouvre l'écran de diplomatie : les royaumes que vous avez rencontrés, votre relation, ce que vous pouvez faire et, sinon, pourquoi.
+
+- **Guerre** : état de départ entre grands royaumes. La paix se négocie après 8 tours de guerre ; 50 or peuvent aider. Déclarer la guerre coûte 15 de réputation, et aucune ville de la victime ne peut être prise ce tour-là. Attaquer un royaume en paix demande d'abord confirmation.
+- **Paix** : trêve de 10 tours. Chacun traverse les unités, les forts et le territoire de l'autre, sans s'arrêter au centre de ses villes ni y bâtir. Les dégâts de zone épargnent ceux avec qui vous n'êtes pas en guerre.
+- **Alliance** : possible après 10 tours de paix, pour 10 tours au moins. Attaquer l'un, c'est attaquer l'autre, et chacun ravitaille les unités de l'autre. La vue n'est pas partagée. La rompre coûte 30 de réputation. À -25, plus aucune IA ne s'engage avec vous ; la réputation remonte de 1 par tour.
+- **Commerce** : en paix, un accord rapporte de l'or à chaque tour aux deux royaumes, contre 20 or perdus si la guerre éclate. Les matériaux s'échangent aussi contre de l'or, par lots de 10.
+- **Cités-états** : en paix avec tous au départ. Dons, commerce et ennemis abattus près d'elles donnent de l'influence : 20 ouvrent le commerce, 60 permettent de les protéger. Le protecteur touche 4 or par tour et se ravitaille chez elles, mais doit les défendre et garder 30 d'influence. En prendre une coûte cher en réputation et fâche les autres.
+
+La victoire par domination exige d'éliminer aussi ses alliés. À plusieurs joueurs, une offre attend le tour de l'autre ; sans réponse, elle est refusée. Une partie sauvegardée avant la diplomatie reprend avec tout le monde en guerre.
 
 ## Crédits graphiques
 

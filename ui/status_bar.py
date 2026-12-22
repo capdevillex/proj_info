@@ -1,7 +1,8 @@
 """Contenu de la barre de statut : fonctions pures, séparées du dessin."""
 
+from ui.diplomacy_content import owner_color
 from ui.labels import biome_label, tile_resource_label, unit_label
-from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_DIM
+from ui.palette import C_BLUE_ACC, C_GOLD, C_TEXT, C_TEXT_DIM
 from ui.view_mode import ViewMode, is_tile_known, is_tile_visible, visible_units
 
 
@@ -17,7 +18,7 @@ def tile_segments(state, tile) -> list[tuple[str, tuple]]:
     if tile.constructions:
         segments.append((f"[{', '.join(c.name for c in tile.constructions)}]", C_GOLD))
     for unit in visible_units(state, tile):
-        color = C_GREEN if unit.owner == state.current_player else C_RED
+        color = owner_color(state, unit.owner)
         segments.append((f"{unit_label(unit.unit_type)} (j{unit.owner + 1})", color))
     if not is_tile_visible(state, tile.id):
         segments.append(("hors de vue", C_TEXT_DIM))
@@ -32,6 +33,7 @@ def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
             "F1 : mode Joueur",
             "T : recherche",
             "I : inventaires",
+            "P : diplomatie",
             "Échap : désélectionner",
             "R : nouvelle carte",
             "F5/F9 : sauver/charger",
@@ -41,6 +43,7 @@ def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
         "Espace : fin du tour",
         "T : recherche",
         "I : inventaires",
+        "P : diplomatie",
         "F1 : mode Admin",
         "Échap : désélectionner",
         "R : nouvelle carte",

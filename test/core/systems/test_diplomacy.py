@@ -150,7 +150,7 @@ def test_no_alliance_with_the_enemy_of_an_ally(engine):
     state = engine.state
     set_status(state, 0, 1, Status.PEACE)
     set_status(state, 1, 2, Status.ALLIANCE)
-    assert "En guerre avec" in offer(engine, ALLIANCE).text
+    assert "Guerre entre" in offer(engine, ALLIANCE).text
 
 
 def test_breaking_an_alliance_is_possible_but_costly(engine):

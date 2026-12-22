@@ -56,6 +56,12 @@ def name_of(state, kingdom_id: int) -> str:
     return kingdom.name if kingdom else f"Royaume {kingdom_id + 1}"
 
 
+def known_name(state, viewer: int, kingdom_id: int) -> str:
+    """Nom d'un royaume pour un autre, sans révéler celui qu'il n'a pas rencontré."""
+    known = kingdom_id == viewer or state.diplomacy.knows(viewer, kingdom_id)
+    return name_of(state, kingdom_id) if known else "un royaume inconnu"
+
+
 def is_city_state(state, kingdom_id: int) -> bool:
     kingdom = state.get_kingdom(kingdom_id)
     return kingdom is not None and kingdom.is_city_state
@@ -147,7 +153,7 @@ def war_error(state, a: int, b: int) -> Optional[str]:
         if link.status is Status.ALLIANCE:
             return f"Défendu par {name_of(state, ally)}, votre allié"
         if link.status is Status.PEACE and state.turn < link.truce_until:
-            return f"Défendu par {name_of(state, ally)} : trêve jusqu'au tour {link.truce_until}"
+            return f"Défendu par {known_name(state, a, ally)} : trêve jusqu'au tour {link.truce_until}"
     return None
 
 
@@ -231,7 +237,8 @@ def _alliance_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
     for one, other in ((a, b), (b, a)):
         for ally in defenders_of(state, one):
             if are_hostile(state, ally, other):
-                return f"En guerre avec {name_of(state, ally)}, allié de {name_of(state, one)}"
+                whose = "votre allié" if one == a else f"allié de {name_of(state, one)}"
+                return f"Guerre entre {name_of(state, other)} et {known_name(state, a, ally)}, {whose}"
     return None
 
 
@@ -241,7 +248,7 @@ def _protection_error(state, a: int, city_state: int) -> Optional[str]:
     if protector is not None:
         needed = max(needed, influence(state, protector, city_state) + gc.INFLUENCE_TAKEOVER)
         if needed > gc.INFLUENCE_MAX:
-            return f"Fidèle à {name_of(state, protector)}"
+            return f"Fidèle à {known_name(state, a, protector)}"
     return f"Influence insuffisante : {mine}/{needed}" if mine < needed else None
 
 
