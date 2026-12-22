@@ -60,3 +60,21 @@ def add_city(state, owner: int, center: int, tiles=()):
     city.tile_ids.update(tiles)
     state.add_city(city)
     return city
+
+
+def make_advanced_game(map_, **params):
+    """Partie avec un seul royaume IA (id 1) contrôlé par AdvancedAI : (moteur, ia)."""
+    import random
+
+    from core.ai.advanced_ai import AdvancedAI
+    from core.game_engine import GameEngine
+
+    engine = GameEngine(make_state(map_, ai_kingdoms=1))
+    ai = AdvancedAI(1, params, rng=random.Random(0))
+    engine.register_ai(ai)
+    return engine, ai
+
+
+def discover_all(engine, kingdom_id: int = 1) -> None:
+    """Fait découvrir toute la carte à un royaume."""
+    engine.state.kingdom_discovered[kingdom_id] = (1 << len(engine.state.map.tiles)) - 1
