@@ -1,7 +1,7 @@
 from typing import Dict, Optional
 
 from core.game_state import GameState, TurnPhase
-from core.systems import Movement, Combat, Economy, Visibility, Research
+from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics
 from core.ai.base_ai import BaseAI
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.construction import CONSTRUCTION_CLASSES, available_constructions
@@ -199,6 +199,7 @@ class GameEngine:
 
         # Mettre à jour l'économie
         self.economy.update(self.state)
+        self._apply_attrition()
 
         # Faire avancer la recherche (après l'économie : les Universités dépendent du trésor)
         self.last_completed_research = self.research.update(self.state)
@@ -225,6 +226,12 @@ class GameEngine:
         print(f"\n{'='*50}")
         print(f"Début du tour {self.state.turn}")
         print(f"{'='*50}\n")
+
+    def _apply_attrition(self) -> None:
+        """Applique l'attrition logistique et retire les unités qui en meurent."""
+        for unit in Logistics.update(self.state):
+            print(f"💀 {unit.unit_type.name} {unit.id} succombe au manque de ravitaillement")
+            self.remove_unit(unit)
 
     # Gestion des villes
 

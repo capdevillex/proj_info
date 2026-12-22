@@ -1,8 +1,10 @@
 """Tests des effets du combat et de la logistique dans core/game_engine.py"""
 import pytest
 from world.biome import Biome
+from world.city import City
 from world.unit import UnitType, Soldier, Baby, Artillery
 from core.game_engine import GameEngine
+from core.systems.logistics import Logistics
 from helpers import make_linear_map, MockGameState
 
 
@@ -88,3 +90,24 @@ class TestBoatAndPlane:
         assert result["success"] is True
         assert target.hp < Soldier.BASE_HP
         assert result["counter_damage"] == 0  # hors de portée du soldat
+
+
+class TestAttrition:
+    def test_end_turn_removes_starved_unit(self):
+        # Assez loin pour que l'extension automatique de la ville n'y change rien
+        engine = GameEngine(EngineState(make_linear_map(20)))
+        engine.state.cities.append(City("Ville", 0, 0, engine.state))
+        starving = place(engine, Soldier, 19, owner=0, hp=1)
+        fed = place(engine, Soldier, 1, owner=0, hp=1)
+        for _ in range(Logistics.GRACE_TURNS):
+            engine.end_turn()
+        assert starving in engine.state.units
+        engine.end_turn()
+        assert engine.state.units == [fed]
+        assert not engine.state.map.tiles[19].has_units()
+
+    def test_no_attrition_before_first_city(self, engine):
+        unit = place(engine, Soldier, 4, owner=0)
+        for _ in range(10):
+            engine.end_turn()
+        assert unit.hp == Soldier.BASE_HP
