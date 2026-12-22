@@ -192,7 +192,6 @@ class Movement:
 
     @staticmethod
     def get_reachable_tiles(game_state: GameState, unit: Unit) -> set:
-        print("je suis select")
         """
         Récupère toutes les tuiles accessibles pour une unité donnée.
 
@@ -213,7 +212,6 @@ class Movement:
 
         # Utiliser Dijkstra au lieu du BFS simple
         if unit.FLY :
-            print("Bisous je m'envole")
             return Movement.get_reachable_tiles_fly(game_state,unit)
         else:
             max_distance = unit.max_distance + kingdom_effect(game_state, unit.owner, "movement_bonus")

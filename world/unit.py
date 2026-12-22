@@ -118,7 +118,6 @@ class Unit:
         visible_tiles = set()
         visible_tiles.add(self.tile_id)
         if self.SCOUT:
-                print("Je suis un scout")
                 for neighbor_id in map_.tiles[self.tile_id].neighbors:
                     visible_tiles.add(neighbor_id)
                     for neigh_of_neigh in map_.tiles[neighbor_id].neighbors:

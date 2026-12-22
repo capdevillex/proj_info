@@ -313,3 +313,17 @@ class TestCalculateMovementCost:
         map_ = MockMap(tiles)
         u = Soldier(tile_id=0, owner=0)
         assert Movement.calculate_movement_cost_to_tile(map_, u, 1) == -1
+
+
+#  Appels en masse par les IA : pas de sortie de débogage
+
+class TestNoDebugOutput:
+    @pytest.mark.parametrize("cls", [Soldier, Archer, Plane])
+    def test_queries_are_silent(self, mock_game_state, capsys, cls):
+        u = cls(tile_id=0, owner=0)
+        Movement.get_reachable_tiles(mock_game_state, u)
+        u.get_visibility_mask(mock_game_state.map)
+        assert capsys.readouterr().out == ""
+
+    def test_get_reachable_tiles_has_docstring(self):
+        assert Movement.get_reachable_tiles.__doc__
