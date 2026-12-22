@@ -50,7 +50,8 @@ class WorldView:
         self._balls: Dict[Tuple[int, int], int] = {}  # le même, en masque
         self._territories: Dict[Tuple[int, int], Tuple[int, int]] = {}
         self._fields: Dict[Tuple[FrozenSet[int], UnitType], Dict[int, float]] = {}
-        self._costs: Dict[UnitType, Dict[Biome, float]] = {}
+        self._reach: Dict[int, Set[int]] = {}  # id d'unité -> tuiles accessibles, jusqu'à la prochaine action
+        self._costs: Dict[UnitType, Dict[int, float]] = {}  # coût d'entrée des tuiles, hors routes
 
     # ---------- Observation ----------
 
@@ -69,6 +70,7 @@ class WorldView:
     def refresh(self) -> None:
         """Relit unités, villes et vision ; à appeler après toute action."""
         state, me = self.state, self.kingdom_id
+        self._reach.clear()
         self.units = [u for u in state.units if u.owner == me]
         self.cities = [c for c in state.cities if c.owner == me]
 
@@ -101,8 +103,6 @@ class WorldView:
     def _learn(self, mask: int) -> None:
         new = mask & ~self._known_mask
         self._known_mask |= mask
-        if new:
-            self._fields.clear()
         while new:
             lowest = new & -new
             self.known.add(lowest.bit_length() - 1)
@@ -167,13 +167,15 @@ class WorldView:
     def field(self, sources: Iterable[int], unit_type: UnitType = UnitType.SOLDIER) -> Dict[int, float]:
         """Coût de trajet de chaque tuile découverte vers la plus proche des sources.
 
-        Partagé entre les unités pendant le tour, tant que rien de neuf n'est découvert.
+        Partagé entre les unités pendant tout le tour : les tuiles découvertes entre-temps
+        attendront le suivant.
         """
         key = (frozenset(sources), unit_type)
         if key in self._fields:
             return self._fields[key]
         if unit_type not in self._costs:
-            self._costs[unit_type] = {b: Movement.get_movement_cost(b, unit_type) for b in Biome}
+            by_biome = {b: Movement.get_movement_cost(b, unit_type) for b in Biome}
+            self._costs[unit_type] = {t: by_biome[tile.biome] for t, tile in self.tiles.items()}
         costs, tiles, known = self._costs[unit_type], self.tiles, self.known
 
         distances = {t: 0.0 for t in key[0]}
@@ -184,15 +186,15 @@ class WorldView:
                 continue
             tile = tiles[current]
             # Le champ se lit à rebours : venir d'un voisin coûte l'entrée sur current
-            cost = costs[tile.biome]
+            cost = costs[current]
             if cost == math.inf:
                 cost = 1.0  # source inaccessible en soi (bateau en mer) : on s'en approche
             elif tile.constructions and Movement.has_road(tile):
                 cost /= Movement.ROAD_COST_DIVISOR
             distance += cost
             for neighbor in tile.neighbors:
-                if neighbor in known and distance < distances.get(neighbor, math.inf):
-                    if costs[tiles[neighbor].biome] < math.inf:
+                if distance < distances.get(neighbor, math.inf) and neighbor in known:
+                    if costs[neighbor] < math.inf:
                         distances[neighbor] = distance
                         heapq.heappush(heap, (distance, neighbor))
         self._fields[key] = distances
@@ -210,7 +212,9 @@ class WorldView:
 
     def reach(self, unit) -> Set[int]:
         """Tuiles découvertes où l'unité peut aller ce tour-ci."""
-        return Movement.get_reachable_tiles(self.state, unit) & self.known
+        if unit.id not in self._reach:
+            self._reach[unit.id] = Movement.get_reachable_tiles(self.state, unit) & self.known
+        return self._reach[unit.id]
 
     def move(self, unit, tile_id: int) -> bool:
         if not self.engine.move_unit(unit, tile_id):
