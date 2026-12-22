@@ -174,6 +174,7 @@ class Military:
         best = best_strike(
             view.state, unit, positions, view.enemies, self.weights["caution"],
             lambda enemy: OBJECTIVE_BONUS if enemy.tile_id in self.sieges else 0.0,
+            view.near,
         )
         if best is None or (best.tile_id != unit.tile_id and not view.move(unit, best.tile_id)):
             return False

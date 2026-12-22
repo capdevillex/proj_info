@@ -7,10 +7,13 @@ l'unité est remplacée par un double posé sur la tuile envisagée.
 """
 
 import copy
-from typing import Callable, Dict, Iterable, NamedTuple, Optional, Set
+from functools import partial
+from typing import AbstractSet, Callable, Dict, Iterable, NamedTuple, Optional, Set
 
 from core.systems.combat import Combat
 from core.systems.movement import Movement
+
+Within = Callable[[int, int], AbstractSet[int]]  # (tuile, portée) -> tuiles à portée
 
 KILL_BONUS = 1.0  # abattre une unité supprime aussi tous ses tours suivants
 CIVILIAN_WORTH = 0.6  # intérêt d'une cible sans arme, relativement à une unité armée
@@ -33,12 +36,13 @@ def ghost(unit, tile_id: int):
     return double
 
 
-def exposure(state, unit, enemies: Iterable) -> float:
+def exposure(state, unit, enemies: Iterable, within: Optional[Within] = None) -> float:
     """Part des PV que l'unité perdrait si tous les ennemis à portée la frappaient."""
+    within = within or partial(Movement.get_tiles_in_range, state.map)
     damage = sum(
         Combat.compute_damage(state, enemy, unit)
         for enemy in enemies
-        if unit.tile_id in Movement.get_tiles_in_range(state.map, enemy.tile_id, enemy.ATTACK_RANGE)
+        if unit.tile_id in within(enemy.tile_id, enemy.ATTACK_RANGE)
     )
     return damage / max(1.0, unit.hp)
 
@@ -50,6 +54,7 @@ def best_strike(
     enemies: Dict[int, object],
     caution: float,
     bonus: Optional[Callable[[object], float]] = None,
+    within: Optional[Within] = None,
 ) -> Optional[Strike]:
     """Meilleure attaque possible, ou None si aucune ne vaut son risque.
 
@@ -58,23 +63,28 @@ def best_strike(
         enemies: {tuile: unité} des ennemis visibles.
         caution: poids des dégâts subis face aux dégâts infligés.
         bonus: intérêt supplémentaire d'une cible (ville convoitée, unité entamée).
+        within: tuiles à portée d'une autre ; à fournir avec un cache quand le front est dense.
     """
+    within = within or partial(Movement.get_tiles_in_range, state.map)
     armed = [e for e in enemies.values() if e.BASE_ATTACK > 0]
     risks: Dict[int, float] = {}
     best = None
     for target_id, enemy in enemies.items():
-        in_range = Movement.get_tiles_in_range(state.map, target_id, unit.ATTACK_RANGE)
+        in_range = within(target_id, unit.ATTACK_RANGE)
         for tile_id in sorted(in_range & positions):
             double = ghost(unit, tile_id)
-            if tile_id not in risks:
-                risks[tile_id] = exposure(state, double, armed)
             preview = Combat.preview_damage(state, double, enemy)
             dealt = min(1.0, preview["damage"] / max(1.0, enemy.hp))
             gain = dealt + (KILL_BONUS if dealt >= 1.0 else 0.0)
             gain *= 1.0 if enemy.BASE_ATTACK > 0 else CIVILIAN_WORTH
             if bonus is not None:
                 gain += dealt * bonus(enemy)
-            score = gain - caution * (preview["counter_damage"] / max(1.0, unit.hp) + risks[tile_id])
-            if score > 0 and (best is None or score > best.score):
+            score = gain - caution * preview["counter_damage"] / max(1.0, unit.hp)
+            if score <= (best.score if best else 0.0):
+                continue  # l'exposition, coûteuse à calculer, ne peut qu'abaisser ce score
+            if tile_id not in risks:
+                risks[tile_id] = exposure(state, double, armed, within)
+            score -= caution * risks[tile_id]
+            if score > (best.score if best else 0.0):
                 best = Strike(score, tile_id, target_id)
     return best
