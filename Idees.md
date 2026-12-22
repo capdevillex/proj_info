@@ -126,3 +126,34 @@ L'IA suit un cycle de vie adaptatif :
 3. **Calque de ravitaillement.** Montrer les tuiles desservies par les villes et les routes en reprenant le calcul de `Logistics.get_supplied_tiles`. Pour chaque unité isolée, indiquer le nombre de tours avant la première perte de PV. Tenir compte d’Intendance et des unités autonomes.
 4. **Suivi des victoires.** Réunir les résultats de `Victory.progress` dans un panneau accessible pendant la partie. Afficher les rivaux restant à éliminer, les technologies acquises et la durée de maintien de l’or au-dessus du seuil de la carte. Respecter les informations cachées des autres royaumes.
 5. **Grands travaux municipaux.** Tester la transformation d’une ferme en exploitation irriguée contre du bois et de la pierre du réseau local. Montrer le coût et le gain alimentaire avant confirmation. Mesurer les achats en fin de partie et leur effet sur la croissance, notamment pour les IA.
+
+## 12. Vingt pistes à étudier
+
+### Comprendre la carte et retrouver une information
+
+1. **Mémoire du brouillard de guerre.** Sur une tuile explorée puis perdue de vue, conserver le propriétaire, les bâtiments et les ports observés en dernier. Afficher « Vu au tour 18 » au survol. Une conquête survenue depuis doit rester secrète jusqu’au retour d’un éclaireur.
+2. **Journal de tour privé.** Conserver les événements visibles de chaque joueur après la disparition des notifications. Filtrer par combat, ville ou recherche et cliquer sur un événement pour retrouver sa position connue.
+3. **Registre des unités.** Retrouver les troupes blessées ou encore disponibles en filtrant par type, PV et actions restantes. Sélectionner une ligne pour centrer la caméra sur l’unité.
+4. **Relevé du trésor.** Expliquer la différence entre le solde de début et de fin de tour en détaillant impôts, conversions, achats, entretien et pertes. Permettre de remonter d’une dépense à la ville concernée.
+5. **Emblèmes de royaume.** Attribuer une forme distincte à chaque royaume, reprise sur les villes, les unités et les frontières. Vérifier que les propriétaires restent identifiables en niveaux de gris.
+6. **Navigation au clavier.** Étendre les commandes de l’accueil aux panneaux de gestion. Tab et Maj+Tab changent de groupe, les flèches déplacent la sélection visible et Entrée valide. À la fermeture, rendre la sélection à la commande d’origine.
+7. **Renommage des villes.** Permettre au propriétaire de nommer ses villes depuis leur panneau, par exemple pour repérer les ports ou les garnisons. Vérifier la largeur du nom et répercuter le changement dans les inventaires et la sauvegarde.
+
+### Donner au joueur des choix de gestion
+
+8. **File de recherches.** Programmer jusqu’à trois technologies en tenant compte des prérequis que la file débloquera. Afficher la date estimée de chaque découverte et signaler les dépendances cassées si le joueur change l’ordre.
+9. **Démobilisation.** Permettre de dissoudre une unité devenue trop coûteuse. Afficher l’économie d’entretien par tour et demander confirmation avant de retirer l’unité.
+10. **Soins et réparations.** Proposer à une troupe blessée de rester un tour dans une ville alliée pour récupérer des PV contre des ressources. Pour un navire, exiger un port. Afficher le coût et les PV récupérés avant de choisir.
+11. **Reconversion d’une tuile.** Autoriser la démolition d’un bâtiment pour libérer son emplacement. Prévisualiser les changements de production et d’entretien. Commencer par les fermes, mines et scieries pour limiter les effets sur les réseaux.
+12. **Prochaine extension de ville.** Laisser le joueur désigner une tuile parmi les candidates à la prochaine expansion gratuite. Conserver le tirage pondéré si le joueur s’abstient ou si une autre ville s’empare de la cible.
+13. **Réponse aux révoltes.** Permettre de financer des secours pour raccourcir une révolte. Comparer le coût immédiat en or à la production que la ville retrouverait pendant les tours gagnés.
+14. **Remise en activité après conquête.** Tester une baisse temporaire de production dans une ville capturée. Afficher sa durée avant l’assaut et mesurer l’effet sur la fréquence des victoires par domination, déjà rares sur grande carte.
+15. **Blocus naval.** En cas de guerre, permettre à un navire ennemi de suspendre une liaison en occupant son chenal. Montrer les villes qui perdraient l’accès au stock commun, en tenant compte des routes de secours. Rétablir la liaison à la levée du blocus.
+
+### Préparer, comparer et reproduire des parties
+
+16. **Continents ou archipels.** Choisir la répartition des terres indépendamment de la taille de carte. Vérifier sur plusieurs graines que chaque royaume dispose d’un site de départ viable et de possibilités d’expansion.
+17. **Code de partie à partager.** Copier depuis l’accueil ou la partie en cours un code contenant la graine effective, la taille et les réglages des royaumes. À l’import, présenter les paramètres avant de générer la même carte de départ.
+18. **Difficulté par adversaire.** Garder un niveau commun puis autoriser une exception pour chaque grand royaume. Permettre par exemple d’affronter des Barbares difficiles et des Marchands moyens dans la même partie.
+19. **Bilan de fin de partie.** Relever à chaque tour la population, l’or, le nombre de villes et les technologies acquises. Sur les courbes finales, repérer les conquêtes et les découvertes qui ont changé le classement.
+20. **Reprise reproductible.** Sauvegarder l’état des tirages aléatoires de la partie, y compris ceux des événements, des extensions et des IA. Tester deux parties avec les mêmes décisions sur vingt tours, dont une rechargée à mi-parcours, et comparer leurs résultats.
