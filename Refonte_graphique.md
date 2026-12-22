@@ -1,10 +1,10 @@
 # Refonte graphique : état des lieux et suite
 
-État au 22 décembre 2026, branche `todo/graphisme`. Le travail a été arrêté volontairement en cours de route : le rendu fonctionne, mais **la branche n'est pas prête à être fusionnée**.
+État au 22 décembre 2026, branche `todo/graphisme`. La refonte du rendu est commitée et les 942 tests passent. Il reste à valider le résultat sur écran réel.
 
 Reste à faire, dans l'ordre conseillé :
 
-1. [Terminer la refonte](#2-terminer-la-refonte) : adapter les tests, puis commiter.
+1. [Terminer la refonte](#2-terminer-la-refonte) : harmoniser l’interface et valider sur écran réel.
 2. [Mettre l'interface à l'échelle de l'écran](#3-mise-à-léchelle-selon-le-dpi) : trop petite sur un 13" 4K.
 3. [Afficher les technologies comme un arbre](#4-arbre-des-technologies) : illisible aujourd'hui.
 4. [Équilibrer les ressources](#5-équilibrage-des-ressources) : 500 bois au tour 30 ne servent à rien.
@@ -21,7 +21,7 @@ Reste à faire, dans l'ordre conseillé :
 
 Les empreintes de six parties (seeds 1, 7, 13, 42, 100 et 256), relevées avant et après, sont identiques : ces optimisations ne changent pas les règles.
 
-### Écrit, mais pas encore commité
+### Rendu intégré de 2360202 à fab6976
 
 | Fichier | Rôle |
 |---|---|
@@ -35,36 +35,35 @@ Les empreintes de six parties (seeds 1, 7, 13, 42, 100 et 256), relevées avant 
 
 ### Mesures
 
-Temps de calcul par image en 1920x1080, au tour 75 de la seed 42, sans l'envoi à l'écran. Pour tenir 60 images par seconde, il faut rester sous 16,7 ms.
+Comparaison sans écran entre `9758187` et `fab6976`, en 1920×1080, avec
+`PYTHONHASHSEED=0 python tools/bench_render.py --seed 42 --turns 75`.
+Les deux exécutions indiquent le tour 80, 79 unités, 36 villes et 1 522 tuiles.
+Les temps excluent l’envoi à l’écran.
 
 | Médiane, sauf mention contraire | Avant | Après |
 |---|---|---|
-| Caméra immobile, zoom 3 | 19,3 ms | 1,9 ms |
-| Déplacement, zoom 3 | 23,5 ms | 3,1 ms |
-| Pendant un zoom | 20,5 ms | 2,2 ms |
-| Unité sélectionnée, zoom 3 | 24,3 ms | 3,0 ms |
-| Image qui suit une action | 117 ms | 5,9 ms |
-| Image qui suit une action, avec brouillard | 113 ms | 18 ms |
-| Génération de la carte (une mesure) | 2,9 s | 1,4 s |
-| Première image (une mesure) | 145 ms | 621 ms |
-| Mémoire des caches | 2 559 Mo | 55 Mo |
+| Caméra immobile, zoom 3 | 18,03 ms | 1,62 ms |
+| Déplacement, zoom 3 | 22,26 ms | 3,16 ms |
+| Pendant un zoom | 20,86 ms | 2,32 ms |
+| Unité sélectionnée, zoom 3 | 21,03 ms | 2,91 ms |
+| Après action | 104,99 ms | 6,74 ms |
+| Après action avec brouillard | 98,35 ms | 7,43 ms |
+| Première image (une mesure) | 126,5 ms | 538,7 ms |
+| Mémoire des caches | 2 113,5 Mo | 62,5 Mo |
 
-Ce sont des mesures d'étape, à refaire à la fin : les deux parties mesurées n'étaient pas exactement les mêmes (77 unités et 32 villes avant, 86 et 35 après). La première image est plus lente, car toute la carte y est peinte d'un coup.
+La première image peint toute la carte. Pour les dix actions avec brouillard, le maximum
+observé est de 12,58 ms. Vérifier aussi les situations où la visibilité change sur une grande zone.
 
 ## 2. Terminer la refonte
 
-- [ ] **Adapter les tests de l'interface.** Ils importent des noms supprimés de `ui/sprites.py` :
-  - `test/ui/test_sprites.py` ne se charge plus (`fit_in_square`) ;
-  - 37 scénarios de `test/ui/ui_scenarios.py` échouent dès l'import (`SPRITE_SIZE`). D'autres méthodes qu'ils utilisent ont aussi disparu du renderer, comme `build_city_border_sf` et `get_unit_sprite` ;
-  - les 805 tests hors de `test/ui` passent.
-- [ ] Ajouter des tests pour `ui/terrain.py` et `ui/world_image.py`.
-- [ ] Commiter en changements séparés : sprites, terrain, image du monde, renderer.
-- [ ] Réduire l'image qui suit une action avec brouillard (18 ms, juste au-dessus de la limite).
-- [ ] Revoir les routes : de longs segments traversent la mer en ligne droite.
-- [ ] Alléger les zones chargées : les ressources recouvrent souvent les arbres, et les unités se chevauchent près des villes.
-- [ ] Harmoniser les boutons, panneaux et infobulles avec le nouveau style : seules les icônes de ressources ont changé.
-- [ ] Refaire les mesures avant/après sur une même partie, puis essayer le jeu sur un vrai écran.
-- [ ] Vérifier la licence du pack `MiniWorldSprites`. L'archive ne contient aucun fichier de licence repéré ; un document y remercie du téléchargement et nomme l'auteur, « Shade ».
+- [x] Adapter les tests et ajouter des scénarios pour le terrain, le brouillard, les routes et les unités empilées.
+- [x] Commiter séparément les sprites, le terrain, l’image du monde et le rendu.
+- [x] Refaire les mesures sur une même partie. Le budget de 16,7 ms est respecté après action avec brouillard sur cette partie.
+- [x] Masquer les routes en mer. Sur une côte concave, le tracé peut être interrompu.
+- [x] Dégager les ressources et espacer les unités qui partagent une tuile.
+- [x] Vérifier la licence de [MiniWorldSprites](https://merchant-shade.itch.io/16x16-mini-world-sprites). La page indique CC0 1.0.
+- [ ] Vérifier en jeu les zones denses autour des villes et la lisibilité à faible zoom sur écran réel.
+- [ ] Harmoniser les boutons, panneaux et infobulles avec le nouveau style.
 
 ## 3. Mise à l'échelle selon le DPI
 
