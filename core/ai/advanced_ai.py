@@ -17,6 +17,7 @@ import random
 from typing import Dict, List, Optional, Set, Tuple
 
 from core.ai.basic_ai import THREAT_RADIUS, BasicAI, is_military
+from core.ai.diplomat import ADVANCED, Diplomat
 from core.ai.economy_planning import EconomyMixin
 from core.ai.march_planning import MarchMixin
 from core.ai.strategy import Phase, Situation, adapt_params, choose_technology, phase_of
@@ -74,6 +75,7 @@ class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
         self.state, self.engine = state, engine
         self._begin_turn()
         self.observe()
+        self.negotiate()
         self.assess()
         self.manage_research()
         self.manage_roads()
@@ -81,6 +83,14 @@ class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
         self.manage_constructions()
         self.manage_trade()
         self.manage_units()
+
+    def make_diplomat(self) -> Diplomat:
+        return Diplomat(self.kingdom_id, self.base_params["aggression"], ADVANCED)
+
+    def _on_new_relations(self) -> None:
+        self.tactics = Tactics(self.state, self._near)  # les dangers connus dataient d'avant
+        self.supplied = Logistics.get_supplied_tiles(self.state, self.kingdom_id)
+        super()._on_new_relations()
 
     def _begin_turn(self) -> None:
         """Oublie les calculs du tour précédent."""

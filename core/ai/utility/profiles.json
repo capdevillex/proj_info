@@ -23,7 +23,8 @@
       "military_tech": 2.0,
       "archer_share": 0.5,
       "cavalry_share": 0.25,
-      "wealth_horizon": 0
+      "wealth_horizon": 0,
+      "belligerence": 0.8
     },
     "regle": {
       "material_bias": 3.0,
@@ -38,7 +39,8 @@
       "science_share": 0.15,
       "garrison": 0.8,
       "assault_ratio": 3.0,
-      "wealth_horizon": 35
+      "wealth_horizon": 35,
+      "belligerence": 0.2
     },
     "regle": {
       "material_bias": 3.0,
@@ -53,7 +55,8 @@
       "science_floor": 110,
       "wealth_horizon": 0,
       "garrison": 0.8,
-      "army_share": 0.4
+      "army_share": 0.4,
+      "belligerence": 0.2
     },
     "regle": {
       "material_bias": 3.0,

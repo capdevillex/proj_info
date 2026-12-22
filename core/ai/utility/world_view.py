@@ -43,6 +43,7 @@ class WorldView:
         self.foreign_cities: Dict[int, CityMemory] = {}  # centre -> souvenir
         self.foreign_land: Set[int] = set()  # tuiles vues sur le territoire d'un autre
         self.visible = 0  # masque des tuiles vues en ce moment
+        self.foreigners: Dict[int, object] = {}  # tuile -> unité étrangère visible
         self.enemies: Dict[int, object] = {}  # tuile -> unité visible d'un royaume en guerre
         self.units: list = []
         self.cities: list = []
@@ -67,6 +68,12 @@ class WorldView:
         self.movement_bonus = self.effect("movement_bonus")
         self.refresh()
 
+    def forget_relations(self) -> None:
+        """Une paix ou une guerre change les ennemis, leurs zones de contrôle et les trajets."""
+        self._fields.clear()
+        self._rings = None
+        self.refresh()
+
     def effect(self, key: str, default: float = 0.0) -> float:
         """Bonus technologique du royaume."""
         return kingdom_effect(self.state, self.kingdom_id, key, default)
@@ -87,11 +94,11 @@ class WorldView:
         self.zone = ControlZone(state, me, visible)  # zones de contrôle ennemies
         self._learn(self._known_mask | visible)
 
-        foreigners = {
+        self.foreigners = {
             u.tile_id: u for u in state.units if u.owner != me and visible >> u.tile_id & 1
         }
         friends = friends_of(state, me)
-        self.enemies = {t: u for t, u in foreigners.items() if u.owner not in friends}
+        self.enemies = {t: u for t, u in self.foreigners.items() if u.owner not in friends}
         for city in state.cities:
             center = city.center_tile_id
             if city.owner == me:
@@ -103,7 +110,7 @@ class WorldView:
                 continue
             self.foreign_land.update(t for t in city.tile_ids if seen >> t & 1)
             if seen >> center & 1:
-                self.foreign_cities[center] = CityMemory(city.owner, center in foreigners)
+                self.foreign_cities[center] = CityMemory(city.owner, center in self.foreigners)
             elif center not in self.foreign_cities:
                 self.foreign_cities[center] = CityMemory(city.owner, True)
 

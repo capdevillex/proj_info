@@ -1,0 +1,303 @@
+"""
+Diplomatie des IA : un conseiller qui répond aux offres et prend des initiatives.
+
+Il ne raisonne que sur ce que son royaume a vu : les armées aperçues ces derniers tours et les
+villes connues. Toutes les IA partagent les mêmes réponses ; leur niveau décide des initiatives
+qu'elles prennent, et leur bellicisme (de 0 à 1) du goût qu'elles ont pour la guerre.
+
+Un royaume qui veut conquérir se fixe une proie et cherche la paix avec les autres : mieux vaut
+gagner une guerre que d'en mener trois. Il n'attaque ensuite de nouveau qu'après la trêve, et
+seulement avec l'avantage, ce qui évite d'alterner guerre et paix sans raison.
+"""
+
+import math
+from typing import Dict, List, Optional, Tuple
+
+from config import GameConfig as gc
+from core.ai.tactics import power
+from core.relations import Proposal, Status, are_hostile
+from core.systems import diplomacy as rules
+from core.systems.diplomacy import ALLIANCE, EXCHANGE, PEACE, TRADE
+from world.unit import Soldier
+
+UNIT_POWER = Soldier.BASE_ATTACK + Soldier.BASE_DEFENSE
+SIGHTING_TURNS = 15  # durée pendant laquelle une unité perdue de vue compte encore
+CITY_POWER = 1.5 * UNIT_POWER  # troupes supposées derrière chaque ville connue
+MAX_LOG_RATIO = 1.5  # au-delà, un rapport de force ne pèse pas davantage
+
+# Conquête
+FOCUS_BELLIGERENCE = 0.4  # en dessous, un royaume ne cherche une proie que s'il écrase tout
+CRUSHING_RATIO = 2.5
+FOCUS_LOYALTY = 0.7  # évite de changer de proie pour un léger avantage
+MIN_WAR_ARMY = 5
+WAR_WILL = -0.3  # envie de paix en dessous de laquelle on déclare la guerre
+CITY_STATE_DISTANCE = 14  # trajet au-delà duquel une cité-état n'est pas une proie
+CITY_STATE_RATIO = 1.5
+CITY_STATE_WAR_TURNS = 15  # siège sans succès après lequel on accepte la paix
+
+# Dépenses
+GOLD_RESERVE = 60  # or gardé quand on fait un don ou qu'on ouvre un accord
+SCARCE_STOCK = 5
+HUMAN_PATIENCE = 20  # tours entre deux offres de même nature à un joueur humain
+
+# Initiatives de chaque niveau d'IA
+BASIC = frozenset({PEACE, "raid"})
+ADVANCED = BASIC | {"war", TRADE}
+FULL = ADVANCED | {ALLIANCE, EXCHANGE, "city_states"}
+
+
+class Diplomat:
+    """Conseiller diplomatique d'un royaume."""
+
+    def __init__(self, kingdom_id: int, belligerence: float, initiatives=FULL):
+        self.kingdom_id = kingdom_id
+        self.belligerence = belligerence
+        self.initiatives = initiatives
+        self.focus: Optional[int] = None  # grand royaume à conquérir
+        self.cities: Dict[int, int] = {}  # villes étrangères connues : centre -> propriétaire
+        self.distances: Dict[int, float] = {}  # trajet jusqu'aux tuiles connues
+        self._sightings: Dict[int, Tuple[int, int, float]] = {}  # unité -> tour, royaume, puissance
+        self._offers: Dict[Tuple[int, str], int] = {}  # dernière offre à un humain, par sujet
+
+    # ---------- Ce que le royaume sait ----------
+
+    def observe(self, state, engine, foreigners, cities: Dict[int, int], distances) -> None:
+        """À appeler au début du tour, avec les unités étrangères visibles et les villes connues."""
+        self.state, self.engine, self.cities, self.distances = state, engine, cities, distances
+        self._sightings = {
+            uid: seen for uid, seen in self._sightings.items() if state.turn - seen[0] <= SIGHTING_TURNS
+        }
+        for unit in foreigners:
+            if unit.BASE_ATTACK > 0:
+                self._sightings[unit.id] = (state.turn, unit.owner, power(unit))
+
+    def ratio(self, state, other: int) -> float:
+        """Rapport entre l'armée du royaume et celle qu'il prête à un autre ; 1 sans information."""
+        seen = sum(strength for _, owner, strength in self._sightings.values() if owner == other)
+        supposed = CITY_POWER * sum(owner == other for owner in self.cities.values())
+        if not seen and not supposed:
+            return 1.0
+        mine = sum(power(u) for u in state.units if u.owner == self.kingdom_id and u.BASE_ATTACK > 0)
+        return (mine + UNIT_POWER) / (max(seen, supposed) + UNIT_POWER)
+
+    def distance(self, other: int) -> float:
+        """Trajet jusqu'à la plus proche ville connue d'un royaume, infini si l'on n'y va pas."""
+        return min(
+            (self.distances.get(center, math.inf) for center, owner in self.cities.items() if owner == other),
+            default=math.inf,
+        )
+
+    def _rivals(self, state) -> List[int]:
+        """Grands royaumes rencontrés et encore en jeu."""
+        return [k for k in rules.known_kingdoms(state, self.kingdom_id) if not rules.is_city_state(state, k)]
+
+    def _wars(self, state) -> List[int]:
+        return [k for k in self._rivals(state) if are_hostile(state, self.kingdom_id, k)]
+
+    # ---------- Réponses ----------
+
+    def answer(self, state, proposal: Proposal) -> Optional[str]:
+        """Raison du refus d'une offre, None pour l'accepter."""
+        sender = proposal.sender
+        if proposal.kind == PEACE:
+            will, reason = self.peace_will(state, sender, proposal.gold)
+            return None if will > 0 else reason
+        if proposal.kind == EXCHANGE:
+            return exchange_refusal(state, self.kingdom_id, proposal)
+        if rules.is_distrusted(state, sender):
+            return "Vous avez trahi trop de monde pour qu'on vous croie"
+        if sender == self.focus:
+            return "Nos intérêts s'opposent : nous convoitons vos terres"
+        return self._alliance_refusal(state, sender) if proposal.kind == ALLIANCE else None
+
+    def peace_will(self, state, other: int, gold: int = 0) -> Tuple[float, str]:
+        """Envie de faire la paix (positive : accepte) et principale raison de refuser."""
+        ratio = self.ratio(state, other)
+        if rules.is_city_state(state, other):
+            lasted = state.turn - state.diplomacy.relation(self.kingdom_id, other).since
+            tired = lasted >= CITY_STATE_WAR_TURNS or ratio < 1
+            return (1.0 if tired else -1.0), "Votre ville sera bientôt à nous"
+        fronts = len([k for k in self._wars(state) if k != other])
+        strength = max(-MAX_LOG_RATIO, min(MAX_LOG_RATIO, math.log2(ratio)))
+        reasons = [
+            (0.5 - self.belligerence, "Notre peuple vit pour la guerre : offrez de l'or"),
+            (-0.5 * strength, "Notre armée surpasse la vôtre : offrez de l'or ou renforcez-vous"),
+            (-0.5 if other == self.focus else 0.0, "Nous convoitons vos villes"),
+            (0.3 if math.isinf(self.distance(other)) else 0.0, ""),
+            (0.35 * fronts, ""),
+            (gold / 100, ""),
+        ]
+        return sum(value for value, _ in reasons), min(reasons)[1]
+
+    def _alliance_refusal(self, state, other: int) -> Optional[str]:
+        me = self.kingdom_id
+        if any(k != other for k in rules.defenders_of(state, me)):
+            return "Nous avons déjà un allié"
+        if not any(are_hostile(state, other, k) for k in self._wars(state)):
+            return "Nous n'avons aucun ennemi commun"
+        if self.ratio(state, other) > CRUSHING_RATIO:
+            return "Vous êtes trop faible pour nous aider"
+        return None
+
+    # ---------- Initiatives ----------
+
+    def plan(self) -> None:
+        """Actions diplomatiques du tour."""
+        self._choose_focus()
+        for other in self._wars(self.state):
+            self._seek_peace(other)
+        if "war" in self.initiatives:
+            self._attack_focus()
+        for city_state in rules.known_kingdoms(self.state, self.kingdom_id):
+            if rules.is_city_state(self.state, city_state):
+                self._treat_city_state(city_state)
+        for other in self._rivals(self.state):
+            self._cooperate(other)
+        if EXCHANGE in self.initiatives:
+            self._buy_materials()
+
+    def _choose_focus(self) -> None:
+        """Retient la proie la plus proche et la plus faible, s'il en faut une."""
+        options = []
+        for other in self._rivals(self.state):
+            distance, ratio = self.distance(other), self.ratio(self.state, other)
+            if math.isinf(distance):
+                continue
+            if self.belligerence < FOCUS_BELLIGERENCE and ratio < CRUSHING_RATIO:
+                continue
+            score = distance / 10 + 1 / ratio
+            options.append((score * (FOCUS_LOYALTY if other == self.focus else 1), other))
+        self.focus = min(options)[1] if options else None
+
+    def _offer(self, kind: str, other: int, **details) -> bool:
+        """Envoie une offre si elle est possible, sans harceler les joueurs humains."""
+        state, proposal = self.state, Proposal(kind, self.kingdom_id, other, **details)
+        if rules.proposal_error(state, proposal) is not None:
+            return False
+        if other in state.human_ids:
+            key = other, rules.topic(proposal)
+            if state.turn < self._offers.get(key, -HUMAN_PATIENCE) + HUMAN_PATIENCE:
+                return False
+            self._offers[key] = state.turn
+        return bool(self.engine.diplomacy.propose(proposal).accepted)
+
+    def _seek_peace(self, other: int) -> None:
+        if self.peace_will(self.state, other)[0] <= 0:
+            return
+        losing = self.ratio(self.state, other) < 0.6
+        rich = self._gold() >= gc.PEACE_GOLD + GOLD_RESERVE
+        self._offer(PEACE, other, gold=gc.PEACE_GOLD if losing and rich else 0)
+
+    def _attack_focus(self) -> None:
+        """Ouvre une guerre de conquête quand aucune autre n'est en cours."""
+        state, me, prey = self.state, self.kingdom_id, self.focus
+        if prey is None or self._wars(state) or self._army() < MIN_WAR_ARMY:
+            return
+        if self.ratio(state, prey) <= 1 or self.peace_will(state, prey)[0] > WAR_WILL:
+            return
+        # Un dernier rival allié empêcherait toute Domination
+        if state.diplomacy.relation(me, prey).status is Status.ALLIANCE:
+            if self._rivals(state) == [prey]:
+                self.engine.diplomacy.break_alliance(me, prey)
+            return
+        self.engine.diplomacy.declare_war(me, prey)
+
+    def _treat_city_state(self, other: int) -> None:
+        """Prend une cité-état, s'en fait une amie, ou la laisse tranquille."""
+        state = self.state
+        if are_hostile(state, self.kingdom_id, other):
+            if self.peace_will(state, other)[0] > 0:
+                self._offer(PEACE, other)
+        elif self._covets(other):
+            self.engine.diplomacy.declare_war(self.kingdom_id, other)
+        elif "city_states" in self.initiatives:
+            self._court(other)
+
+    def _covets(self, city_state: int) -> bool:
+        """La cité-état est une proie facile, et la seule du moment."""
+        state, me = self.state, self.kingdom_id
+        return (
+            "raid" in self.initiatives
+            and self.belligerence >= FOCUS_BELLIGERENCE
+            and self._army() >= MIN_WAR_ARMY
+            and self.distance(city_state) <= CITY_STATE_DISTANCE
+            and self.ratio(state, city_state) >= CITY_STATE_RATIO
+            and rules.protector_of(state, city_state) is None
+            and not rules.is_distrusted(state, me)
+            and not any(
+                rules.is_city_state(state, k) and are_hostile(state, me, k)
+                for k in rules.known_kingdoms(state, me)
+            )
+        )
+
+    def _court(self, city_state: int) -> None:
+        """Gagne l'influence qui ouvre le commerce, puis la protection."""
+        state, me = self.state, self.kingdom_id
+        if rules.is_distrusted(state, me):
+            return
+        self._offer(ALLIANCE, city_state)
+        if self._gold() < gc.GIFT_GOLD + GOLD_RESERVE:
+            return
+        self._offer(TRADE, city_state)
+        protector = rules.protector_of(state, city_state)
+        if protector == me or (
+            protector is not None
+            and rules.influence(state, protector, city_state) + gc.INFLUENCE_TAKEOVER > gc.INFLUENCE_MAX
+        ):
+            return
+        if rules.gift_error(state, me, city_state) is None:
+            self.engine.diplomacy.give(me, city_state)
+            self._offer(TRADE, city_state)
+
+    def _cooperate(self, other: int) -> None:
+        """Commerce et alliance avec un grand royaume en paix."""
+        if other == self.focus or rules.is_distrusted(self.state, other):
+            return
+        if TRADE in self.initiatives and self._gold() >= gc.TRADE_OPENING_GOLD + GOLD_RESERVE:
+            self._offer(TRADE, other)
+        if ALLIANCE in self.initiatives and self._alliance_refusal(self.state, other) is None:
+            self._offer(ALLIANCE, other)
+
+    def _buy_materials(self) -> None:
+        """Achète un matériau qui manque à un royaume en paix, IA ou cité-état."""
+        state = self.state
+        stock = state.player_resources[self.kingdom_id]
+        for resource in ("wood", "stone", "iron"):
+            if stock[resource] >= SCARCE_STOCK or self._gold() < GOLD_RESERVE:
+                continue
+            for other in rules.known_kingdoms(state, self.kingdom_id):
+                if other not in state.human_ids and self._offer(EXCHANGE, other, resource=resource):
+                    break
+
+    def _gold(self) -> float:
+        return self.state.player_resources[self.kingdom_id]["gold"]
+
+    def _army(self) -> int:
+        return sum(u.owner == self.kingdom_id and u.BASE_ATTACK > 0 for u in self.state.units)
+
+
+class CityStateDiplomat(Diplomat):
+    """Conseiller d'une cité-état : ne veut que la paix, et des amis qui la paient."""
+
+    def __init__(self, kingdom_id: int):
+        super().__init__(kingdom_id, 0.0, frozenset({PEACE}))
+
+    def answer(self, state, proposal: Proposal) -> Optional[str]:
+        # L'influence exigée fait partie des règles : une offre permise est acceptée
+        if proposal.kind == EXCHANGE:
+            return exchange_refusal(state, self.kingdom_id, proposal)
+        return None
+
+    def plan(self) -> None:
+        for other in rules.known_kingdoms(self.state, self.kingdom_id):
+            self._offer(PEACE, other)
+
+
+def exchange_refusal(state, kingdom_id: int, proposal: Proposal) -> Optional[str]:
+    """Une IA achète ce dont elle a moins de la moitié, et vend ce dont il lui reste assez."""
+    stock = state.player_resources[kingdom_id]
+    filled = stock[proposal.resource] / max(1, stock.capacity(proposal.resource))
+    if proposal.selling:
+        return "Nous en avons déjà assez" if filled >= 0.5 else None
+    left = filled - gc.EXCHANGE_LOT / max(1, stock.capacity(proposal.resource))
+    return "Nous en avons besoin nous-mêmes" if left < 0.25 else None

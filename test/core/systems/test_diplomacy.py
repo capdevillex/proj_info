@@ -133,7 +133,7 @@ def test_attacking_a_kingdom_brings_its_allies_in(engine):
     assert are_hostile(state, 0, 1) and are_hostile(state, 0, 2) and are_allied(state, 1, 2)
     assert rules.reputation(state, 2) == 0
     texts = [text for text, _ in engine.diplomacy.pop_news(0)]
-    assert len(texts) == 2 and "défend" in texts[1]
+    assert len(texts) == 2 and "défendre" in texts[1]
     assert engine.diplomacy.pop_news(0) == []
 
 
@@ -213,7 +213,7 @@ def test_materials_are_exchanged_for_gold(engine, selling):
     state = engine.state
     set_status(state, 0, 1, Status.PEACE)
     seller, buyer = (0, 1) if selling else (1, 0)
-    assert "assez" in offer(engine, EXCHANGE, resource="wood", selling=selling).text
+    assert "insuffisant" in offer(engine, EXCHANGE, resource="wood", selling=selling).text
     state.player_resources[seller]["wood"] = 15
     assert offer(engine, EXCHANGE, resource="wood", selling=selling).accepted
     stocks = [state.player_resources[k]["wood"] for k in (seller, buyer)]
@@ -225,9 +225,9 @@ def test_an_exchange_needs_room_and_gold(engine):
     state = engine.state
     set_status(state, 0, 1, Status.PEACE)
     state.player_resources[0]["iron"] = state.player_resources[1]["iron"] = 15
-    assert "place" in offer(engine, EXCHANGE, resource="iron", selling=True).text
+    assert "Place" in offer(engine, EXCHANGE, resource="iron", selling=True).text
     state.player_resources[1].update(iron=0, gold=3)
-    assert "10 or" in offer(engine, EXCHANGE, resource="iron", selling=True).text
+    assert "Or insuffisant" in offer(engine, EXCHANGE, resource="iron", selling=True).text
 
 
 # ---------- Cités-états ----------
@@ -342,7 +342,7 @@ def test_silence_is_a_refusal(duo):
     duo.end_turn()
     duo.end_turn()
     assert duo.diplomacy.received(1) == []
-    assert any("n'a pas répondu" in text for text, _ in duo.diplomacy.pop_news(0))
+    assert any("sans réponse" in text for text, _ in duo.diplomacy.pop_news(0))
     assert "réessayez" in offer(duo, PEACE).text
 
 

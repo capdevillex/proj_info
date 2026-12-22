@@ -253,13 +253,13 @@ def _trade_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
         return "Il faut d'abord faire la paix"
     for kingdom_id in (a, b):
         if not state.get_cities_by_owner(kingdom_id):
-            return f"{name_of(state, kingdom_id)} n'a pas de ville"
+            return f"Aucune ville : {name_of(state, kingdom_id)}"
     if state.player_resources[a]["gold"] < gc.TRADE_OPENING_GOLD:
         return f"Il faut {gc.TRADE_OPENING_GOLD} or"
     if is_city_state(state, b) and influence(state, a, b) < gc.INFLUENCE_TRADE:
         return f"Influence insuffisante : {influence(state, a, b)}/{gc.INFLUENCE_TRADE}"
     if not is_city_state(state, b) and state.player_resources[b]["gold"] < gc.TRADE_OPENING_GOLD:
-        return f"{name_of(state, b)} ne peut pas payer sa part"
+        return f"Or insuffisant : {name_of(state, b)}"
     return None
 
 
@@ -272,12 +272,12 @@ def _exchange_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
     seller, buyer = (a, b) if proposal.selling else (b, a)
     stock, room = _seller_network(state, seller, proposal.resource), _buyer_network(state, buyer, proposal.resource)
     if stock is None or stock[proposal.resource] < gc.EXCHANGE_LOT:
-        return "Vous n'en avez pas assez" if seller == a else f"{name_of(state, b)} n'en a pas assez"
+        return "Votre stock est insuffisant" if seller == a else f"Stock insuffisant : {name_of(state, b)}"
     if room is None or _room(room, proposal.resource) < gc.EXCHANGE_LOT:
-        return "La place manque dans vos villes" if buyer == a else f"{name_of(state, b)} n'a plus de place"
+        return "La place manque dans vos villes" if buyer == a else f"Place insuffisante : {name_of(state, b)}"
     price = gc.EXCHANGE_PRICES[proposal.resource]
     if state.player_resources[buyer]["gold"] < price:
-        return f"Il faut {price} or" if buyer == a else f"{name_of(state, b)} n'a pas {price} or"
+        return f"Il faut {price} or" if buyer == a else f"Or insuffisant : {name_of(state, b)}"
     return None
 
 
@@ -374,7 +374,7 @@ class Diplomacy:
         self._introduce(b, a)
         self._damage_reputation(a, gc.REPUTATION_WAR)
         self._open_war(a, b)
-        self._announce("war", a, b, f"{names[0]} déclare la guerre à {names[1]}", "danger")
+        self._announce("war", a, b, f"Guerre déclarée : {names[0]} contre {names[1]}", "danger")
         if is_city_state(state, b):
             self._offend_city_states(a, b)
         for ally in defenders:
@@ -384,7 +384,7 @@ class Diplomacy:
                 self._open_war(a, ally)
                 self._announce(
                     "defence", ally, a,
-                    f"{name_of(state, ally)} défend {names[1]} contre {names[0]}", "danger",
+                    f"Guerre pour défendre {names[1]} : {name_of(state, ally)} contre {names[0]}", "danger",
                 )
         return True
 
@@ -421,7 +421,7 @@ class Diplomacy:
         else:
             self._damage_reputation(a, gc.REPUTATION_BETRAYAL)
         self._announce(
-            "break", a, b, f"{name_of(self.state, a)} rompt son alliance avec {name_of(self.state, b)}", "danger"
+            "break", a, b, f"Alliance avec {name_of(self.state, b)} rompue par {name_of(self.state, a)}", "danger"
         )
         return True
 
@@ -431,7 +431,7 @@ class Diplomacy:
             return False
         self._data.edit(a, b).trade = False
         self._announce(
-            "trade_end", a, b, f"{name_of(self.state, a)} met fin au commerce avec {name_of(self.state, b)}"
+            "trade_end", a, b, f"Commerce avec {name_of(self.state, b)} rompu par {name_of(self.state, a)}"
         )
         return True
 
@@ -447,7 +447,7 @@ class Diplomacy:
         self._introduce(b, a)
         if b in self.state.human_ids:
             self._data.proposals.append(proposal)
-            return Reply(None, f"{name_of(self.state, b)} répondra à son tour")
+            return Reply(None, "Offre envoyée : réponse à son prochain tour")
         reason = self._ask(proposal)
         if reason is not None:
             self._data.refusals[a, b, topic(proposal)] = self.state.turn
@@ -480,18 +480,18 @@ class Diplomacy:
         if accept and error is None:
             self._apply(proposal)
             return None
-        self._refuse(proposal, "refuse votre offre")
+        self._refuse(proposal, "Offre refusée par")
         return error
 
-    def _refuse(self, proposal: Proposal, verb: str) -> None:
+    def _refuse(self, proposal: Proposal, outcome: str) -> None:
         self._data.refusals[proposal.sender, proposal.receiver, topic(proposal)] = self.state.turn
-        self._tell(proposal.sender, f"{name_of(self.state, proposal.receiver)} {verb}", "info")
+        self._tell(proposal.sender, f"{outcome} {name_of(self.state, proposal.receiver)}", "info")
 
     def close_turn(self, kingdom_id: int) -> None:
         """Fin du tour d'un joueur : les offres restées sans réponse valent un refus."""
         for proposal in self.received(kingdom_id):
             self._data.proposals.remove(proposal)
-            self._refuse(proposal, "n'a pas répondu à votre offre")
+            self._refuse(proposal, "Offre restée sans réponse de")
 
     def _apply(self, proposal: Proposal) -> None:
         """Exécute une offre acceptée, dont les conditions ont été vérifiées."""
@@ -537,7 +537,7 @@ class Diplomacy:
         self._data.edit(a, b).last_exchange = state.turn
         if self.on_event is not None:
             self.on_event(EXCHANGE, a, b)
-        self._tell(a, f"{name_of(state, b)} accepte l'échange", "success")
+        self._tell(a, f"Échange accepté par {name_of(state, b)}", "success")
 
     # ---------- Cités-états ----------
 
@@ -562,7 +562,7 @@ class Diplomacy:
         self._set_status(a, city_state, Status.ALLIANCE, 0)
         self._announce(
             "protect", a, city_state,
-            f"{name_of(state, a)} protège {name_of(state, city_state)}", "success",
+            f"Protecteur de {name_of(state, city_state)} : {name_of(state, a)}", "success",
         )
 
     def on_kill(self, killer: int, victim) -> None:
@@ -595,7 +595,7 @@ class Diplomacy:
             self._offend_city_states(new_owner, old_owner)
             self._announce(
                 "conquest", new_owner, old_owner,
-                f"{name_of(state, new_owner)} s'empare de {name_of(state, old_owner)}", "danger",
+                f"Chute de {name_of(state, old_owner)}, prise par {name_of(state, new_owner)}", "danger",
             )
 
     # ---------- Fin de round ----------

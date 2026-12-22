@@ -3,6 +3,7 @@
 from typing import List, Set
 
 from core.ai.basic_ai import BasicAI
+from core.ai.diplomat import CityStateDiplomat
 from core.ai.strategy import Phase, choose_technology
 from core.placement import hop_distances
 
@@ -26,6 +27,9 @@ class CityStateAI(BasicAI):
             tech_id = choose_technology(kingdom, Phase.MID, self.params)
             if tech_id is not None:
                 engine.start_research(self.kingdom_id, tech_id)
+
+    def make_diplomat(self) -> CityStateDiplomat:
+        return CityStateDiplomat(self.kingdom_id)
 
     # Pas d'expansion
     def city_target(self) -> int:

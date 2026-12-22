@@ -3,6 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, List, Optional
 
+from core.ai.diplomat import Diplomat
 from core.relations import friends_of
 
 if TYPE_CHECKING:
@@ -37,6 +38,7 @@ class BaseAI(ABC):
         """
         self.kingdom_id = kingdom_id
         self.params = params
+        self.diplomat: Optional[Diplomat] = None  # conseiller diplomatique, créé par la sous-classe
 
     @abstractmethod
     def play_turn(self, state: "GameState", engine: "GameEngine") -> None:
@@ -56,7 +58,7 @@ class BaseAI(ABC):
         Returns:
             La raison du refus, affichée au joueur, ou None pour accepter.
         """
-        return "Nous ne négocions pas"
+        return self.diplomat.answer(state, proposal) if self.diplomat else "Nous ne négocions pas"
 
     # Helpers de lecture (n'appellent pas engine, lecture seule)
     # Author tous : Victor

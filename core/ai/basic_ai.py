@@ -19,6 +19,7 @@ from typing import Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Option
 
 from config import GameConfig as gc
 from core.ai.base_ai import BaseAI
+from core.ai.diplomat import BASIC, Diplomat
 from core.ai.local_economy import link_cities, recruit, upgrade_warehouses
 from core.placement import hop_distances, resource_level
 from core.relations import are_hostile, can_capture, friends_of
@@ -120,10 +121,35 @@ class BasicAI(BaseAI):
         self._rings = None
         self._wealth.clear()
         self.observe()
+        self.negotiate()
         self.manage_constructions()
         self.manage_trade()
         self.manage_purchases()
         self.manage_units()
+
+    def negotiate(self) -> None:
+        """Laisse agir le conseiller diplomatique, d'après ce que le royaume sait."""
+        if self.diplomat is None:
+            self.diplomat = self.make_diplomat()
+        state, me = self.state, self.kingdom_id
+        foreigners = [u for u in state.units if u.owner != me and self._sees(u.tile_id)]
+        cities = {center: owner for center, owner in self.known_cities.items() if owner != me}
+        homes = [c.center_tile_id for c in self.get_own_cities(state)]
+        distances = self._field(homes, UnitType.SOLDIER) if homes and cities else {}
+        self.diplomat.observe(state, self.engine, foreigners, cities, distances)
+        friends = friends_of(state, me)
+        self.diplomat.plan()
+        if friends_of(state, me) != friends:
+            self._on_new_relations()
+
+    def _on_new_relations(self) -> None:
+        """Une paix ou une guerre change les ennemis, leurs zones de contrôle et les trajets."""
+        self._fields.clear()
+        self._rings = None
+        self.observe()
+
+    def make_diplomat(self) -> Diplomat:
+        return Diplomat(self.kingdom_id, self.params["aggression"], BASIC)
 
     # ---------- Connaissance du monde ----------
 
