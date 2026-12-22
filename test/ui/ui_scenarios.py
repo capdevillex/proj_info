@@ -48,10 +48,12 @@ from ui.terrain import Terrain, PIXELS_PER_CELL
 from ui.world_image import WorldImage
 from ui.scale import SCALES, Display, logical_size
 from ui.start_screen import ROWS, StartScreen
+from ui.status_bar import status_hints
 from ui.fonts import TITLE, text_width
 from ui.ui_manager import UIManager
 from ui.ui_utils import compute_tile_size, get_hovered_tile
 from ui.view_mode import ViewMode
+from ui.widgets import keycap_width
 from world.biome import Biome
 from world.city import City
 from world.construction import Construction, Fort, Port, Road
@@ -516,6 +518,24 @@ def hud_fits_every_window():
                     assert ui.is_mouse_over_ui((x, y)), (size, mode, rect)
             assert not ui.is_mouse_over_ui((gc.SIDEBAR_WIDTH, size[1] // 2))  # déjà la carte
             assert not ui.is_mouse_over_ui((gc.SIDEBAR_WIDTH, status.y - 1))
+
+
+def shortcuts_are_all_listed():
+    """La liste nomme chaque touche une fois, sans rien couper, dès 1280 x 720 en mode Joueur."""
+    game = Game()
+    ui, screen = game.ui, pygame.Surface((1280, 720))
+    ui.update_positions(1280, 720)
+    ui.draw(screen, UnitType.ARTILLERY, (0, 0))
+    hints = status_hints(ViewMode.PLAYER, "")
+    assert ui._sidebar_hints == hints
+    for mode in ViewMode:
+        keys = [key for hint in status_hints(mode, "Artillerie")
+                for key in hint.split(" : ", 1)[0].split("/")]
+        assert len(keys) == len(set(keys))
+        assert {"T", "I", "P", "R", "F1", "F5", "F9", "F6", "F7", "F8"} <= set(keys)
+    for hint in hints:
+        key, action = hint.split(" : ", 1)
+        assert keycap_width(key) + 6 + text_width(action[0].upper() + action[1:]) <= ui_manager._SIDE_BTN_W, hint
 
 
 def sidebar_survives_large_numbers_and_long_names():
@@ -2626,6 +2646,7 @@ SCENARIOS = {
     f.__name__: f
     for f in (
         hud_fits_every_window,
+        shortcuts_are_all_listed,
         sidebar_survives_large_numbers_and_long_names,
         research_button_texts_never_touch,
         city_tooltip_fits_the_default_window,
