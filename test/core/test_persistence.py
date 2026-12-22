@@ -172,3 +172,25 @@ class TestCompatibility:
         save_game(game.state, path)
         edit_save(path, lambda data: [u.pop("upkeep_cost") for u in data["units"]])
         assert all(u.upkeep_cost == u.UPKEEP_COST for u in load_game(path).units)
+
+
+class TestCityStocks:
+    def test_shared_stock_of_an_old_save_is_split(self, game, path):
+        """Avant les inventaires par ville, une sauvegarde n'avait qu'un stock par royaume."""
+        save_game(game.state, path)
+
+        def downgrade(data):
+            for city in data["cities"]:
+                del city["stock"]
+            data["resources"]["0"] = {"food": 3, "wood": 60, "stone": 0, "iron": 1, "gold": 70}
+
+        edit_save(path, downgrade)
+        [city] = load_game(path).get_cities_by_owner(0)
+        assert city.stock == {"food": 3, "wood": 20, "stone": 0, "iron": 1, "gold": 70}
+
+    def test_kingdom_without_a_city_keeps_its_purse(self, tmp_path):
+        state = GameState(60, 40, 7, tile_area=35, log=False)
+        state.player_resources[0].update(wood=15, gold=30)
+        save_game(state, str(tmp_path / "p.json"))
+        loaded = load_game(str(tmp_path / "p.json"))
+        assert loaded.player_resources[0]["wood"] == 15 and loaded.player_resources[0]["gold"] == 30

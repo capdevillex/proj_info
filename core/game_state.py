@@ -2,6 +2,7 @@ from enum import Enum, auto
 from typing import Dict, List, Optional, Set, Tuple
 
 from config import GameConfig as gc
+from core.treasury import TreasuryHolder
 from world.biome import Biome
 from world.map import Map
 from world.resources import Resource
@@ -18,7 +19,7 @@ class TurnPhase(Enum):
     AI_TURN = auto()      # une IA est en train de jouer, input verrouillé
 
 
-class GameState:
+class GameState(TreasuryHolder):
     def __init__(self, width, height, seed, tile_area, log):
         """Author : Victor"""
         self.map = Map(width, height, seed, avg_cells_per_tile=tile_area, log=log)
@@ -55,10 +56,8 @@ class GameState:
         # Phase du tour en cours
         self.phase: TurnPhase = TurnPhase.PLAYER_TURN
 
-        # Ressources par royaume (clé = kingdom_id)
-        self.player_resources = {
-            0: {"food": 0, "wood": 0, "stone": 0, "iron": 0, "gold": 0}
-        }
+        # Ressources par royaume (clé = kingdom_id) : total des inventaires de ses villes
+        self.player_resources = {0: {}}
 
         # Bitmasks pour la gestion de visibilité des tuiles
         # Ces deux masques sont ceux du joueur courant (voir set_current_player)
@@ -125,9 +124,7 @@ class GameState:
         if kingdom.kingdom_id not in self.turn_order:
             self.turn_order.append(kingdom.kingdom_id)
         if kingdom.kingdom_id not in self.player_resources:
-            self.player_resources[kingdom.kingdom_id] = {
-                "food": 0, "wood": 0, "stone": 0, "iron": 0, "gold": 0
-            }
+            self.player_resources[kingdom.kingdom_id] = {}
 
     def get_kingdom(self, kingdom_id: int) -> Optional[Kingdom]:
         """Retourne le Kingdom correspondant à l'ID, ou None.
@@ -216,9 +213,8 @@ class GameState:
 
         # Initialiser les ressources du joueur si nécessaire
         if city.owner not in self.player_resources:
-            self.player_resources[city.owner] = {
-                "food": 0, "wood": 0, "stone": 0, "iron": 0, "gold": 0,
-            }
+            self.player_resources[city.owner] = {}
+        self.player_resources[city.owner].settle()
 
     def get_city_by_id(self, city_id: int):
         """

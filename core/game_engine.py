@@ -19,7 +19,7 @@ UNIT_MATERIALS = {
     UnitType.ARCHER: {"wood": 10},
     UnitType.CAVALRY: {"iron": 8},
     UnitType.ARTILLERY: {"wood": 20, "iron": 12},
-    UnitType.BOAT: {"wood": 25},
+    UnitType.BOAT: {"wood": 20},
     UnitType.PLANE: {"iron": 20},
 }
 
@@ -237,13 +237,43 @@ class GameEngine:
         """Coût d'achat d'une unité, par ressource (source unique pour l'UI et les IA)."""
         return {"gold": UNIT_CLASS_MAP[unit_type].BASE_COST, **UNIT_MATERIALS.get(unit_type, {})}
 
-    def can_afford(self, owner: int, cost: Dict[str, int]) -> bool:
-        """Indique si le royaume possède au moins les ressources demandées."""
-        resources = self.state.player_resources.get(owner, {})
-        return all(resources.get(res, 0) >= amount for res, amount in cost.items())
+    def paying_city(self, tile_id: int, owner: int) -> Optional[City]:
+        """Ville dont l'inventaire paie ce qui se fait sur une tuile : la plus proche du royaume.
 
-    def _pay(self, owner: int, cost: Dict[str, int]) -> None:
-        """Débite un coût déjà validé par can_afford()."""
+        À égale distance, celle qui possède la tuile, puis la plus ancienne. None si le
+        royaume n'a aucune ville : c'est alors sa bourse de départ qui paie.
+        """
+        cities = self.state.get_cities_by_owner(owner)
+        if len(cities) <= 1 or tile_id not in self.state.map.tiles:
+            return cities[0] if cities else None
+        centers = {city.center_tile_id: city for city in reversed(cities)}
+        tiles, seen, ring = self.state.map.tiles, {tile_id}, {tile_id}
+        while ring:
+            nearest = [centers[t] for t in ring if t in centers]
+            if nearest:
+                return min(nearest, key=lambda c: (tile_id not in c.tile_ids, c.id))
+            ring = {n for t in ring for n in tiles[t].neighbors} - seen
+            seen |= ring
+        return cities[0]  # tuile isolée de toute ville
+
+    def can_afford(
+        self, owner: int, cost: Dict[str, int], tile_id: Optional[int] = None
+    ) -> bool:
+        """Indique si un coût peut être payé sur une tuile, ou à défaut par une ville au moins."""
+        cities = self.state.get_cities_by_owner(owner)
+        if not cities:
+            resources = self.state.player_resources.get(owner, {})
+            return all(resources.get(res, 0) >= amount for res, amount in cost.items())
+        if tile_id is not None:
+            return self.paying_city(tile_id, owner).can_pay(cost)
+        return any(city.can_pay(cost) for city in cities)
+
+    def _pay(self, owner: int, cost: Dict[str, int], tile_id: int) -> None:
+        """Débite un coût déjà validé par can_afford() pour cette tuile."""
+        city = self.paying_city(tile_id, owner)
+        if city is not None:
+            city.pay(cost)
+            return
         resources = self.state.player_resources[owner]
         for res, amount in cost.items():
             resources[res] -= amount
@@ -261,18 +291,20 @@ class GameEngine:
     def buy_unit(self, unit_type: UnitType, tile_id: int, owner: int) -> Optional[Unit]:
         """Achète une unité et la place sur une tuile où le royaume peut recruter.
 
+        La ville la plus proche paie (voir paying_city).
+
         Returns:
             L'unité créée, ou None si l'achat est refusé (rien n'est alors débité).
         """
         if not self.can_recruit_at(tile_id, owner):
             return None
         cost = self.unit_cost(unit_type)
-        if not self.can_afford(owner, cost):
+        if not self.can_afford(owner, cost, tile_id):
             return None
 
         unit = self.spawn_unit(unit_type, tile_id, owner)
         if unit is not None:
-            self._pay(owner, cost)
+            self._pay(owner, cost, tile_id)
         return unit
 
     def can_buy_tile(self, tile_id: int, city: City, owner: int) -> bool:
@@ -288,19 +320,19 @@ class GameEngine:
             return False
         if any(tile_id in other.tile_ids for other in self.state.cities):
             return False
-        if not self.can_afford(owner, gc.TILE_BUY_COST):
+        if not city.can_pay(gc.TILE_BUY_COST):
             return False
         return self.state.map.dist(city.center_tile_id, tile_id) <= gc.CITY_EXTENSION_RADIUS
 
     def buy_tile(self, tile_id: int, city: City, owner: int) -> bool:
-        """Annexe une tuile au territoire d'une ville du royaume.
+        """Annexe une tuile au territoire d'une ville du royaume, qui la paie.
 
         Returns:
             True si la tuile a été achetée, False si l'achat est refusé (rien n'est débité).
         """
         if not self.can_buy_tile(tile_id, city, owner):
             return False
-        self._pay(owner, gc.TILE_BUY_COST)
+        city.pay(gc.TILE_BUY_COST)
         city.tile_ids.add(tile_id)
         self.visibility.update(self.state)
         return True
@@ -465,9 +497,11 @@ class GameEngine:
                 return
 
     def capture_city(self, city: City, new_owner: int) -> None:
-        """Transfère une ville, son territoire et ses bâtiments à un autre royaume."""
+        """Transfère une ville à un autre royaume, avec son territoire, ses bâtiments et son stock."""
         old_owner = city.owner
         city.owner = new_owner
+        if new_owner in self.state.player_resources:
+            self.state.player_resources[new_owner].settle()
         self.visibility.update(self.state)
         self.needs_ui_update = True
         print(f"🏰 La ville '{city.name}' passe du royaume {old_owner} au royaume {new_owner}")
@@ -683,7 +717,7 @@ class GameEngine:
         """Construit un bâtiment sur la tuile si le joueur a les ressources nécessaires.
 
         Règles : voir available_constructions() ; de plus, on ne construit pas
-        sur le territoire d'un autre royaume.
+        sur le territoire d'un autre royaume. La ville la plus proche paie.
 
         Author : Victor
         """
@@ -697,13 +731,9 @@ class GameEngine:
         if cls not in available_constructions(tile, owning_city):
             return False
 
-        resources = self.state.player_resources.get(player, {})
-        for res, amount in cls.COST.items():
-            if resources.get(res, 0) < amount:
-                return False
-
-        for res, amount in cls.COST.items():
-            resources[res] -= amount
+        if not self.can_afford(player, cls.COST, tile.id):
+            return False
+        self._pay(player, cls.COST, tile.id)
 
         tile.constructions.append(cls(tile))
         self._log(f"Construction '{construction_name}' bâtie sur tuile {tile.id} par joueur {player}")

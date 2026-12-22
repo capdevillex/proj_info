@@ -14,8 +14,8 @@ def engine():
     """Tuile 0 : ville du joueur 0 ; tuile 1 : libre ; tuile 2 : ville du joueur 1."""
     state = MockGameState(make_linear_map(3))
     state.update_fow = lambda: None
-    state.player_resources = {0: dict(RICH), 1: dict(RICH)}
     state.cities = [City("A", 0, 0, state), City("B", 1, 2, state)]
+    state.player_resources = {0: dict(RICH), 1: dict(RICH)}
     return GameEngine(state)
 
 

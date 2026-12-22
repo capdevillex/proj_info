@@ -169,6 +169,7 @@ class TestEconomy:
     def test_hoards_when_victory_by_wealth_is_near(self, monkeypatch, gold, saving):
         monkeypatch.setattr(gc, "VICTORY_WEALTH_GOLD", 1000, raising=False)
         monkeypatch.setattr(gc, "VICTORY_WEALTH_TURNS", 5, raising=False)
+        monkeypatch.setattr(gc, "CITY_GOLD_STORAGE", 1000)
         engine, ai = make_game()
         for center in range(0, 40, 4):
             add_city(engine.state, 1, center)
@@ -275,8 +276,8 @@ class TestArmy:
     @staticmethod
     def wanted(foes=(), army=(), **shares):
         engine, ai = make_game(garrison=0.0, **shares)
-        engine.state.player_resources[1].update(wood=100, iron=100)
         add_city(engine.state, 1, 0, range(1, 6))
+        engine.state.player_resources[1].update(wood=100, iron=100)
         for i, foe in enumerate(foes):
             engine.spawn_unit(foe, W + i, owner=0)
         for i, unit_type in enumerate(army):

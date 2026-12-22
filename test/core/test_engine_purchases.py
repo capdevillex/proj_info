@@ -13,7 +13,7 @@ GOLD = 100
 def engine():
     # Ligne de 7 tuiles : ville du joueur au centre 0, mer en 6
     state = make_state(make_grid_map(7, 1, water={6}), ai_kingdoms=1)
-    state.player_resources[0].update(gold=GOLD, iron=20, wood=25)
+    state.player_resources[0].update(gold=GOLD, iron=20, wood=20)
     state.player_resources[1]["gold"] = GOLD
     return GameEngine(state)
 
@@ -38,7 +38,7 @@ class TestBuyUnit:
     def test_artillery_missing_material_costs_nothing(self, engine, city, missing):
         stock = engine.state.player_resources[0]
         stock[missing] = 0
-        before = stock.copy()
+        before = dict(stock)
         assert engine.buy_unit(UnitType.ARTILLERY, 1, 0) is None
         assert stock == before
 
@@ -94,3 +94,38 @@ class TestBuyTile:
         engine.state.player_resources[0]["gold"] = 0
         assert not engine.buy_tile(2, city, 0)
         assert city.tile_ids == {0, 1}
+
+
+class TestNearestCityPays:
+    @pytest.fixture
+    def cities(self, engine):
+        """Deux villes du joueur, en 0 et en 5, chacune avec son inventaire."""
+        engine.state.player_resources[0].update(gold=0, iron=0, wood=0)
+        west, east = add_city(engine.state, 0, 0, [1, 2]), add_city(engine.state, 0, 5, [3, 4])
+        west.stock.update(wood=10, stone=10, gold=0)
+        east.stock.update(wood=20, stone=20, gold=50, iron=10)
+        return west, east
+
+    def test_construction(self, engine, cities):
+        west, east = cities
+        tiles = engine.state.map.tiles
+        assert engine.build_construction(tiles[1], "Ferme", 0)
+        assert (west.stock["wood"], east.stock["wood"]) == (5, 20)
+        assert engine.build_construction(tiles[4], "Ferme", 0)
+        assert (west.stock["wood"], east.stock["wood"]) == (5, 15)
+
+    def test_a_rich_city_does_not_pay_for_another(self, engine, cities):
+        assert engine.buy_unit(UnitType.SOLDIER, 1, 0) is None
+        assert engine.buy_unit(UnitType.SOLDIER, 4, 0) is not None
+        assert engine.can_afford(0, {"gold": 30}) and not engine.can_afford(0, {"gold": 30}, 1)
+
+    def test_distance_prevails_over_ownership(self, engine, cities):
+        west, east = cities
+        west.tile_ids.add(3)
+        east.tile_ids.discard(3)
+        assert engine.paying_city(3, 0) is east
+
+    def test_captured_city_keeps_its_stock(self, engine, cities):
+        engine.capture_city(cities[1], 1)
+        assert engine.state.player_resources[1]["iron"] == 10
+        assert engine.state.player_resources[0]["iron"] == 0

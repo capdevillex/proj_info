@@ -10,6 +10,7 @@ import math
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set
 
 from config import GameConfig as gc
+from core.ai.local_economy import recruit, solvent_cities
 from core.ai.utility.foresight import UNKNOWN_YIELD, city_outlook, tile_yield
 from core.ai.utility.world_view import WorldView
 from core.placement import resource_level
@@ -340,7 +341,7 @@ class Economy:
 
     def _tile_purchase(self) -> Optional[Purchase]:
         best, best_value = None, MIN_TILE_VALUE
-        for city in self.view.cities:
+        for city in solvent_cities(self.view.cities, gc.TILE_BUY_COST):
             hunger = self.food_need(city)
             for tile_id in self.annexable(city):
                 value = self.tile_value(self.view.tiles[tile_id], hunger)
@@ -381,7 +382,7 @@ class Economy:
         view = self.view
         field = self._colon_field(site.tile_id)
         start = min((t for t in origins if t in field), key=lambda t: (field[t], t), default=None)
-        unit = start is not None and view.engine.buy_unit(UnitType.COLON, start, view.kingdom_id)
+        unit = start is not None and recruit(view.engine, view.kingdom_id, UnitType.COLON, start)
         if not unit:
             return False
         view.refresh()

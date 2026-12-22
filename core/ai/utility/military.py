@@ -10,6 +10,7 @@ import math
 from collections import Counter
 from typing import Dict, List, Optional, Set
 
+from core.ai.local_economy import recruit
 from core.ai.utility.economy import Economy, Purchase
 from core.ai.utility.strikes import best_strike
 from core.ai.utility.world_view import WorldView
@@ -77,7 +78,7 @@ class Military:
         for city in sorted(view.cities, key=lambda c: (-c.population, c.id)):
             center = city.center_tile_id
             if center in self.threatened and not view.tiles[center].units:
-                if view.engine.can_afford(view.kingdom_id, cost):
+                if view.engine.can_afford(view.kingdom_id, cost, center):
                     view.engine.buy_unit(UnitType.SOLDIER, center, view.kingdom_id)
         view.refresh()
 
@@ -152,7 +153,7 @@ class Military:
         return min(free, key=lambda t: (field.get(t, math.inf), t))
 
     def _enlist(self, unit_type: UnitType, tile_id: int) -> bool:
-        bought = self.view.engine.buy_unit(unit_type, tile_id, self.view.kingdom_id) is not None
+        bought = recruit(self.view.engine, self.view.kingdom_id, unit_type, tile_id) is not None
         self.view.refresh()
         return bought
 

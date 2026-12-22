@@ -19,7 +19,6 @@ from ui.frames import panel as _draw_panel
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
-from core.systems.economy import MATERIAL_STORAGE, material_capacity
 from core.systems.events import visible_events
 from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
@@ -893,16 +892,14 @@ class UIManager:
         # Valeur (droite alignée)
         val_color = C_TEXT_BRIGHT if real >= 0 else C_RED
         right = panel_w - 12
-        if name in MATERIAL_STORAGE:
-            state = self.game_engine.state
-            count = len(state.get_cities_by_owner(state.current_player))
-            limit = material_capacity(name, count)
+        limit = self._get_resources().capacity(name)
+        if limit:  # nul tant que le royaume n'a pas de ville
             cap = self._fnt_small.render(f"/{limit}", True, C_TEXT_DIM)
             right -= cap.get_width()
             screen.blit(cap, cap.get_rect(midleft=(right, row_rect.centery)))
             if real >= limit:
                 val_color = C_GOLD
-        value = self._fnt_big.render(str(real), True, val_color)
+        value = self._fnt_big.render(f"{real:g}", True, val_color)
         screen.blit(value, value.get_rect(midright=(right, row_rect.centery)))
 
     def _draw_research_status(self, screen):

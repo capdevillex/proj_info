@@ -110,7 +110,13 @@ def test_technology(engine):
     assert Victory.check(engine.state) == (1, "technology")
 
 
-def test_wealth_must_be_held(engine):
+@pytest.fixture
+def low_goal(monkeypatch):
+    """Objectif d'or qu'une seule ville peut garder dans son inventaire."""
+    monkeypatch.setattr(gc, "VICTORY_WEALTH_GOLD", gc.CITY_GOLD_STORAGE // 2)
+
+
+def test_wealth_must_be_held(engine, low_goal):
     state = engine.state
     _set_gold(state, 0, 10 * gc.VICTORY_WEALTH_GOLD)
     for _ in range(gc.VICTORY_WEALTH_TURNS - 1):
@@ -120,7 +126,7 @@ def test_wealth_must_be_held(engine):
     assert (state.winner, state.victory_type) == (0, "wealth")
 
 
-def test_wealth_streak_is_reset_below_the_threshold(engine):
+def test_wealth_streak_is_reset_below_the_threshold(engine, low_goal):
     state = engine.state
     _set_gold(state, 0, 10 * gc.VICTORY_WEALTH_GOLD)
     engine.end_turn()

@@ -64,11 +64,11 @@ def test_nobody_dies_of_attrition(monkeypatch):
 
 def test_links_its_cities_by_road():
     engine, ai = make_advanced_game(make_grid_map(W, H))
-    add_city(engine.state, 1, 0)
-    add_city(engine.state, 1, 7)
+    owned = [add_city(engine.state, 1, center) for center in (0, 7)]
     discover_all(engine)
-    engine.state.player_resources[1].update(wood=100, stone=100)
     for _ in range(4):
+        for city in owned:
+            city.stock.update(wood=20, stone=20)
         engine.end_turn()
     assert all(Movement.has_road(engine.state.map.tiles[t]) for t in range(8))
 

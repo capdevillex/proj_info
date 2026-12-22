@@ -1,6 +1,6 @@
 """Tests unitaires pour core/systems/economy.py"""
 import pytest
-from unittest.mock import MagicMock, patch
+from config import GameConfig as gc
 from world.city import City
 from world.construction import University
 from world.unit import Soldier, Colon
@@ -18,74 +18,61 @@ def make_state_with_cities(cities=None, units=None, player=0):
     return state
 
 
-def make_city_mock(owner=0, production=None):
-    """Crée un mock de City avec une production connue."""
-    city = MagicMock()
-    city.owner = owner
-    city.production = production or {"food": 1, "wood": 0, "stone": 0, "iron": 0, "gold": 1}
-    city.calculate_production = MagicMock()
-    city.get_constructions_upkeep.return_value = 0
-    city.food_consumption = 0
-    city.update_population.return_value = 0
-    return city
+class FixedCity(City):
+    """Ville réelle dont la production ne dépend pas de la carte."""
+
+    def __init__(self, owner, production):
+        super().__init__("X", owner, 0, None)
+        self.fixed_production = production
+        self.population = 0  # ne mange pas
+
+    def calculate_production(self, game_map):
+        self.production = dict(self.fixed_production)
+
+    def update_population(self, famine):
+        return 0
+
+
+def make_city(owner=0, **production):
+    return FixedCity(owner, {**dict.fromkeys(("food", "wood", "stone", "iron", "gold"), 0), **production})
 
 
 class TestProcessCityProduction:
     def test_city_production_added_to_resources(self):
         econ = Economy()
-        city = make_city_mock(owner=0, production={"food": 3, "wood": 2, "stone": 0, "iron": 0, "gold": 5})
+        city = make_city(owner=0, food=3, wood=2, gold=5)
         state = make_state_with_cities(cities=[city])
         econ.process_city_production(state)
         assert state.player_resources[0]["food"] == 3
         assert state.player_resources[0]["wood"] == 2
         assert state.player_resources[0]["gold"] == 5
 
-    def test_minimum_supply_is_per_kingdom(self):
-        state = make_state_with_cities([make_city_mock(), make_city_mock()])
+    def test_every_city_crafts_some_materials(self):
+        state = make_state_with_cities([make_city(), make_city(wood=4)])
         Economy().process_city_production(state)
-        for material in ("wood", "stone", "iron"):
-            assert state.player_resources[0][material] == 1
+        assert [c.stock["wood"] for c in state.cities] == [1, 4]
+        assert state.player_resources[0]["iron"] == 2
 
-    def test_storage_limits_harvest_without_destroying_stocks(self):
-        state = make_state_with_cities([make_city_mock(), make_city_mock()])
-        stock = state.player_resources[0]
-        stock.update(wood=64, iron=35, stone=100)
-        Economy().process_city_production(state)
-        assert stock["wood"] == 65 and stock["iron"] == 35 and stock["stone"] == 100
-        state.cities.pop()
-        Economy().process_city_production(state)
-        assert stock["wood"] == 65 and stock["iron"] == 35 and stock["stone"] == 100
-
-    def test_calculate_production_called(self):
-        econ = Economy()
-        city = make_city_mock(owner=0)
-        state = make_state_with_cities(cities=[city])
-        econ.process_city_production(state)
-        city.calculate_production.assert_called_once_with(state.map)
+    def test_surplus_beyond_the_capacity_is_lost(self):
+        city = make_city(food=50, wood=5, gold=300)
+        Economy().update(make_state_with_cities([city]))
+        assert city.stock == {
+            "food": gc.CITY_STORAGE, "wood": 5, "stone": 1, "iron": 1, "gold": gc.CITY_GOLD_STORAGE
+        }
 
     def test_multiple_cities_same_owner_accumulate(self):
         econ = Economy()
-        c1 = make_city_mock(owner=0, production={"food": 2, "wood": 0, "stone": 0, "iron": 0, "gold": 0})
-        c2 = make_city_mock(owner=0, production={"food": 3, "wood": 1, "stone": 0, "iron": 0, "gold": 0})
+        c1 = make_city(owner=0, food=2)
+        c2 = make_city(owner=0, food=3, wood=1)
         state = make_state_with_cities(cities=[c1, c2])
         econ.process_city_production(state)
         assert state.player_resources[0]["food"] == 5
-        assert state.player_resources[0]["wood"] == 1
-
-    def test_creates_resources_for_new_owner(self):
-        econ = Economy()
-        city = make_city_mock(owner=7, production={"food": 1, "wood": 0, "stone": 0, "iron": 0, "gold": 0})
-        state = make_state_with_cities(cities=[city])
-        econ.process_city_production(state)
-        assert 7 in state.player_resources
-        assert state.player_resources[7]["food"] == 1
+        assert [c1.stock["food"], c2.stock["food"]] == [2, 3]
 
     def test_different_owners_separate_resources(self):
-        econ = Economy()
-        c0 = make_city_mock(owner=0, production={"food": 10, "wood": 0, "stone": 0, "iron": 0, "gold": 0})
-        c1 = make_city_mock(owner=1, production={"food": 5, "wood": 0, "stone": 0, "iron": 0, "gold": 0})
-        state = make_state_with_cities(cities=[c0, c1])
-        econ.process_city_production(state)
+        state = make_state_with_cities([make_city(owner=0, food=10), make_city(owner=1, food=5)])
+        state.player_resources = {0: {}, 1: {}}
+        Economy().process_city_production(state)
         assert state.player_resources[0]["food"] == 10
         assert state.player_resources[1]["food"] == 5
 
@@ -126,13 +113,14 @@ class TestEconomyUpdate:
         expected = 50 - Soldier.UPKEEP_COST - Colon.UPKEEP_COST
         assert state.player_resources[0]["gold"] == expected
 
-    def test_update_calls_process_city_production(self):
-        econ = Economy()
-        city = make_city_mock(owner=0, production={"food": 2, "wood": 0, "stone": 0, "iron": 0, "gold": 0})
-        state = make_state_with_cities(cities=[city], player=0)
-        econ.update(state)
-        # La production de la ville doit avoir été traitée
-        city.calculate_production.assert_called_once()
+    def test_upkeep_is_shared_between_cities(self):
+        cities = [make_city(), make_city(), make_city()]
+        state = make_state_with_cities(cities, [Soldier(0) for _ in range(10)])
+        for city, gold in zip(cities, (0, 10, 30)):
+            city.stock["gold"] = gold
+        Economy().process_upkeep(state)
+        assert sum(c.stock["gold"] for c in cities) == 30
+        assert cities[0].stock["gold"] == 0 and cities[1].stock["gold"] >= 7
 
     def test_every_kingdom_pays_its_upkeep(self):
         econ = Economy()
@@ -166,7 +154,7 @@ class TestUnpaidUpkeep:
     """Une solde impayée affaiblit l'armée sans jamais la détruire."""
 
     def make_state(self, *units, gold=0, cities=True):
-        state = make_state_with_cities(units=list(units), cities=[make_city_mock()] if cities else [])
+        state = make_state_with_cities(units=list(units), cities=[make_city()] if cities else [])
         state.player_resources[0]["gold"] = gold
         return state
 
@@ -234,10 +222,12 @@ class TestProcessPopulation:
         assert state.player_resources[0]["food"] == 0
         assert state.cities[0].population == 3
 
-    def test_famine_spares_self_sufficient_cities(self):
-        state = self._make_state(4, 1)
+    def test_famine_is_local(self):
+        """L'abondance d'une ville n'en nourrit pas une autre."""
+        state = self._make_state(4, 4)
+        state.cities[1].stock["food"] = 20
         Economy().update(state)
-        assert [c.population for c in state.cities] == [3, 1]
+        assert [c.population for c in state.cities] == [3, 4]
 
     def test_famine_stops_at_one_inhabitant(self):
         state = self._make_state(4)

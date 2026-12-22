@@ -197,7 +197,7 @@ class Plane(Unit):
     BASE_HP        = 50
     WATER_AFFINITY = True
     SIZE           = 4
-    BASE_COST      = 200
+    BASE_COST      = 150
     UPKEEP_COST    = 10
     FLY            = True
     SCOUT          = True

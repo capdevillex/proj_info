@@ -18,6 +18,7 @@ _pg.font = _MagicMock()
 _pg.font.SysFont.return_value = _MagicMock()
 sys.modules.setdefault("pygame", _pg)
 
+from core.treasury import TreasuryHolder
 from world.biome import Biome
 from world.resources import Resource
 from world.tile import Tile
@@ -52,7 +53,7 @@ def make_linear_map(n: int, biome: Biome = Biome.PLAIN) -> MockMap:
     return MockMap(tiles)
 
 
-class MockGameState:
+class MockGameState(TreasuryHolder):
     """Substitut minimal à GameState pour les tests de mouvement et de combat."""
 
     def __init__(self, map_: MockMap):
@@ -60,9 +61,10 @@ class MockGameState:
         self.units = []
         self.cities = []
         self.current_player = 0
-        self.player_resources = {
-            0: {"food": 0, "wood": 0, "stone": 0, "iron": 0, "gold": 0}
-        }
+        self.player_resources = {0: {}}
         self.use_ti = False
         self.discovered = (1 << 256) - 1
         self.use_fow = False
+
+    def get_cities_by_owner(self, owner):
+        return [city for city in self.cities if city.owner == owner]

@@ -21,6 +21,7 @@ Author : Victor
 """
 
 import json
+import math
 from dataclasses import asdict
 
 from core.game_state import GameState, TurnPhase
@@ -93,7 +94,9 @@ def save_game(state: GameState, path: str) -> dict:
             for k in state.kingdoms
         ],
         # Ressources (clés int -> str pour le JSON)
-        "resources": {str(kid): res for kid, res in state.player_resources.items()},
+        # Totaux ; ils ne servent au chargement que pour un royaume sans ville, ou pour une
+        # sauvegarde antérieure aux inventaires par ville
+        "resources": {str(kid): dict(res) for kid, res in state.player_resources.items()},
         # Unités
         "units": [
             {
@@ -123,6 +126,7 @@ def save_game(state: GameState, path: str) -> dict:
                 "growth": c.growth,
                 "age": c.age,
                 "production": c.production,
+                "stock": c.stock,
             }
             for c in state.cities
         ],
@@ -215,9 +219,6 @@ def load_game(path: str) -> GameState:
         for k in data["kingdoms"]
     ]
 
-    # Ressources (str -> int sur les clés).
-    state.player_resources = {int(kid): res for kid, res in data["resources"].items()}
-
     # Unités : on les recrée via la factory, en restaurant leur id exact.
     state.units = []
     for tile in state.map.tiles.values():
@@ -238,6 +239,9 @@ def load_game(path: str) -> GameState:
             state.map.tiles[ud["tile_id"]].add_unit(u)
         max_uid = max(max_uid, u.id)
 
+    # Trésor des royaumes, vide : il est la somme des inventaires restaurés ensuite
+    state.player_resources = {int(kid): {} for kid in data["resources"]}
+
     # Villes : on restaure l'id exact (référencé par kingdom.cities).
     state.cities = []
     max_cid = -1
@@ -249,8 +253,15 @@ def load_game(path: str) -> GameState:
         c.growth = cd.get("growth", 0.0)
         c.age = cd["age"]
         c.production = cd["production"]
+        c.stock.update(cd.get("stock", {}))
         state.cities.append(c)
         max_cid = max(max_cid, c.id)
+
+    # Ressources qui ne sont dans l'inventaire d'aucune ville
+    with_stock = {cd["owner"] for cd in data["cities"] if "stock" in cd}
+    for kid, amounts in data["resources"].items():
+        if int(kid) not in with_stock:
+            _restore_stock(state, int(kid), amounts)
 
     # Constructions, replacées sur leurs tuiles.
     for tid_str, names in data["constructions"].items():
@@ -266,3 +277,16 @@ def load_game(path: str) -> GameState:
     City._next_id = max_cid + 1
 
     return state
+
+
+def _restore_stock(state: GameState, kingdom_id: int, amounts: dict) -> None:
+    """Rend son stock commun à un royaume : partagé entre ses villes, sinon dans sa bourse."""
+    cities = state.get_cities_by_owner(kingdom_id)
+    if not cities:
+        state.player_resources[kingdom_id] = amounts
+        return
+    for resource, amount in amounts.items():
+        for i, city in enumerate(cities):
+            share = min(city.capacity(resource), math.ceil(amount / (len(cities) - i)))
+            city.stock[resource] = share
+            amount -= share

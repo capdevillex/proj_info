@@ -36,6 +36,7 @@ class City:
         tile_ids (Set[int]): Ensemble des IDs des tuiles contrôlées par la ville.
         center_tile_id (int): ID de la tuile centrale où se trouve la ville.
         production (Dict[str, float]): Production de ressources au tour courant.
+        stock (Dict[str, float]): Inventaire de la ville.
     """
 
     _next_id = 0
@@ -58,6 +59,20 @@ class City:
 
         # Production de ressources par tour
         self.production: Dict[str, int] = dict(gc.CITY_BASE_PRODUCTION)
+        self.stock: Dict[str, float] = dict.fromkeys(gc.CITY_BASE_PRODUCTION, 0)
+
+    def capacity(self, resource: str) -> int:
+        """Quantité d'une ressource que la ville peut garder d'un tour à l'autre."""
+        return gc.CITY_GOLD_STORAGE if resource == "gold" else gc.CITY_STORAGE
+
+    def can_pay(self, cost: Dict[str, int]) -> bool:
+        """Indique si l'inventaire de la ville couvre un coût."""
+        return all(self.stock[resource] >= amount for resource, amount in cost.items())
+
+    def pay(self, cost: Dict[str, int]) -> None:
+        """Débite un coût déjà validé par can_pay()."""
+        for resource, amount in cost.items():
+            self.stock[resource] -= amount
 
     def _add_tile(self, tile_id: int):
         """
@@ -205,9 +220,8 @@ class City:
         Fait évoluer la population selon l'excédent alimentaire du tour.
 
         Args:
-            famine: True si le royaume n'a pas pu nourrir toutes ses villes. Les villes
-                déficitaires perdent alors un habitant (jamais le dernier) et aucune
-                ville ne croît.
+            famine: True si l'inventaire de la ville n'a pas suffi à la nourrir. Déficitaire,
+                elle perd alors un habitant (jamais le dernier) ; elle ne croît pas.
 
         Returns:
             int: variation de population (-1, 0 ou 1)

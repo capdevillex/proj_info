@@ -69,6 +69,10 @@ class GameConfig:
     # Stock de départ d'un grand royaume : de quoi bâtir et acheter dès la première ville
     START_RESOURCES = {"wood": 15, "stone": 5, "iron": 8, "gold": 30}
 
+    # Inventaire de chaque ville : ce qui dépasse à la fin du tour est perdu
+    CITY_STORAGE = 20  # de chaque ressource, sauf l'or
+    CITY_GOLD_STORAGE = 100
+
     # Population des villes
     CITY_FOOD_PER_INHABITANT = 1  # nourriture consommée par habitant et par tour
     # Une ville croît si (production - consommation) / population dépasse ce seuil,
