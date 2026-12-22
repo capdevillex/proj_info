@@ -1,6 +1,8 @@
 """Tests unitaires pour core/systems/economy.py"""
 import pytest
 from unittest.mock import MagicMock, patch
+from world.city import City
+from world.construction import University
 from world.unit import Soldier, Colon
 from world.resources import Resource
 from core.systems.economy import Economy
@@ -22,6 +24,7 @@ def make_city_mock(owner=0, production=None):
     city.owner = owner
     city.production = production or {"food": 1, "wood": 0, "stone": 0, "iron": 0, "gold": 1}
     city.calculate_production = MagicMock()
+    city.get_constructions_upkeep.return_value = 0
     return city
 
 
@@ -121,6 +124,15 @@ class TestEconomyUpdate:
         econ.update(state)
         assert state.player_resources[0]["gold"] == 10 - Soldier.UPKEEP_COST
         assert state.player_resources[1]["gold"] == 7 - Soldier.UPKEEP_COST
+
+    def test_construction_upkeep_deducted(self):
+        tile = make_tile(0)
+        tile.constructions.append(University(tile))
+        state = MockGameState(MockMap({0: tile}))
+        state.cities = [City("X", 0, 0, state)]
+        state.player_resources[0]["gold"] = 10
+        Economy().process_upkeep(state)
+        assert state.player_resources[0]["gold"] == 10 - University.UPKEEP
 
     def test_gold_never_goes_negative(self):
         """Un royaume insolvable vide son trésor, sans dette."""

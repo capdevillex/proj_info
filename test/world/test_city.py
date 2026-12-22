@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 from world.biome import Biome
 from world.resources import Resource
 from world.city import City
-from world.construction import Farm, Mine, Scierie
+from world.construction import Farm, Mine, Road, Scierie, University
 from helpers import make_tile, MockMap
 
 
@@ -176,6 +176,14 @@ class TestCityCalculateProduction:
         t.constructions.append(cls(t))
         c.calculate_production(state.map)
         assert c.production[resource_name] == before + 1
+
+    def test_non_resource_boosts_are_not_produced(self):
+        t = make_tile(0, resource=Resource.NONE)
+        t.constructions += [Road(t), University(t)]
+        state = self._make_state_with_tiles({0: t})
+        c = City("X", owner=0, center_tile_id=0, state=state)
+        c.calculate_production(state.map)
+        assert set(c.production) == {"food", "wood", "stone", "iron", "gold"}
 
     def test_production_resets_each_call(self):
         t = make_tile(0, resource=Resource.GOLD1)

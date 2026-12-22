@@ -2,7 +2,9 @@
 import pytest
 from world.biome import Biome
 from world.resources import Resource
-from world.construction import CONSTRUCTION_CLASSES, Farm, Mine, Scierie, Road
+from world.construction import (
+    CONSTRUCTION_CLASSES, Farm, Fort, Mine, Scierie, Road, University,
+)
 from helpers import make_tile
 
 
@@ -141,6 +143,24 @@ class TestRoad:
         r = Road(t)
         assert "food" not in r.boost
         assert "gold" not in r.boost
+
+
+class TestUniversity:
+    def test_name(self):
+        assert University(make_tile(0)).name == "Université"
+
+    def test_generates_science_for_gold(self):
+        u = University(make_tile(0))
+        assert u.boost == {"science": University.SCIENCE}
+        assert u.UPKEEP > 0
+
+
+class TestFort:
+    def test_name(self):
+        assert Fort(make_tile(0)).name == "Fort"
+
+    def test_no_production(self):
+        assert Fort(make_tile(0)).boost == {}
 
 
 class TestConstructionClasses:

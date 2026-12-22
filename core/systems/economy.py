@@ -16,7 +16,7 @@ class Economy:
 
     def process_upkeep(self, game_state: GameState):
         """
-        Prélève l'entretien (en or) de chaque royaume, joueur comme IA.
+        Prélève l'entretien (en or) des unités et bâtiments de chaque royaume, joueur comme IA.
 
         Règle de faillite : l'or ne descend jamais sous 0. Un royaume incapable de
         payer vide son trésor, sans dette reportée sur les tours suivants.
@@ -24,6 +24,10 @@ class Economy:
         upkeep = {}
         for unit in game_state.units:
             upkeep[unit.owner] = upkeep.get(unit.owner, 0) + unit.upkeep_cost
+
+        for city in game_state.cities:
+            amount = city.get_constructions_upkeep(game_state.map)
+            upkeep[city.owner] = upkeep.get(city.owner, 0) + amount
 
         for owner, amount in upkeep.items():
             resources = game_state.player_resources.get(owner)

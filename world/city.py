@@ -174,9 +174,22 @@ class City:
             if tile.constructions:
                 for cstrt in tile.constructions:
                     for rss, boost in cstrt.boost.items():
-                        if rss == "movement":
-                            continue
-                        self.production[rss] += boost
+                        # "movement" et "science" ne sont pas des ressources stockées
+                        if rss in self.production:
+                            self.production[rss] += boost
+
+    def get_constructions(self, game_map) -> list:
+        """Retourne toutes les constructions bâties sur le territoire de la ville."""
+        return [
+            construction
+            for tile_id in self.tile_ids
+            if tile_id in game_map.tiles
+            for construction in game_map.tiles[tile_id].constructions
+        ]
+
+    def get_constructions_upkeep(self, game_map) -> int:
+        """Retourne l'entretien (or par tour) des constructions de la ville."""
+        return sum(c.UPKEEP for c in self.get_constructions(game_map))
 
     def get_visibility_mask(self, game_map) -> int:
         """

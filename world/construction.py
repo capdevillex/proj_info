@@ -4,6 +4,8 @@ from world.tile import Tile
 
 
 class Construction:
+    UPKEEP = 0  # or prélevé chaque tour au royaume dont une ville contrôle la tuile
+
     def __init__(self, name, cost, tile: Tile):
         self.name = name
         self.cost = cost  # dict of resource type to amount
@@ -85,5 +87,33 @@ class Road(Construction):
         )
 
 
+class University(Construction):
+    """Génère de la science, tant que le trésor du royaume peut la financer."""
+
+    COST = {"wood": 10, "stone": 10}
+    UPKEEP = 2
+    SCIENCE = 3  # science générée par tour
+
+    def __init__(self, tile: Tile):
+        super().__init__("Université", University.COST, tile)
+        self.boost["science"] = University.SCIENCE
+
+
+class Fort(Construction):
+    """Ouvrage défensif : le bonus de défense est appliqué par le système de combat."""
+
+    COST = {"wood": 5, "stone": 15}
+
+    def __init__(self, tile: Tile):
+        super().__init__("Fort", Fort.COST, tile)
+
+
 # Table nom affiché -> classe, unique source pour le moteur et la persistance.
-CONSTRUCTION_CLASSES = {"Ferme": Farm, "Mine": Mine, "Route": Road, "Scierie": Scierie}
+CONSTRUCTION_CLASSES = {
+    "Route": Road,
+    "Ferme": Farm,
+    "Scierie": Scierie,
+    "Mine": Mine,
+    "Université": University,
+    "Fort": Fort,
+}
