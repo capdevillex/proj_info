@@ -325,8 +325,6 @@ def main():
         screen.fill((6, 8, 14))
         renderer.render(screen, gs, camera, tile_size, hovered_tile, dt)
 
-        ui_manager.draw(screen, selected_unit_type, mouse_pos)
-
         # Afficher les zones de mouvement et de combat pour l'unité sélectionnée
         if unit_selector.is_unit_selected():
             reachable = unit_selector.get_reachable_tiles()
@@ -338,6 +336,7 @@ def main():
             # Afficher les tuiles accessibles en BLEU
             renderer.render_reachable_tiles(screen, game_map, camera, tile_size, reachable)
 
+        # L'interface est dessinée en dernier, par-dessus la carte et les surbrillances
         ui_manager.draw(screen, selected_unit_type, mouse_pos)
 
         pygame.display.flip()
