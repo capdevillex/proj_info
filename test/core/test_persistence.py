@@ -31,6 +31,9 @@ def game():
         engine.found_city(engine.spawn_unit(UnitType.COLON, tile.id, owner))
     free[0].constructions += [Road(free[0]), Farm(free[0])]
     soldier = engine.spawn_unit(UnitType.SOLDIER, free[1].id, 0)
+    state.kingdoms[0].researched.add("agriculture")
+    engine.start_research(0, "irrigation")
+    engine.start_research(1, "outillage")
     for _ in range(4):
         engine.end_turn()
     soldier.hp = 42.5
@@ -107,6 +110,13 @@ class TestRoundTrip:
         assert [type(c) for c in built] == [Road, Farm]
         assert all(c.tile is loaded.map.tiles[tile_id] for c in built)
 
+    def test_research(self, game, path):
+        save_game(game.state, path)
+        kingdom = load_game(path).get_kingdom(0)
+        assert kingdom.researched == {"agriculture"}
+        assert kingdom.current_research == "irrigation"
+        assert kingdom.research_progress > 0
+
     def test_new_ids_do_not_collide(self, game, path):
         save_game(game.state, path)
         Unit._unit_counter = 0
@@ -130,6 +140,17 @@ class TestCompatibility:
         edit_save(path, lambda data: data.update(version=999))
         with pytest.raises(ValueError):
             load_game(path)
+
+    def test_old_save_without_research(self, game, path):
+        def strip(data):
+            for k in data["kingdoms"]:
+                del k["researched"], k["current_research"], k["research_progress"]
+
+        save_game(game.state, path)
+        edit_save(path, strip)
+        loaded = load_game(path)
+        assert all(k.researched == set() for k in loaded.kingdoms)
+        assert GameEngine(loaded).start_research(0, "agriculture")
 
     def test_old_save_without_growth(self, game, path):
         save_game(game.state, path)

@@ -1,7 +1,7 @@
 from typing import Dict, Optional
 
 from core.game_state import GameState, TurnPhase
-from core.systems import Movement, Combat, Economy, Visibility
+from core.systems import Movement, Combat, Economy, Visibility, Research
 from core.ai.base_ai import BaseAI
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.construction import CONSTRUCTION_CLASSES, available_constructions
@@ -35,6 +35,10 @@ class GameEngine:
         self.combat = Combat()
         self.economy = Economy()
         self.visibility = Visibility(self.state)
+        self.research = Research()
+
+        # Technologies terminées au dernier tour : [(kingdom_id, tech_id), ...]
+        self.last_completed_research = []
 
         # Contrôleurs IA enregistrés : kingdom_id → BaseAI
         self._ai_controllers: Dict[int, BaseAI] = {}
@@ -189,6 +193,9 @@ class GameEngine:
 
         # Mettre à jour l'économie
         self.economy.update(self.state)
+
+        # Faire avancer la recherche (après l'économie : les Universités dépendent du trésor)
+        self.last_completed_research = self.research.update(self.state)
 
         # Réinitialiser le mouvement de toutes les unités
         for unit in self.state.units:
@@ -348,6 +355,11 @@ class GameEngine:
                     unit.upkeep_cost = 0  # colon de départ : entretien offert
             else:
                 print(f"⚠️ Impossible de trouver une tuile de départ pour le royaume {kingdom_id}")
+
+    def start_research(self, kingdom_id: int, tech_id: str) -> bool:
+        """Choisit la recherche en cours d'un royaume. Retourne False si elle est impossible."""
+        kingdom = self.state.get_kingdom(kingdom_id)
+        return kingdom is not None and self.research.start(kingdom, tech_id)
 
     def build_construction(self, tile, construction_name: str, player: int) -> bool:
         """Construit un bâtiment sur la tuile si le joueur a les ressources nécessaires.

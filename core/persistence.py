@@ -66,6 +66,9 @@ def save_game(state: GameState, path: str) -> dict:
                 "is_ai": k.is_ai,
                 "cities": list(k.cities),
                 "ai_params": k.ai_params,
+                "researched": sorted(k.researched),
+                "current_research": k.current_research,
+                "research_progress": k.research_progress,
             }
             for k in state.kingdoms
         ],
@@ -166,6 +169,9 @@ def load_game(path: str) -> GameState:
             is_ai=k["is_ai"],
             cities=list(k["cities"]),
             ai_params=k["ai_params"],
+            researched=set(k.get("researched", ())),
+            current_research=k.get("current_research"),
+            research_progress=k.get("research_progress", 0.0),
         )
         for k in data["kingdoms"]
     ]
