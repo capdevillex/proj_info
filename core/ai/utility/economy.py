@@ -278,6 +278,7 @@ class Economy:
         """Emplacement de la première ville, comparé par simulation de l'ouverture."""
         view = self.view
         remaining = max(8, int(self.weights["site_horizon"]) - view.state.turn)
+        stock = view.state.player_resources[view.kingdom_id]
         best = None
         for t, d in sorted(self._candidate_sites([origin], FIRST_SITE_SEARCH).items()):
             around = [
@@ -285,7 +286,7 @@ class Economy:
                 for n in sorted(view.near(t, SITE_RADIUS)) if n != t
             ]
             travel = max(0, view.turns(d, UnitType.COLON) - 1)
-            value = city_outlook(tile_yield(view.tiles[t]), around, max(1, remaining - travel))
+            value = city_outlook(tile_yield(view.tiles[t]), around, max(1, remaining - travel), stock)
             if best is None or value > best.value:
                 best = Site(t, d, value)
         return best

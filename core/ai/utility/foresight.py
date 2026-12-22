@@ -2,12 +2,12 @@
 Anticipation économique : simulation légère des premières dizaines de tours d'une ville.
 
 Le premier emplacement décide de l'ouverture : une ville sans nourriture ni or ne gagne
-qu'une pièce par tour et reste bloquée. Plutôt que de noter un site par une somme pondérée,
+que son revenu de base et reste bloquée. Plutôt que de noter un site par une somme pondérée,
 on déroule un modèle réduit de l'économie (achat de tuiles, fermes, croissance, impôts) et
 on compare l'or accumulé à l'échéance.
 """
 
-from typing import Iterable, List, NamedTuple, Tuple
+from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from config import GameConfig as gc
 from core.placement import resource_level
@@ -53,26 +53,30 @@ def tile_yield(tile) -> TileYield:
     return TileYield()
 
 
-def city_outlook(center: TileYield, around: Iterable[TileYield], turns: int) -> float:
+def city_outlook(center: TileYield, around: Iterable[TileYield], turns: int,
+                 stock: Optional[Dict[str, float]] = None) -> float:
     """Or gagné en `turns` tours par une ville neuve isolée, dépenses en tuiles comprises.
 
     Args:
         center: rendement de la tuile centrale, acquise d'emblée.
         around: rendements des tuiles annexables.
         turns: durée simulée.
+        stock: ressources du royaume à la fondation (par défaut, celles d'un début de partie).
     """
     owned: List[Tuple[TileYield, bool]] = [(center, False)]  # (rendement, bâtie)
     options = list(around)
-    gold = wood = stone = earned = 0.0
+    stock = gc.START_RESOURCES if stock is None else stock
+    gold, wood, stone = (float(stock.get(name, 0)) for name in ("gold", "wood", "stone"))
+    base, earned = gc.CITY_BASE_PRODUCTION, 0.0
     population, growth = 1, 0
     for age in range(1, turns + 1):
-        food = 1 + sum(y.food + (y.built_food if built else 0) for y, built in owned)
-        income = 1 + (population - 1) // gc.CITY_INHABITANTS_PER_TAX_GOLD
+        food = base["food"] + sum(y.food + (y.built_food if built else 0) for y, built in owned)
+        income = base["gold"] + (population - 1) // gc.CITY_INHABITANTS_PER_TAX_GOLD
         income += sum(y.gold + (y.built_gold if built else 0) for y, built in owned)
         gold += income
         earned += income
-        wood += sum(y.wood for y, _ in owned)
-        stone += sum(y.stone for y, _ in owned)
+        wood += base["wood"] + sum(y.wood for y, _ in owned)
+        stone += base["stone"] + sum(y.stone for y, _ in owned)
 
         if (food - population) / population > gc.CITY_GROWTH_SURPLUS_THRESHOLD:
             growth += 1
