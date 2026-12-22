@@ -212,6 +212,7 @@ class UIManager:
             font=self._fnt_big,
             is_toggleable=False,
         )
+        self._end_turn_confirmation = False
 
         #  Bouton Quitter
         self.quit_button = Button(
@@ -275,6 +276,7 @@ class UIManager:
         self.close_construction_menu()
         self._enemy_owner = None
         self.notifications.clear()
+        self.cancel_end_turn_confirmation()
         self._apply_visibility()
 
     def set_view_mode(self, mode: ViewMode) -> None:
@@ -327,6 +329,30 @@ class UIManager:
         self.notify_completed_research()
         self.notify_events()
         self.notify_eliminations()
+
+    def confirm_end_turn(self) -> bool:
+        """Demande au joueur de confirmer la fin du tour sans recherche."""
+        state = self.game_engine.state
+        kingdom = state.get_kingdom(state.current_player)
+        if (
+            not self._end_turn_confirmation
+            and state.phase is TurnPhase.PLAYER_TURN
+            and kingdom is not None
+            and not kingdom.is_ai
+            and kingdom.current_research is None
+            and Research.available(kingdom)
+        ):
+            self._end_turn_confirmation = True
+            self.next_turn_button.set_text("Confirmer")
+            return False
+        self.cancel_end_turn_confirmation()
+        return True
+
+    def cancel_end_turn_confirmation(self) -> None:
+        """Oublie une demande de confirmation quand le joueur agit autrement."""
+        if self._end_turn_confirmation:
+            self._end_turn_confirmation = False
+            self.next_turn_button.set_text("Fin du tour")
 
     def notify_eliminations(self) -> None:
         """Annonce les joueurs humains éliminés, dont le tour est désormais sauté."""
@@ -982,8 +1008,15 @@ class UIManager:
 
         left, right = cw + 12, sw - 12
 
-        # Ligne 1 : tuile survolée, limitée à ce que le joueur peut voir
-        if self.hovered_tile:
+        # Ligne 1 : confirmation de fin de tour ou infos de la tuile survolée
+        if self._end_turn_confirmation:
+            choose = "Cliquez une carte" if self.research_panel.visible else "T pour choisir"
+            warning = self._fnt_small.render(
+                f"Aucune recherche en cours. {choose}, Espace pour confirmer.",
+                True, C_GOLD,
+            )
+            screen.blit(warning, (left, y_offset + 8))
+        elif self.hovered_tile:
             x_cur = left
             for text, color in tile_segments(self.game_engine.state, self.hovered_tile):
                 s = self._fnt_small.render(text, True, color)
@@ -1127,6 +1160,7 @@ class UIManager:
         """Ouvre ou ferme l'arbre des technologies."""
         self.city_panel.close()
         self.close_construction_menu()
+        self.cancel_end_turn_confirmation()
         self.research_panel.toggle()
 
     def _click_city_panel(self, mouse_pos) -> None:
@@ -1152,7 +1186,8 @@ class UIManager:
         tech_id = self.research_panel.tech_at(mouse_pos)
         if tech_id is not None:
             # Le moteur refuse les technologies acquises ou verrouillées
-            self.game_engine.start_research(self.game_engine.state.current_player, tech_id)
+            if self.game_engine.start_research(self.game_engine.state.current_player, tech_id):
+                self.cancel_end_turn_confirmation()
 
     def _handle_admin_click(self, mouse_pos) -> bool:
         """Traite un clic sur les boutons du mode Admin, True si l'un d'eux est touché."""

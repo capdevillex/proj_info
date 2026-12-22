@@ -69,7 +69,9 @@ def _toggle_view_mode(ui_manager: UIManager, unit_selector: UnitSelector) -> Non
 
 
 def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
-    """Termine le tour ; le brouillard et la carte ont pu changer pendant les tours IA."""
+    """Termine le tour après une éventuelle confirmation de recherche."""
+    if not ui_manager.confirm_end_turn():
+        return
     state = ui_manager.game_engine.state
     player = state.current_player
     ui_manager.game_engine.end_turn()
@@ -193,6 +195,8 @@ def main():
 
             # Touches non-verrouillées (toujours actives)
             if event.type == pygame.KEYDOWN:
+                if event.key != pygame.K_SPACE:
+                    ui_manager.cancel_end_turn_confirmation()
                 if event.key == pygame.K_r:
                     print(" --- Regenerating map --- ")
                     gs, game_engine = _setup_game(settings.draw_seed(), settings)
@@ -225,8 +229,10 @@ def main():
                     except Exception as e:
                         print(f" --- Erreur de chargement : {e} --- ")
 
-            if event.type == pygame.MOUSEWHEEL and not ui_manager.research_panel.visible:
-                camera.apply_zoom(display.mouse(), event.y)
+            if event.type == pygame.MOUSEWHEEL:
+                ui_manager.cancel_end_turn_confirmation()
+                if not ui_manager.research_panel.visible:
+                    camera.apply_zoom(display.mouse(), event.y)
 
             # Entrées joueur verrouillées pendant le tour IA
             if game_engine.input_locked:
@@ -272,6 +278,8 @@ def main():
 
                     # 1. Vérifier si on touche l'un des boutons de l'UI
                     action = ui_manager.handle_click(mouse_pos, gs.map, selected_unit_type)
+                    if action != "next_turn":
+                        ui_manager.cancel_end_turn_confirmation()
 
                     clic_sur_ui = action is not None or ui_manager.is_mouse_over_ui(mouse_pos)
 
@@ -339,6 +347,7 @@ def main():
                         renderer.clear_cache()  # Clear cache to update FoW/TI changes
 
                 elif event.button == 3:  # Clic droit
+                    ui_manager.cancel_end_turn_confirmation()
                     mouse_pos = event.pos
                     if ui_manager.is_mouse_over_ui(mouse_pos):
                         continue  # ne pas agir sur la tuile cachée sous l'interface

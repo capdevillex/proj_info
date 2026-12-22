@@ -41,6 +41,7 @@ from world.construction import Construction, Road
 from world.resources import Resource
 from world.kingdom import Kingdom
 from world.selector import UnitSelector
+from world.technology import TECH_TREE
 from world.unit import UnitType
 
 SCREEN_SIZE = (1280, 720)
@@ -632,6 +633,32 @@ def research_panel_starts_available_research():
     game.ui.draw(game.screen, UnitType.SOLDIER, _card_center(game, "tactique"))
 
 
+def research_choice_clears_end_turn_warning():
+    game = Game()
+    selector = UnitSelector()
+    game.ui.toggle_research_panel()
+    game.draw()
+    panel = game.ui.research_panel.rect
+    before = pygame.image.tobytes(game.screen.subsurface(panel), "RGB")
+    main._end_turn(game.ui, selector)
+    assert game.state.turn == 0 and game.ui.next_turn_button.text == "Confirmer"
+    game.draw()
+    assert pygame.image.tobytes(game.screen.subsurface(panel), "RGB") == before
+    assert game.ui.is_mouse_over_ui((panel.centerx, SCREEN_SIZE[1] - gc.STATUS_H + 8))
+
+    game.click(_card_center(game, "forge"))
+    assert game.ui.next_turn_button.text == "Fin du tour"
+    main._end_turn(game.ui, selector)
+    assert game.state.turn == 1
+
+
+def completed_tree_does_not_require_confirmation():
+    game = Game()
+    game.state.kingdoms[0].researched.update(TECH_TREE)
+    main._end_turn(game.ui, UnitSelector())
+    assert game.state.turn == 1
+
+
 def research_tooltips_leave_the_card_visible():
     game = Game()
     game.ui.toggle_research_panel()
@@ -865,6 +892,7 @@ def handing_over_leaves_nothing_of_the_previous_player():
     ui.notifications.push("secret")
     game.renderer.add_damage_number(tile.id, 5, state.map, 2)
 
+    assert game.engine.start_research(0, "forge")
     main._end_turn(ui, selector)
     assert state.current_player == 1 and ui.handoff.visible
     assert not selector.is_unit_selected()
@@ -878,6 +906,7 @@ def handing_over_leaves_nothing_of_the_previous_player():
 def handoff_screen_hides_everything_until_confirmed():
     """L'écran est identique quelle que soit la partie dessous, et ne cède qu'à sa validation."""
     game = _hotseat_game()
+    assert game.engine.start_research(0, "forge")
     main._end_turn(game.ui, UnitSelector())
     handoff = game.ui.handoff
     pictures = []
@@ -912,6 +941,7 @@ def each_human_gets_their_own_notifications():
     main._end_turn(game.ui, selector)
     game.engine.last_events = [GameEvent("famine", "Famine", "du second", 1, "danger")]
     assert ["Forge" in text for text, _ in game.ui.notifications.messages] == [True]
+    assert game.engine.start_research(0, "outillage")
     main._end_turn(game.ui, selector)
     texts = [text for text, _ in game.ui.notifications.messages]
     assert len(texts) == 2 and "Écriture" in texts[0] and "du second" in texts[1]
@@ -921,6 +951,7 @@ def eliminated_human_is_announced():
     """Le joueur éliminé est annoncé au suivant, et sa disparition supprime le passage de main."""
     game = _hotseat_game()
     game.engine.capture_city(game.state.get_cities_by_owner(1)[0], 0)
+    assert game.engine.start_research(0, "forge")
     main._end_turn(game.ui, UnitSelector())
     assert game.state.current_player == 0 and game.state.turn == 1
     assert not game.ui.handoff.visible
@@ -931,13 +962,21 @@ def hotseat_through_the_real_loop():
     """Deux humains jouent un round complet : passages de main, caméra, brouillard."""
     game = _hotseat_game()
     state, seen = game.state, []
+    button_pos = None
     capitals = {
         city.owner: state.map.tiles[city.center_tile_id].center for city in state.cities
     }
 
     def watch(ui):
+        nonlocal button_pos
+        x, y = ui.next_turn_button.rect.center
+        width, height = pygame.display.get_window_size()
+        button_pos = (round(x * width / ui.screen_width), round(y * height / ui.screen_height))
         camera = ui.camera
-        seen.append((state.current_player, state.turn, ui.handoff.visible, camera.zoom > 1))
+        seen.append((
+            state.current_player, state.turn, ui.handoff.visible, camera.zoom > 1,
+            ui.next_turn_button.text == "Confirmer",
+        ))
         if not ui.handoff.visible and camera.zoom > 1:  # la capitale est à l'écran
             size = pygame.display.get_window_size()
             x, y = capitals[state.current_player]
@@ -945,17 +984,27 @@ def hotseat_through_the_real_loop():
             pos = world_to_screen(x * tile_size, y * tile_size, camera.x, camera.y, camera.zoom)
             assert pygame.Rect((0, 0), size).collidepoint(pos)
 
+    def click_turn():
+        return [pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=button_pos)]
+
     space, enter = _key(pygame.K_SPACE), _key(pygame.K_RETURN)
-    # Un double appui sur Espace ne franchit pas l'écran de passage
-    _play([game], [enter, space + space, space, enter, space, enter], watch)
+    escape = _key(pygame.K_ESCAPE)
+    _play(
+        [game], [enter, space, escape, space, click_turn, space, enter, click_turn, space, enter],
+        watch,
+    )
     assert seen == [
-        (0, 0, True, False),
-        (0, 0, False, True),
-        (1, 0, True, True),
-        (1, 0, True, True),
-        (1, 0, False, True),
-        (0, 1, True, True),
-        (0, 1, False, True),
+        (0, 0, True, False, False),
+        (0, 0, False, True, False),
+        (0, 0, False, True, True),
+        (0, 0, False, True, False),
+        (0, 0, False, True, True),
+        (1, 0, True, True, False),
+        (1, 0, True, True, False),
+        (1, 0, False, True, False),
+        (1, 0, False, True, True),
+        (0, 1, True, True, False),
+        (0, 1, False, True, False),
     ]
 
 
@@ -993,6 +1042,8 @@ SCENARIOS = {
         completed_research_is_announced,
         visible_events_are_announced,
         research_panel_starts_available_research,
+        research_choice_clears_end_turn_warning,
+        completed_tree_does_not_require_confirmation,
         research_panel_blocks_the_map,
         research_tooltips_leave_the_card_visible,
         research_panel_fits_every_window,
