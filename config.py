@@ -79,7 +79,7 @@ class GameConfig:
     CITY_MATERIALS_PER_INHABITANT = 0.1  # bonus de bois/pierre/fer par habitant supplémentaire
 
     # Conditions de victoire (voir core/systems/victory.py)
-    VICTORY_WEALTH_GOLD = 1000  # trésor à atteindre
+    VICTORY_WEALTH_GOLD = 2500  # trésor à atteindre
     VICTORY_WEALTH_TURNS = 10  # tours consécutifs pendant lesquels le conserver
 
     # Événements aléatoires (voir core/systems/events.py)
