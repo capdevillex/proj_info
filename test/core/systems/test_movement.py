@@ -74,14 +74,9 @@ class TestDijkstraReachable:
         assert distances[2] == pytest.approx(2.0)
 
     def test_max_movement_limits_reach(self):
-        # dijkstra_reachable peut inclure des tuiles au-delà du max dans le dict
-        # (elles sont filtrées par get_reachable_tiles). On vérifie que le coût
-        # dépasse bien max_movement pour les tuiles hors portée.
         map_ = make_linear_map(10)
         distances = Movement.dijkstra_reachable(map_, 0, 2, UnitType.SOLDIER)
-        # Si la tuile 3 est présente, son coût doit dépasser 2
-        if 3 in distances:
-            assert distances[3] > 2
+        assert set(distances) == {0, 1, 2}
 
     def test_water_tile_not_reachable_by_default(self):
         tiles = {
@@ -373,3 +368,51 @@ class TestOccupiedTilesOnTheWay:
         mock_game_state.map.tiles[1].add_unit(Soldier(tile_id=1, owner=1))
         u = Plane(tile_id=0, owner=0)
         assert 2 in Movement.get_reachable_tiles(mock_game_state, u)
+
+
+#  get_path_to_tile
+
+def make_detour_map():
+    """Deux trajets de 0 à 4 : court par la montagne (1), long par la plaine (2, 3)."""
+    tiles = {i: make_tile(i) for i in range(5)}
+    tiles[1].biome = Biome.MOUNTAIN
+    for a, b in [(0, 1), (1, 4), (0, 2), (2, 3), (3, 4)]:
+        tiles[a].neighbors.add(b)
+        tiles[b].neighbors.add(a)
+    return MockMap(tiles)
+
+
+class TestGetPathToTile:
+    def test_prefers_cheapest_path_over_fewest_tiles(self):
+        map_ = make_detour_map()
+        # Cavalerie : montagne 2.5 + plaine 0.8 = 3.3, contre 3 x 0.8 = 2.4
+        u = Cavalry(tile_id=0, owner=0)
+        assert Movement.get_path_to_tile(map_, u, 4) == [0, 2, 3, 4]
+        assert Movement.calculate_movement_cost_to_tile(map_, u, 4) == pytest.approx(2.4)
+
+    def test_avoids_enemy(self):
+        map_ = make_detour_map()
+        map_.tiles[2].add_unit(Soldier(tile_id=2, owner=1))
+        assert Movement.get_path_to_tile(map_, Cavalry(tile_id=0, owner=0), 4) == [0, 1, 4]
+
+    def test_plane_flies_over_enemy(self):
+        map_ = make_detour_map()
+        map_.tiles[1].add_unit(Soldier(tile_id=1, owner=1))
+        assert Movement.get_path_to_tile(map_, Plane(tile_id=0, owner=0), 4) == [0, 1, 4]
+
+    def test_path_beyond_one_turn(self):
+        map_ = make_linear_map(10)
+        path = Movement.get_path_to_tile(map_, Soldier(tile_id=0, owner=0), 9)
+        assert path == list(range(10))
+
+    def test_no_path_through_water(self):
+        state = make_chain(Biome.PLAIN, Biome.WATER, Biome.PLAIN)
+        assert Movement.get_path_to_tile(state.map, Soldier(tile_id=0), 2) == []
+
+    def test_path_to_own_tile(self):
+        assert Movement.get_path_to_tile(make_linear_map(3), Soldier(tile_id=1), 1) == [1]
+
+    def test_unit_that_moved_has_no_path(self):
+        u = Soldier(tile_id=0)
+        u.has_moved = True
+        assert Movement.get_path_to_tile(make_linear_map(3), u, 1) == []

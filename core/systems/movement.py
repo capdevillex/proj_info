@@ -126,9 +126,24 @@ class Movement:
 
         Author : Xavier
         """
+        return Movement._dijkstra(map_, start_tile_id, max_movement, unit_type, owner)[0]
+
+    @staticmethod
+    def _dijkstra(
+        map_: Map, start_tile_id: int, max_movement: float, unit_type: UnitType,
+        owner: Optional[int] = None,
+    ) -> tuple:
+        """
+        Cœur de Dijkstra, commun aux tuiles accessibles et à la recherche de chemin.
+
+        Returns:
+            tuple: ({tile_id: mouvement_consommé}, {tile_id: tuile précédente}),
+                limités aux tuiles dont le coût ne dépasse pas max_movement
+        """
         #heap = [(coût_total, tile_id)]
         heap = [(0, start_tile_id)]
         distances = {start_tile_id: 0}
+        previous = {}
         visited = set()
 
         while heap:
@@ -138,10 +153,6 @@ class Movement:
             if current_tile_id in visited:
                 continue
             visited.add(current_tile_id)
-
-            # Si on dépasse le mouvement max, on arrête cette branche
-            if current_cost > max_movement:
-                continue
 
             # Vérifier les voisins
             current_tile = map_.tiles[current_tile_id]
@@ -163,13 +174,17 @@ class Movement:
 
                 new_cost = current_cost + terrain_cost
 
+                # Si on dépasse le mouvement max, on arrête cette branche
+                if new_cost > max_movement:
+                    continue
+
                 # Si on a trouvé un chemin meilleur, on l'ajoute
                 if neighbor_tile_id not in distances or new_cost < distances[neighbor_tile_id]:
                     distances[neighbor_tile_id] = new_cost
+                    previous[neighbor_tile_id] = current_tile_id
                     heapq.heappush(heap, (new_cost, neighbor_tile_id))
 
-        return distances
-
+        return distances, previous
 
     @staticmethod
     def get_reachable_tiles_fly(game_state: GameState, unit: Unit) -> set:
@@ -271,7 +286,11 @@ class Movement:
     @staticmethod
     def get_path_to_tile(map_: Map, unit: Unit, target_tile_id: int) -> list:
         """
-        Calcule le chemin optimal (plus court) pour aller d'une unité à une tuile cible.
+        Calcule le chemin le moins coûteux pour aller d'une unité à une tuile cible.
+
+        Suit les mêmes règles que get_reachable_tiles (coûts de terrain, ennemis
+        infranchissables), mais sans limite de portée : le chemin peut demander
+        plusieurs tours. Une unité volante ignore les ennemis survolés.
 
         Args:
             map_: L'objet Map
@@ -287,25 +306,19 @@ class Movement:
         if not unit.can_move():
             return []
 
-        # BFS simple pour trouver le chemin
-        queue = deque([(unit.tile_id, [unit.tile_id])])
-        visited = {unit.tile_id}
+        owner = None if unit.FLY else unit.owner
+        distances, previous = Movement._dijkstra(
+            map_, unit.tile_id, float("inf"), unit.unit_type, owner
+        )
+        if target_tile_id not in distances:
+            return []  # Pas de chemin trouvé
 
-        while queue:
-            current_tile_id, path = queue.popleft()
-
-            if current_tile_id == target_tile_id:
-                return path
-
-            # Vérifier les voisins
-            current_tile = map_.tiles[current_tile_id]
-            for neighbor_tile_id in current_tile.neighbors:
-                if neighbor_tile_id not in visited:
-                    visited.add(neighbor_tile_id)
-                    new_path = path + [neighbor_tile_id]
-                    queue.append((neighbor_tile_id, new_path))
-
-        return []  # Pas de chemin trouvé
+        # Remonter les prédécesseurs depuis la cible
+        path = [target_tile_id]
+        while path[-1] != unit.tile_id:
+            path.append(previous[path[-1]])
+        path.reverse()
+        return path
 
     @staticmethod
     def calculate_movement_cost_to_tile(map_: Map, unit: Unit, target_tile_id: int) -> float:
