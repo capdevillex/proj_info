@@ -156,7 +156,9 @@ class Economy:
 
     def tech_value(self, tech: Technology) -> float:
         """Intérêt d'une technologie, en or par tour pour le royaume actuel."""
-        cities, army = len(self.view.cities), len(self.view.army())
+        forces = self.view.army()
+        cities, army = len(self.view.cities), len(forces)
+        boats = sum(unit.unit_type == UnitType.BOAT for unit in forces)
         count, w = self._buildings.count, self.weights
         science = Research.science_per_turn(self.view.state, self.view.kingdom_id)
         values = {
@@ -168,6 +170,8 @@ class Economy:
             "science_bonus": 1.5 * science,
             "attack_bonus": w["military_tech"] * (2 + army),
             "defense_bonus": w["military_tech"] * (2 + army),
+            "naval_attack_bonus": w["military_tech"] * boats,
+            "supply_range_bonus": w["military_tech"] * 0.1 * army,
             "movement_bonus": w["exploration_tech"] * (1 + 0.2 * cities),
             "vision_bonus": w["exploration_tech"] * 0.5,
         }

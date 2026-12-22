@@ -48,7 +48,7 @@ class TestKnowledge:
 
     def test_vision_matches_the_engine(self):
         engine, ai = make_game()
-        engine.state.get_kingdom(1).researched.add("cartographie")
+        engine.state.get_kingdom(1).researched |= {"cartographie", "navigation"}
         engine.spawn_unit(UnitType.ARCHER, 3 * W + 4, owner=1)
         engine.spawn_unit(UnitType.SOLDIER, 8, owner=1)
         add_city(engine.state, 1, 5 * W, [5 * W + 1])
@@ -177,14 +177,31 @@ class TestEconomy:
         assert ai.economy.saving is saving
         assert not saving or engine.state.player_resources[1]["gold"] > gold
 
+    def test_technology_value_depends_on_the_fleet(self):
+        engine, ai = make_game(make_grid_map(W, H, water={1}))
+        add_city(engine.state, 1, 0)
+        ai.view.begin_turn(engine.state, engine)
+        ai.economy.begin_turn()
+        ai.economy.plan_research()
+        value = ai.economy.tech_value
+        navigation, supply = TECH_TREE["navigation"], TECH_TREE["intendance"]
+        before = value(navigation), value(supply)
+        engine.spawn_unit(UnitType.SOLDIER, W, owner=1)
+        ai.view.refresh()
+        assert value(navigation) == before[0]
+        assert value(supply) > before[1]
+        engine.spawn_unit(UnitType.BOAT, 1, owner=1)
+        ai.view.refresh()
+        assert value(navigation) > before[0]
+
     def test_researches_the_whole_tree(self):
         engine, ai = make_game()
         add_city(engine.state, 1, 0)
         kingdom = engine.state.get_kingdom(1)
-        for _ in range(12):
+        for _ in range(len(TECH_TREE) + 1):
             engine.end_turn()
             kingdom.research_progress = max(tech.cost for tech in TECH_TREE.values())
-        assert len(kingdom.researched) >= 11
+        assert kingdom.researched == set(TECH_TREE)
 
 
 class TestArmy:

@@ -61,7 +61,9 @@ EFFECT_VALUES = {
     "growth_bonus": 50,
     "science_bonus": 120,
     "attack_bonus": 400,
+    "naval_attack_bonus": 40,
     "defense_bonus": 200,
+    "supply_range_bonus": 15,
     "movement_bonus": 40,
     "vision_bonus": 12,
 }
