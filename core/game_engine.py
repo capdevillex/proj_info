@@ -22,7 +22,7 @@ class GameEngine:
     et maintient la cohérence de l'état du jeu.
 
     Cycle de tour :
-        1. Tour joueur  → end_turn() appelé depuis l'UI
+        1. Tour joueur  → end_turn() appelé depuis l'UI, une fois par joueur humain
         2. Tours IA     → _run_ai_turns() (une passe par royaume IA, dans l'ordre)
         3. Fin de round → _end_round() (économie, reset mouvement, compteur, FOW)
     """
@@ -103,7 +103,7 @@ class GameEngine:
         """Ajoute ce qu'un royaume voit actuellement à ce qu'il a déjà découvert.
 
         Returns:
-            Le bitmask des tuiles découvertes par ce royaume. Celui du joueur humain,
+            Le bitmask des tuiles découvertes par ce royaume. Celui du joueur courant,
             state.discovered, est tenu à part par update_fow().
         """
         discovered = self.state.kingdom_discovered.get(kingdom_id, 0)
@@ -285,9 +285,13 @@ class GameEngine:
 
     def end_turn(self):
         """
-        Termine le tour du joueur : fait jouer les IA puis clôt le round.
+        Termine le tour du joueur courant et passe la main au joueur humain suivant.
 
-        L'appel est synchrone. Quoi qu'il arrive, la main est rendue au joueur :
+        Après le dernier, fait jouer les IA, clôt le round et rend la main au premier.
+        Les joueurs éliminés sont sautés. state.current_player désigne ensuite celui
+        qui a la main.
+
+        L'appel est synchrone. Quoi qu'il arrive, la main est rendue à un joueur :
         la partie ne peut pas rester verrouillée en AI_TURN.
 
         Author : Victor
@@ -295,12 +299,41 @@ class GameEngine:
         if self._ai_playing:
             return  # une IA ne peut pas terminer le round elle-même
 
+        next_player = self._next_human()
+        if next_player is not None:
+            self._start_human_turn(next_player)
+            return
+
         try:
             self._run_ai_turns()
             self._end_round()
         finally:
-            self.state.current_kingdom_idx = 0
-            self.state.phase = TurnPhase.PLAYER_TURN
+            self._start_human_turn(self._first_human())
+
+    def _playing_humans(self) -> List[int]:
+        """Joueurs humains encore en jeu, dans l'ordre du tour."""
+        return [kid for kid in self.state.human_ids if not Victory.is_eliminated(self.state, kid)]
+
+    def _next_human(self) -> Optional[int]:
+        """Joueur humain qui doit encore jouer ce round, None si tous ont joué."""
+        order, current = self.state.turn_order, self.state.current_player
+        if current not in order:
+            return None
+        waiting = set(order[order.index(current) + 1:])
+        return next((kid for kid in self._playing_humans() if kid in waiting), None)
+
+    def _first_human(self) -> int:
+        """Joueur humain qui ouvre un round. S'ils sont tous éliminés, la main ne change pas."""
+        return next(iter(self._playing_humans()), self.state.current_player)
+
+    def _start_human_turn(self, kingdom_id: int) -> None:
+        """Rend la main à un joueur humain, avec son propre point de vue."""
+        state = self.state
+        state.phase = TurnPhase.PLAYER_TURN
+        state.current_kingdom_idx = (
+            state.turn_order.index(kingdom_id) if kingdom_id in state.turn_order else 0
+        )
+        state.set_current_player(kingdom_id)
 
     def _run_ai_turns(self) -> None:
         """Fait jouer chaque contrôleur IA enregistré, dans l'ordre de turn_order.

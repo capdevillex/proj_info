@@ -24,7 +24,7 @@ class GameState:
         self.units: List[Unit] = []
         self.cities: List[City] = []
 
-        # Joueur humain toujours 0
+        # Joueur humain qui a la main, et dont l'interface montre le point de vue
         self.current_player = 0
 
         self.turn = 0
@@ -59,9 +59,11 @@ class GameState:
         }
 
         # Bitmasks pour la gestion de visibilité des tuiles
+        # Ces deux masques sont ceux du joueur courant (voir set_current_player)
         self.discovered = 0  # Terra Incognita
         self.visibility = 0  # Fog of war
-        # Tuiles découvertes par les autres royaumes (kingdom_id -> bitmask)
+        # Tuiles découvertes par les autres royaumes, humains en attente compris
+        # (kingdom_id -> bitmask)
         self.kingdom_discovered: Dict[int, int] = {}
         self.use_ti = False
         self.use_fow = False
@@ -132,6 +134,21 @@ class GameState:
             if k.kingdom_id == kingdom_id:
                 return k
         return None
+
+    @property
+    def human_ids(self) -> List[int]:
+        """IDs des royaumes joués par des humains, dans l'ordre du tour."""
+        humans = {k.kingdom_id for k in self.kingdoms if not k.is_ai}
+        return [kingdom_id for kingdom_id in self.turn_order if kingdom_id in humans]
+
+    def set_current_player(self, kingdom_id: int) -> None:
+        """Donne la main à un royaume humain, avec sa propre terra incognita et son brouillard."""
+        if kingdom_id == self.current_player:
+            return
+        self.kingdom_discovered[self.current_player] = self.discovered
+        self.current_player = kingdom_id
+        self.discovered = self.kingdom_discovered.pop(kingdom_id, 0)
+        self.update_fow()
 
     # Visibilité
     def _unit_vision(self, unit: Unit) -> int:

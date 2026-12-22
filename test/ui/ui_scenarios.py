@@ -396,7 +396,7 @@ def completed_research_is_announced():
     """Seules les technologies du joueur sont annoncées, sans gêner les clics."""
     game = Game()
     game.found_player_city()
-    game.state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60)))
+    game.state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
     for kingdom in game.state.kingdoms:
         kingdom.research_progress = 1000
     assert game.engine.start_research(0, "forge") and game.engine.start_research(1, "ecriture")
@@ -413,7 +413,7 @@ def visible_events_are_announced():
     """Un événement du joueur est annoncé, pas la famine cachée d'un rival."""
     game = Game()
     game.found_player_city()
-    game.state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60)))
+    game.state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
     game.engine.last_events = [
         GameEvent("famine", "Famine", "du joueur", 0, "danger"),
         GameEvent("famine", "Famine", "du rival", 1, "danger"),

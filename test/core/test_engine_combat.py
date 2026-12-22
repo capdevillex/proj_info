@@ -14,6 +14,11 @@ class EngineState(MockGameState):
     def __init__(self, map_):
         super().__init__(map_)
         self.turn = 0
+        self.turn_order = self.human_ids = [0]
+        self.settled_kingdoms = set()
+
+    def set_current_player(self, kingdom_id):
+        self.current_player = kingdom_id
 
     def update_fow(self):
         pass
