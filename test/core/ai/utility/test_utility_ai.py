@@ -142,6 +142,17 @@ class TestEconomy:
         assert 1 <= len(built)
         assert len(built) * University.UPKEEP <= 0.5 * ai.economy.income
 
+    def test_universities_never_empty_the_treasury(self):
+        """Un trésor vide les fermerait toutes, quelle que soit la part voulue pour la science."""
+        engine, ai = make_game(science_share=1.0, army_share=0.0, scouts=0)
+        for center in (0, 5, 40, 45):
+            add_city(engine.state, 1, center, [center + 1, center + W])
+        for tile_id in (90, 91, 92):
+            engine.spawn_unit(UnitType.SOLDIER, tile_id, owner=1)
+        engine.state.player_resources[1].update(wood=500, stone=500)
+        engine.end_turn()
+        assert ai.economy.upkeep() <= ai.economy.income
+
     @pytest.mark.parametrize("gold, saving", [(0, False), (900, True)])
     def test_hoards_when_victory_by_wealth_is_near(self, monkeypatch, gold, saving):
         monkeypatch.setattr(gc, "VICTORY_WEALTH_GOLD", 1000, raising=False)

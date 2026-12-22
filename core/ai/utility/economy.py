@@ -43,6 +43,8 @@ DANGER_RADIUS = 3
 # Victoire par la richesse : tours restants à partir desquels épargner vaut mieux qu'investir
 SAVING_HORIZON = 22
 
+TREASURY_TURNS = 20  # durée pendant laquelle le trésor doit pouvoir combler un déficit
+
 # Bornes du temps de calcul
 MAX_PURCHASES = 25  # par tour
 MAX_CITIES = 60
@@ -203,11 +205,24 @@ class Economy:
                     spare.append((self.tile_value(tile), tile_id))
 
         # Universités sur les tuiles les moins utiles, dans la limite du budget
-        budget = self.weights["science_share"] * self.income
-        affordable = max(0, int(budget // University.UPKEEP) - universities)
-        options += [(1.0, tile_id, "Université") for _, tile_id in sorted(spare)[:affordable]]
+        options += [
+            (1.0, tile_id, "Université")
+            for _, tile_id in sorted(spare)[:self._affordable_universities(universities)]
+        ]
         for _, tile_id, name in sorted(options, key=lambda o: (-o[0], o[1])):
             view.engine.build_construction(view.tiles[tile_id], name, view.kingdom_id)
+
+    def _affordable_universities(self, built: int) -> int:
+        """Universités à ajouter sans dépasser la part de la science ni vider le trésor.
+
+        Un trésor vide ferme toutes les Universités : mieux vaut une de moins. L'or en caisse
+        peut couvrir un léger déficit, étalé sur TREASURY_TURNS tours.
+        """
+        if self.saving:
+            return 0
+        share = self.weights["science_share"] * self.income - built * University.UPKEEP
+        margin = self.income - self.upkeep() + self.gold / TREASURY_TURNS
+        return max(0, int(min(share, margin) // University.UPKEEP))
 
     # ---------- Valeur des tuiles et des sites ----------
 
