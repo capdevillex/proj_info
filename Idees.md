@@ -103,3 +103,18 @@ L'IA suit un cycle de vie adaptatif :
 * **Événements Dynamiques :** Âges d'or, révoltes, famines, tempêtes.
 * **Biomes Évolutifs :** La forêt peut brûler (devient plaine), le désert s'étend avec le vent. (on verra)
 * **Multijoueur :** Mode LAN.
+
+---
+
+## 10. Idées écartées
+
+### Le marchand
+* **Ce que c'était :** Une unité civile qui prenait seule les surplus d'une ville pour les livrer à une autre ville du même royaume.
+* **Pourquoi on l'avait ajouté :** Chaque ville avait son propre inventaire, plafonné à 20 par ressource. L'une pouvait déborder de bois pendant qu'une autre en manquait, et rien ne permettait de déplacer les stocks.
+* **Pourquoi il n'est plus intéressant :**
+    * Les villes reliées par la route, puis par des ports (3 tuiles d'eau au plus), partagent maintenant un inventaire, et l'or est commun à tout le royaume. Il ne servait plus qu'aux villes non reliées, or 91 % des réseaux séparés sont à 10 tuiles de route au plus d'un autre : autant construire la route.
+    * Il n'aidait pas les IA : au tour 80, 101 habitants par royaume avec marchands contre 110 sans (320 parties, écart de −9 ± 4), et aucun effet démontré sur les victoires. Même gratuit, aucun gain mesurable (160 parties).
+    * Il ignorait les minimums réglés par le joueur, n'aidait pas une ville affamée pour moins de 5 unités et ne pouvait pas être congédié.
+* **Comment il pourrait revenir :** En caravane qui vend les surplus aux cités-états, 2 unités pour 1 or, avec des trajets à protéger.
+    * Un prototype donnait 112 habitants au tour 80, contre 101 avec le marchand de l'époque (160 parties, écart de +11 ± 8), sans gain net de victoires.
+    * Le problème : au tour 80, il ne reste en moyenne que 0,9 cité-état sur 3, donc presque plus de clients. L'idée redeviendrait intéressante si les cités-états survivaient plus longtemps, ou avec une vraie diplomatie.
