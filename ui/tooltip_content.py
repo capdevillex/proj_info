@@ -1,0 +1,216 @@
+"""
+Contenu des infobulles : fonctions pures, séparées du dessin (voir ui/tooltip.py).
+
+Les attributs qui n'existent pas sur tous les objets (ou pas encore) sont lus avec un
+défaut, et leur ligne est omise s'ils sont absents.
+"""
+
+import math
+from dataclasses import dataclass
+
+from core.systems.movement import Movement
+from ui.labels import biome_label, resource_label, tile_resource_label, unit_label
+from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM
+from ui.view_mode import ViewMode, can_control, is_tile_known, is_tile_visible, visible_units
+from world.unit import UnitType
+
+Line = tuple[str, tuple]  # (texte, couleur)
+
+_PRODUCTION_PER_LINE = 2  # ressources affichées par ligne de production
+_LOW_HP_RATIO = 0.35  # en dessous, les PV s'affichent en rouge
+
+
+@dataclass(frozen=True)
+class TooltipSection:
+    """Un bloc d'infobulle : un titre et des lignes colorées."""
+
+    title: str
+    lines: tuple[Line, ...] = ()
+    title_color: tuple = C_TEXT_BRIGHT
+
+
+def _number(value: float) -> str:
+    """Formate un nombre sans décimale inutile (2.0 -> « 2 », 1.5 -> « 1.5 »)."""
+    return f"{value:.1f}".rstrip("0").rstrip(".")
+
+
+def _turns(count: int) -> str:
+    return f"{count} tour{'s' if count > 1 else ''}"
+
+
+def kingdom_name(state, owner: int) -> str:
+    """Nom du royaume, ou un nom générique s'il n'est pas enregistré."""
+    for kingdom in getattr(state, "kingdoms", ()):
+        if kingdom.kingdom_id == owner:
+            return kingdom.name
+    return f"Royaume {owner + 1}"
+
+
+def _owner_line(state, owner: int) -> Line:
+    color = C_GREEN if owner == state.current_player else C_RED
+    return f"Royaume : {kingdom_name(state, owner)}", color
+
+
+def city_owning_tile(state, tile_id: int):
+    """Ville dont la tuile fait partie du territoire, ou None."""
+    return next((city for city in state.cities if tile_id in city.tile_ids), None)
+
+
+# --- Tuile, unité, ville ---
+
+
+def tile_movement_cost(tile, unit=None) -> float:
+    """Coût d'entrée sur la tuile pour `unit`, ou pour un soldat à défaut."""
+    if unit is not None and not getattr(unit, "land_affinity", True) and not tile.is_water():
+        return math.inf
+    unit_type = unit.unit_type if unit is not None else UnitType.SOLDIER
+    # get_tile_cost tient compte des routes, quand le moteur le propose
+    if hasattr(Movement, "get_tile_cost"):
+        return Movement.get_tile_cost(tile, unit_type)
+    return Movement.get_movement_cost(tile.biome, unit_type)
+
+
+def _movement_line(tile, unit) -> Line:
+    who = unit_label(unit.unit_type) if unit is not None else "à pied"
+    if getattr(unit, "FLY", False):
+        return f"Déplacement ({who}) : survol", C_TEXT
+    cost = tile_movement_cost(tile, unit)
+    if math.isinf(cost):
+        return f"Déplacement ({who}) : impossible", C_RED
+    return f"Déplacement ({who}) : {_number(cost)}", C_TEXT
+
+
+def tile_section(state, tile, selected_unit=None) -> TooltipSection:
+    """Décrit le terrain, sans rien révéler d'une tuile inconnue."""
+    if not is_tile_known(state, tile.id):
+        return TooltipSection("Terra incognita", (("Zone inexplorée", C_TEXT_DIM),), C_TEXT_DIM)
+
+    lines: list[Line] = []
+    resource = tile_resource_label(tile.resource)
+    if resource:
+        lines.append((f"Ressource : {resource}", C_GOLD))
+    for construction in tile.constructions:
+        lines.append((f"Construction : {construction.name}", C_TEXT))
+    city = city_owning_tile(state, tile.id)
+    if city is not None:
+        color = C_GREEN if city.owner == state.current_player else C_RED
+        lines.append((f"Territoire de {city.name}", color))
+    lines.append(_movement_line(tile, selected_unit))
+    if not is_tile_visible(state, tile.id):
+        lines.append(("Hors de vue", C_TEXT_DIM))
+    return TooltipSection(biome_label(tile.biome), tuple(lines), C_BLUE_ACC)
+
+
+def unit_section(state, unit, mode: ViewMode = ViewMode.PLAYER) -> TooltipSection:
+    """Décrit une unité ; son état dans le tour n'apparaît que si on la contrôle."""
+    max_hp = getattr(unit, "max_hp", unit.BASE_HP)
+    attack_range = unit.attack_range
+    lines = [
+        _owner_line(state, unit.owner),
+        (
+            f"PV : {max(0, math.ceil(unit.hp))}/{math.ceil(max_hp)}",
+            C_RED if unit.hp <= max_hp * _LOW_HP_RATIO else C_TEXT,
+        ),
+        (
+            f"Attaque : {_number(getattr(unit, 'attack', unit.BASE_ATTACK))}"
+            f"   Défense : {_number(getattr(unit, 'defense', unit.BASE_DEFENSE))}",
+            C_TEXT,
+        ),
+        (
+            f"Portée : {attack_range or 'aucune'}   Mouvement : {_number(unit.max_distance)}",
+            C_TEXT,
+        ),
+    ]
+    if can_control(mode, unit.owner, state.current_player):
+        without_supply = getattr(unit, "turns_without_supply", 0)
+        if without_supply:
+            lines.append((f"Sans ravitaillement : {_turns(without_supply)}", C_RED))
+        if unit.has_moved:
+            lines.append(("A déjà bougé", C_TEXT_DIM))
+        if unit.has_attacked:
+            lines.append(("A déjà attaqué", C_TEXT_DIM))
+    return TooltipSection(unit_label(unit.unit_type), tuple(lines))
+
+
+def city_section(state, city, mode: ViewMode = ViewMode.PLAYER) -> TooltipSection:
+    """Décrit une ville ; sa production n'apparaît que si on la contrôle."""
+    lines = [
+        _owner_line(state, city.owner),
+        (f"Population : {city.population}", C_TEXT),
+        (f"Âge : {_turns(city.age)}", C_TEXT),
+    ]
+    if can_control(mode, city.owner, state.current_player):
+        produced = [
+            f"{resource_label(name)} +{_number(amount)}"
+            for name, amount in city.production.items()
+            if amount
+        ]
+        if produced:
+            lines.append(("Production par tour :", C_TEXT_DIM))
+        for i in range(0, len(produced), _PRODUCTION_PER_LINE):
+            lines.append(("  " + "   ".join(produced[i:i + _PRODUCTION_PER_LINE]), C_TEXT))
+        consumption = getattr(city, "food_consumption", None)
+        if consumption:
+            lines.append((f"Nourriture consommée : {_number(consumption)}", C_TEXT))
+    return TooltipSection(city.name, tuple(lines), C_GOLD)
+
+
+def hover_sections(
+    state, tile, mode: ViewMode = ViewMode.PLAYER, selected_unit=None
+) -> list[TooltipSection]:
+    """Sections de l'infobulle d'une tuile : terrain, ville au centre, puis unités visibles."""
+    sections = [tile_section(state, tile, selected_unit)]
+    if is_tile_visible(state, tile.id):
+        sections += [
+            city_section(state, city, mode)
+            for city in state.cities
+            if city.center_tile_id == tile.id
+        ]
+    sections += [unit_section(state, unit, mode) for unit in visible_units(state, tile)]
+    return sections
+
+
+# --- Menu contextuel ---
+
+
+def missing_resources(cost: dict, resources: dict) -> dict:
+    """Ce qui manque pour payer `cost` ; vide si le royaume a les moyens."""
+    return {
+        name: amount - resources.get(name, 0)
+        for name, amount in cost.items()
+        if resources.get(name, 0) < amount
+    }
+
+
+def cost_section(
+    label: str, cost: dict, resources: dict, extra_lines: tuple[Line, ...] = ()
+) -> TooltipSection:
+    """Coût d'une action, en signalant ce qui manque pour la payer."""
+    missing = missing_resources(cost, resources)
+    lines = list(extra_lines)
+    for name, amount in cost.items():
+        text = f"{resource_label(name)} : {_number(amount)}"
+        if name in missing:
+            lines.append((f"{text} (manque {_number(missing[name])})", C_RED))
+        else:
+            lines.append((text, C_GREEN))
+    if not cost:
+        lines.append(("Gratuit", C_GREEN))
+    return TooltipSection(label, tuple(lines), C_GOLD)
+
+
+def unit_class_lines(unit_class) -> tuple[Line, ...]:
+    """Caractéristiques d'un type d'unité avant achat."""
+    return (
+        (
+            f"PV : {unit_class.BASE_HP}   Attaque : {unit_class.BASE_ATTACK}"
+            f"   Défense : {unit_class.BASE_DEFENSE}",
+            C_TEXT,
+        ),
+        (
+            f"Portée : {unit_class.ATTACK_RANGE or 'aucune'}"
+            f"   Mouvement : {unit_class.MAX_DISTANCE}",
+            C_TEXT,
+        ),
+        (f"Entretien : {unit_class.UPKEEP_COST} or par tour", C_TEXT_DIM),
+    )

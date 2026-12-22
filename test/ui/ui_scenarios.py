@@ -50,6 +50,11 @@ class Game:
     def click(self, pos):
         return self.ui.handle_click(pos, self.state.map, UnitType.SOLDIER)
 
+    def hover(self, pos, frames=20):
+        """Laisse la souris immobile pendant quelques images."""
+        for _ in range(frames):
+            self.ui.update(pos, 0.05)
+
     def draw(self, hovered_tile=None):
         self.renderer.render(self.screen, self.state, self.camera, 2, hovered_tile, 0.016)
         self.ui.draw(self.screen, UnitType.SOLDIER, (0, 0))
@@ -166,6 +171,29 @@ def new_game_keeps_the_mode():
     assert state.use_fow and state.use_ti
 
 
+def tooltips_draw_on_tile_and_menu():
+    """L'infobulle attend le délai, puis s'affiche sur une tuile et sur le menu."""
+    game = Game()
+    city = game.found_player_city()
+    tile = game.state.map.tiles[city.center_tile_id]
+    ui = game.ui
+    ui.hovered_tile = tile
+    on_map = (600, 400)
+    ui.update(on_map, 0.05)
+    assert not ui.tooltip.visible
+    game.hover(on_map)
+    assert ui.tooltip.visible
+    ui.draw(game.screen, UnitType.SOLDIER, on_map)
+
+    ui.open_construction_menu(tile)
+    game.hover(on_map)
+    assert not ui.tooltip.visible
+    on_entry = ui._context_all_btns[0][0].rect.center
+    game.hover(on_entry)
+    assert ui.tooltip.visible
+    ui.draw(game.screen, UnitType.SOLDIER, on_entry)
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -178,6 +206,7 @@ SCENARIOS = {
         admin_mode_round_trip,
         placing_enemy_creates_a_kingdom_once,
         new_game_keeps_the_mode,
+        tooltips_draw_on_tile_and_menu,
     )
 }
 

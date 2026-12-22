@@ -1,0 +1,102 @@
+"""
+Infobulle réutilisable : délai au survol, placement et dessin.
+
+Le contenu vient de ui/tooltip_content.py. Utilisation, à chaque image :
+    tooltip.update(cle_de_l_element_survole, dt)
+    if tooltip.visible:
+        tooltip.draw(screen, mouse_pos, sections, bounds)
+"""
+
+import pygame
+
+from ui.palette import C_BORDER, C_BORDER_LIT, C_PANEL_BG2
+
+HOVER_DELAY = 0.35  # secondes de survol avant l'affichage
+_CURSOR_OFFSET = (16, 18)  # décalage par rapport au curseur
+_PADDING = 8
+_LINE_GAP = 3
+_SECTION_GAP = 13  # espace entre deux sections, traversé par un trait
+
+
+def place_tooltip(mouse_pos, size, bounds) -> tuple[int, int]:
+    """Coin haut gauche d'une infobulle de taille `size` contenue dans `bounds`.
+
+    Placée en bas à droite du curseur, elle bascule de l'autre côté si elle déborde.
+
+    Args:
+        mouse_pos: position du curseur (x, y)
+        size: dimensions de l'infobulle (largeur, hauteur)
+        bounds: zone autorisée (gauche, haut, droite, bas)
+    """
+    position = []
+    for axis in (0, 1):
+        low, high = bounds[axis], bounds[axis + 2]
+        start = mouse_pos[axis] + _CURSOR_OFFSET[axis]
+        if start + size[axis] > high:
+            start = mouse_pos[axis] - _CURSOR_OFFSET[axis] - size[axis]
+        position.append(max(low, min(start, high - size[axis])))
+    return position[0], position[1]
+
+
+class Tooltip:
+    """Infobulle unique, affichée quand le même élément reste survolé assez longtemps."""
+
+    def __init__(self, title_font, line_font, delay: float = HOVER_DELAY):
+        self._title_font = title_font
+        self._line_font = line_font
+        self._delay = delay
+        self._key = None
+        self._elapsed = 0.0
+        self._cached_sections = None
+        self._surface = None
+
+    def update(self, key, dt: float) -> None:
+        """Signale l'élément survolé (None si aucun) ; en changer relance le délai."""
+        if key != self._key:
+            self._key = key
+            self._elapsed = 0.0
+        else:
+            self._elapsed += dt
+
+    @property
+    def visible(self) -> bool:
+        """True quand le délai de survol est écoulé."""
+        return self._key is not None and self._elapsed >= self._delay
+
+    def draw(self, screen, mouse_pos, sections, bounds) -> None:
+        """Dessine les sections près du curseur, sans sortir de `bounds`."""
+        if not sections:
+            return
+        # Le texte n'est rendu à nouveau que si le contenu change
+        if sections != self._cached_sections:
+            self._surface = self._build(sections)
+            self._cached_sections = sections
+        screen.blit(self._surface, place_tooltip(mouse_pos, self._surface.get_size(), bounds))
+
+    def _build(self, sections):
+        """Construit la surface opaque de l'infobulle."""
+        blocks = [
+            [self._title_font.render(section.title, True, section.title_color)]
+            + [self._line_font.render(text, True, color) for text, color in section.lines]
+            for section in sections
+        ]
+        width = max(row.get_width() for rows in blocks for row in rows) + 2 * _PADDING
+        height = 2 * _PADDING + _SECTION_GAP * (len(blocks) - 1)
+        for rows in blocks:
+            height += sum(row.get_height() for row in rows) + _LINE_GAP * (len(rows) - 1)
+
+        surface = pygame.Surface((width, height))
+        surface.fill(C_PANEL_BG2)
+        y = _PADDING
+        for i, rows in enumerate(blocks):
+            if i > 0:
+                line_y = y + _SECTION_GAP // 2
+                pygame.draw.line(surface, C_BORDER, (_PADDING, line_y), (width - _PADDING, line_y))
+                y += _SECTION_GAP
+            for j, row in enumerate(rows):
+                if j > 0:
+                    y += _LINE_GAP
+                surface.blit(row, (_PADDING, y))
+                y += row.get_height()
+        pygame.draw.rect(surface, C_BORDER_LIT, surface.get_rect(), 1)
+        return surface

@@ -323,8 +323,10 @@ def main():
 
         # -------- UPDATE --------
         camera.update(dt, gs.map, tile_size, window_w, window_h)
-        hovered_tile = get_hovered_tile(gs.map, camera, tile_size)
         ui_manager.update_positions(window_w, window_h)
+        hovered_tile = None
+        if not ui_manager.is_mouse_over_ui(pygame.mouse.get_pos()):
+            hovered_tile = get_hovered_tile(gs.map, camera, tile_size)
         # Invalider le rendu si la fenêtre a été redimensionnée
         if (window_w, window_h) != getattr(
             ui_manager, "_last_window_size", None
@@ -338,10 +340,11 @@ def main():
             game_engine.needs_ui_update = False  # reset du flag
 
         mouse_pos = pygame.mouse.get_pos()
-        ui_manager.update(mouse_pos, dt)
 
         # Transmettre l'état courant à l'UIManager
         ui_manager.hovered_tile = hovered_tile
+        ui_manager.selected_unit = unit_selector.selected_unit
+        ui_manager.update(mouse_pos, dt)
         fps_smooth = fps_smooth * 0.9 + (1.0 / max(dt, 0.001)) * 0.1
         ui_manager.fps_value = fps_smooth
 

@@ -1,0 +1,153 @@
+"""Tests du délai, du placement et du contenu des infobulles."""
+import math
+from types import SimpleNamespace
+
+import pytest
+
+from helpers import MockGameState, make_linear_map
+from ui.tooltip import Tooltip, place_tooltip
+from ui.tooltip_content import (
+    city_section,
+    cost_section,
+    hover_sections,
+    missing_resources,
+    tile_movement_cost,
+    tile_section,
+    unit_section,
+)
+from ui.view_mode import ViewMode
+from world.biome import Biome
+from world.resources import Resource
+from world.unit import Boat, Cavalry, Soldier
+
+BOUNDS = (0, 0, 800, 600)
+
+
+@pytest.fixture
+def state():
+    """Trois tuiles entièrement visibles."""
+    return MockGameState(make_linear_map(3))
+
+
+@pytest.fixture
+def city(state):
+    city = SimpleNamespace(
+        name="Nova", owner=0, center_tile_id=0, tile_ids={0, 1}, population=2, age=1,
+        production={"food": 3, "wood": 0, "gold": 1},
+    )
+    state.cities.append(city)
+    return city
+
+
+def text_of(*sections):
+    return "\n".join(
+        line for s in sections for line in (s.title, *(text for text, _ in s.lines))
+    )
+
+
+class TestPlacement:
+    def test_below_right_of_the_cursor(self):
+        x, y = place_tooltip((100, 100), (200, 80), BOUNDS)
+        assert x > 100 and y > 100
+
+    @pytest.mark.parametrize("mouse", [(0, 0), (799, 0), (0, 599), (799, 599), (400, 300)])
+    def test_stays_on_screen(self, mouse):
+        x, y = place_tooltip(mouse, (300, 200), BOUNDS)
+        assert 0 <= x <= 500 and 0 <= y <= 400
+
+    def test_flipping_does_not_cover_the_cursor(self):
+        x, y = place_tooltip((790, 590), (300, 200), BOUNDS)
+        assert x + 300 < 790 and y + 200 < 590
+
+
+class TestDelay:
+    def test_changing_target_restarts_the_delay(self):
+        tooltip = Tooltip(None, None, delay=0.3)
+        tooltip.update("a", 0.1)
+        tooltip.update("a", 0.3)
+        assert tooltip.visible
+        tooltip.update("b", 0.3)
+        assert not tooltip.visible
+
+    def test_nothing_hovered(self):
+        tooltip = Tooltip(None, None, delay=0.0)
+        tooltip.update(None, 1.0)
+        assert not tooltip.visible
+
+
+class TestTile:
+    def test_describes_known_tile(self, state, city):
+        tile = state.map.tiles[1]
+        tile.resource = Resource.WOOD2
+        tile.constructions.append(SimpleNamespace(name="Scierie"))
+        text = text_of(tile_section(state, tile))
+        for expected in ("Plaine", "Bois 2", "Scierie", "Nova", "Déplacement"):
+            assert expected in text
+
+    def test_unknown_tile_reveals_nothing(self, state, city):
+        state.use_ti = True
+        state.discovered = 0
+        tile = state.map.tiles[0]
+        tile.resource = Resource.GOLD3
+        tile.units = [Soldier(0, owner=1)]
+        assert text_of(*hover_sections(state, tile)) == "Terra incognita\nZone inexplorée"
+
+    def test_fog_hides_units_and_city_details(self, state, city):
+        city.owner = 1
+        state.use_fow = True
+        state.visibility = 0
+        tile = state.map.tiles[0]
+        tile.units = [Soldier(0, owner=1)]
+        sections = hover_sections(state, tile)
+        assert len(sections) == 1
+        assert "Hors de vue" in text_of(*sections)
+
+    def test_movement_cost_depends_on_the_unit(self, state):
+        tile = state.map.tiles[0]
+        tile.biome = Biome.MOUNTAIN
+        assert tile_movement_cost(tile) == 2.0
+        assert tile_movement_cost(tile, Cavalry(0)) == 2.5
+        assert math.isinf(tile_movement_cost(tile, Boat(0)))
+
+
+class TestUnit:
+    def test_stats(self, state):
+        unit = Soldier(0, owner=0)
+        unit.hp = 41.2
+        text = text_of(unit_section(state, unit))
+        assert f"PV : 42/{Soldier.BASE_HP}" in text
+        assert f"Attaque : {Soldier.BASE_ATTACK}" in text
+        assert f"Défense : {Soldier.BASE_DEFENSE}" in text
+        assert "Portée : 1" in text
+
+    def test_turn_state_only_for_controlled_units(self, state):
+        unit = Soldier(0, owner=1)
+        unit.has_moved = True
+        unit.turns_without_supply = 2
+        assert "bougé" not in text_of(unit_section(state, unit))
+        text = text_of(unit_section(state, unit, ViewMode.ADMIN))
+        assert "bougé" in text and "Sans ravitaillement : 2 tours" in text
+
+
+class TestCity:
+    def test_own_city(self, state, city):
+        text = text_of(city_section(state, city))
+        for expected in ("Nova", "Population : 2", "Âge : 1 tour", "Nourriture +3", "Or +1"):
+            assert expected in text
+        assert "Bois" not in text
+
+    def test_enemy_production_is_hidden(self, state, city):
+        city.owner = 1
+        assert "Production" not in text_of(city_section(state, city))
+        assert "Production" in text_of(city_section(state, city, ViewMode.ADMIN))
+
+
+class TestCost:
+    def test_missing_resources(self):
+        assert missing_resources({"wood": 5, "stone": 2}, {"wood": 3, "stone": 2}) == {"wood": 2}
+        assert missing_resources({"iron": 1}, {}) == {"iron": 1}
+
+    def test_section_tells_what_is_missing(self):
+        text = text_of(cost_section("Mine", {"wood": 5, "stone": 2}, {"wood": 3, "stone": 9}))
+        assert "Bois : 5 (manque 2)" in text
+        assert "Pierre : 2" in text and "Pierre : 2 (" not in text

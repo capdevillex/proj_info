@@ -19,7 +19,7 @@ from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
 from ui.camera import Camera, world_to_screen
-from ui.labels import unit_label
+from ui.labels import resource_label, unit_label
 from ui.palette import (
     C_BLUE_ACC,
     C_BORDER,
@@ -34,6 +34,8 @@ from ui.palette import (
 )
 from ui.renderer import RenderPipeline
 from ui.status_bar import fit_hints, status_hints, tile_segments
+from ui.tooltip import Tooltip
+from ui.tooltip_content import cost_section, hover_sections, missing_resources, unit_class_lines
 from ui.ui_utils import compute_tile_size
 from ui.view_mode import (
     ViewMode,
@@ -211,7 +213,8 @@ class UIManager:
 
         # Hovered tile info (set depuis main)
         self.hovered_tile = None
-        self.hovered_unit = None
+        self.selected_unit = None  # pour afficher le coût de déplacement qui la concerne
+        self.tooltip = Tooltip(self._fnt_normal, self._fnt_tiny)
         self.fps_value = 60.0
 
         # --- Surface de fond de la sidebar (statique entre fin de tour et resize) ---
@@ -412,6 +415,8 @@ class UIManager:
             cur = self._res_anim.get(name, float(val))
             self._res_anim[name] = cur + (val - cur) * min(1.0, 8 * dt)
 
+        self.tooltip.update(self._tooltip_key(mouse_pos), dt)
+
         # Pulse bouton fin de tour
         self._pulse_t += dt * 2.0
 
@@ -442,6 +447,44 @@ class UIManager:
             button.draw(screen)
         self.next_turn_button.draw(screen)
         self.quit_button.draw(screen)
+
+        # Infobulle, au-dessus de tout le reste
+        if self.tooltip.visible:
+            bounds = (4, 4, sw - 4, sh - gc.STATUS_H - 4)
+            self.tooltip.draw(screen, mouse_pos, self._tooltip_sections(mouse_pos), bounds)
+
+    # --- Infobulles ---
+
+    def _hovered_menu_entry(self, mouse_pos):
+        """Entrée du menu contextuel sous la souris, ou None."""
+        if not self._context_menu_visible:
+            return None
+        return next((e for e in self._context_all_btns if e[0].rect.collidepoint(mouse_pos)), None)
+
+    def _tooltip_key(self, mouse_pos):
+        """Identifie l'élément survolé qui a une infobulle, ou None."""
+        entry = self._hovered_menu_entry(mouse_pos)
+        if entry is not None:
+            return ("menu", self._context_menu_tile.id, entry[0].text)
+        # Ne pas masquer le menu ouvert avec l'infobulle des tuiles voisines
+        if self._context_menu_visible or self.is_mouse_over_ui(mouse_pos):
+            return None
+        return ("tile", self.hovered_tile.id) if self.hovered_tile else None
+
+    def _tooltip_sections(self, mouse_pos) -> list:
+        """Contenu de l'infobulle de l'élément survolé."""
+        entry = self._hovered_menu_entry(mouse_pos)
+        if entry is not None:
+            btn, action_type, payload, cost = entry
+            extra = ()
+            if action_type == "buy_unit" and payload in UNIT_CLASS_MAP:
+                extra = unit_class_lines(UNIT_CLASS_MAP[payload])
+            return [cost_section(btn.text, cost, self._get_resources(), extra)]
+        if self.hovered_tile is None:
+            return []
+        return hover_sections(
+            self.game_engine.state, self.hovered_tile, self.view_mode, self.selected_unit
+        )
 
     # --- Builders de surfaces cachées ---
 
@@ -687,8 +730,9 @@ class UIManager:
             for btn, _, _, cost in btns:
                 btn.draw(screen)
                 if cost:
-                    ct = "  ".join(f"{a} {r}" for r, a in cost.items())
-                    cs = self._fnt_tiny.render(ct, True, C_TEXT_DIM)
+                    ct = "  ".join(f"{a} {resource_label(r)}" for r, a in cost.items())
+                    missing = missing_resources(cost, self._get_resources())
+                    cs = self._fnt_tiny.render(ct, True, C_RED if missing else C_TEXT_DIM)
                     screen.blit(cs, (btn.rect.x + 6, btn.rect.bottom - cs.get_height() - 4))
 
     def _draw_player_header(self, screen, cw, alpha):
