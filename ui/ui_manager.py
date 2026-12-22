@@ -19,6 +19,7 @@ from ui.button import Button
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
+from core.systems.events import visible_events
 from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
 from ui.labels import resource_label, unit_label
@@ -298,6 +299,11 @@ class UIManager:
                 self.notifications.push(
                     f"Technologie acquise : {tech.name} ({tech.description})", "success"
                 )
+
+    def notify_events(self) -> None:
+        """Annonce les événements du dernier round que le joueur subit ou peut voir."""
+        for event in visible_events(self.game_engine.state, self.game_engine.last_events):
+            self.notifications.push(f"{event.title} : {event.description}", event.level)
 
     def _apply_visibility(self) -> None:
         """Reporte l'état des bascules FoW/TI sur la partie et force un nouveau rendu."""

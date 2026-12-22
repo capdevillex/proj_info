@@ -61,6 +61,7 @@ def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
     """Termine le tour ; le brouillard et la carte ont pu changer pendant les tours IA."""
     ui_manager.game_engine.end_turn()
     ui_manager.notify_completed_research()
+    ui_manager.notify_events()
     unit_selector.deselect_unit()
     ui_manager.mark_dirty()
     ui_manager.renderer.clear_cache()

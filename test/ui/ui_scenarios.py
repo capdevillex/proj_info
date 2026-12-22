@@ -21,6 +21,7 @@ import pygame
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import GameState
+from core.systems.events import GameEvent
 from core.systems.logistics import Logistics
 from ui import main
 from ui.camera import Camera
@@ -388,6 +389,19 @@ def completed_research_is_announced():
     assert not game.ui.notifications.messages
 
 
+def visible_events_are_announced():
+    """Un événement du joueur est annoncé, pas la famine cachée d'un rival."""
+    game = Game()
+    game.found_player_city()
+    game.state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60)))
+    game.engine.last_events = [
+        GameEvent("famine", "Famine", "du joueur", 0, "danger"),
+        GameEvent("famine", "Famine", "du rival", 1, "danger"),
+    ]
+    game.ui.notify_events()
+    assert game.ui.notifications.messages == [("Famine : du joueur", "danger")]
+
+
 def _card_center(game, tech_id):
     """Centre, à l'écran, de la carte d'une technologie."""
     panel = game.ui.research_panel
@@ -506,6 +520,7 @@ SCENARIOS = {
         splash_damage_is_displayed,
         attack_preview_in_the_tooltip,
         completed_research_is_announced,
+        visible_events_are_announced,
         research_panel_starts_available_research,
         research_panel_blocks_the_map,
         research_panel_fits_every_window,
