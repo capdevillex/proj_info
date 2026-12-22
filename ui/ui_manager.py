@@ -100,8 +100,10 @@ _UNIT_BUY_OPTIONS = [
     (UnitType.SOLDIER, "Soldat", GameEngine.unit_cost(UnitType.SOLDIER)),
     (UnitType.ARCHER, "Archer", GameEngine.unit_cost(UnitType.ARCHER)),
     (UnitType.CAVALRY, "Cavalerie", GameEngine.unit_cost(UnitType.CAVALRY)),
+    (UnitType.ARTILLERY, "Artillerie", GameEngine.unit_cost(UnitType.ARTILLERY)),
     (UnitType.COLON, "Colon", GameEngine.unit_cost(UnitType.COLON)),
     (UnitType.PLANE, "Avion", GameEngine.unit_cost(UnitType.PLANE)),
+    (UnitType.BOAT, "Bateau", GameEngine.unit_cost(UnitType.BOAT)),
 ]
 _TILE_BUY_COST = gc.TILE_BUY_COST
 
@@ -590,7 +592,7 @@ class UIManager:
             if opts:
                 raw_cats.append(("Construction", _CAT_BUILD_COLOR, opts))
         if owned_by_player:
-            opts = self._buy_unit_options()
+            opts = self._buy_unit_options(tile)
             if opts:
                 raw_cats.append(("Unités", _CAT_UNITS_COLOR, opts))
         if owned_by_nobody:
@@ -660,10 +662,15 @@ class UIManager:
             for cls in available_constructions(tile, self._get_city_owning_tile(tile.id))
         ]
 
-    def _buy_unit_options(self) -> list:
-        """Author : Victor"""
+    def _buy_unit_options(self, tile: Tile) -> list:
+        """Unités achetables sur la tuile : navales ou volantes sur l'eau, terrestres ailleurs.
+
+        Author : Victor"""
+        affinity = "WATER_AFFINITY" if tile.is_water() else "LAND_AFFINITY"
         return [
-            ("buy_unit", unit_type, cost, label) for unit_type, label, cost in _UNIT_BUY_OPTIONS
+            ("buy_unit", unit_type, cost, label)
+            for unit_type, label, cost in _UNIT_BUY_OPTIONS
+            if getattr(UNIT_CLASS_MAP[unit_type], affinity)
         ]
 
     def _buy_tile_option(self, tile: Tile, city) -> list:

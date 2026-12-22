@@ -311,6 +311,26 @@ def menu_offers_what_the_engine_accepts():
         assert game.engine.build_construction(tile, name, 0), name
 
 
+def shop_only_offers_units_the_engine_accepts():
+    """La boutique suit le terrain : artillerie à terre, bateau sur l'eau."""
+    game = Game()
+    city = game.found_player_city()
+    game.state.player_resources[0]["gold"] = 10_000
+    water = next(t for t in game.state.map.tiles.values() if t.is_water())
+    city.tile_ids.add(water.id)
+    land = game.state.map.tiles[city.center_tile_id]
+    for tile, expected, excluded in (
+        (land, UnitType.ARTILLERY, UnitType.BOAT),
+        (water, UnitType.BOAT, UnitType.ARTILLERY),
+    ):
+        types = [payload for _, payload, _, _ in game.ui._buy_unit_options(tile)]
+        assert expected in types and excluded not in types
+        for unit_type in types:
+            unit = game.engine.buy_unit(unit_type, tile.id, 0)
+            assert unit is not None, unit_type
+            game.engine.remove_unit(unit)
+
+
 def _duel(game, attacker_type, tile_ids):
     """Place un attaquant du joueur puis un soldat ennemi par tuile, et sélectionne l'attaquant."""
     game.ui.set_view_mode(ViewMode.ADMIN)
@@ -516,6 +536,7 @@ SCENARIOS = {
         supply_is_computed_once_per_action,
         menu_fits_in_the_default_window,
         menu_offers_what_the_engine_accepts,
+        shop_only_offers_units_the_engine_accepts,
         attacker_killed_by_the_counter_is_deselected,
         splash_damage_is_displayed,
         attack_preview_in_the_tooltip,
