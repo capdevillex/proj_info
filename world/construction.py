@@ -83,3 +83,7 @@ class Road(Construction):
         self.boost["movement"] = (
             1  # boost de mouvement pour les unités se déplaçant sur cette tuile
         )
+
+
+# Table nom affiché -> classe, unique source pour le moteur et la persistance.
+CONSTRUCTION_CLASSES = {"Ferme": Farm, "Mine": Mine, "Route": Road, "Scierie": Scierie}

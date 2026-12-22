@@ -26,13 +26,10 @@ from core.game_state import GameState, TurnPhase
 from world.kingdom import Kingdom
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.city import City
-from world.construction import Farm, Mine, Road, Scierie
+from world.construction import CONSTRUCTION_CLASSES
 
 # Version du format : permet de rejeter (ou migrer) une sauvegarde incompatible.
 SAVE_FORMAT_VERSION = 1
-
-# Reconstruction des bâtiments à partir de leur nom (même table que GameEngine).
-_CONSTRUCTION_CLASSES = {"Ferme": Farm, "Mine": Mine, "Route": Road, "Scierie": Scierie}
 
 
 def save_game(state: GameState, path: str) -> dict:
@@ -213,7 +210,7 @@ def load_game(path: str) -> GameState:
         if tid not in state.map.tiles:
             continue
         tile = state.map.tiles[tid]
-        tile.constructions = [_CONSTRUCTION_CLASSES[name](tile) for name in names]
+        tile.constructions = [CONSTRUCTION_CLASSES[name](tile) for name in names]
 
     # On réaligne les compteurs globaux pour éviter toute collision d'id
     #    sur les unités/villes créées APRÈS le chargement.

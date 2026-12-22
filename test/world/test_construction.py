@@ -2,7 +2,7 @@
 import pytest
 from world.biome import Biome
 from world.resources import Resource
-from world.construction import Farm, Mine, Scierie, Road
+from world.construction import CONSTRUCTION_CLASSES, Farm, Mine, Scierie, Road
 from helpers import make_tile
 
 
@@ -141,3 +141,9 @@ class TestRoad:
         r = Road(t)
         assert "food" not in r.boost
         assert "gold" not in r.boost
+
+
+class TestConstructionClasses:
+    @pytest.mark.parametrize("name, cls", CONSTRUCTION_CLASSES.items())
+    def test_key_is_the_displayed_name(self, name, cls):
+        assert cls(make_tile(0)).name == name

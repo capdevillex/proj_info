@@ -4,7 +4,7 @@ from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility
 from core.ai.base_ai import BaseAI
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
-from world.construction import Farm, Mine, Road, Scierie
+from world.construction import CONSTRUCTION_CLASSES
 from world.city import City
 from world.biome import Biome
 from config import GameConfig as gc
@@ -357,8 +357,7 @@ class GameEngine:
 
         Author : Victor
         """
-        construction_map = {"Ferme": Farm, "Mine": Mine, "Route": Road, "Scierie": Scierie}
-        cls = construction_map.get(construction_name)
+        cls = CONSTRUCTION_CLASSES.get(construction_name)
         if cls is None:
             return False
 
