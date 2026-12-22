@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 from typing import Dict, NamedTuple
 
+from config import GameConfig as gc
+
 PROFILES_PATH = Path(__file__).with_name("profiles.json")
 DEFAULT_PROFILE = "equilibre"
 
@@ -24,7 +26,8 @@ class Weight(NamedTuple):
 
 WEIGHTS: Dict[str, Weight] = {
     # Expansion
-    "spacing": Weight(3, 2, 6, True),  # distance minimale entre deux villes, en tuiles
+    # Distance minimale entre deux villes, en tuiles ; celle des règles du jeu est un plancher
+    "spacing": Weight(gc.CITY_MIN_SPACING, gc.CITY_MIN_SPACING, gc.CITY_MIN_SPACING + 4, True),
     "colon_bias": Weight(1.0, 0.2, 4.0),  # intérêt d'une nouvelle ville face aux autres dépenses
     "max_colons": Weight(2, 1, 6, True),  # colons en route en même temps
     "site_horizon": Weight(30, 15, 60, True),  # tours anticipés pour choisir la première ville

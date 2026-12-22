@@ -3,7 +3,6 @@
     "description": "Sans contrainte de style : le plus fort.",
     "style": {},
     "regle": {
-      "spacing": 2,
       "material_bias": 3.0,
       "food_horizon": 3.0,
       "science_share": 0.8
@@ -21,7 +20,6 @@
       "military_tech": 2.0
     },
     "regle": {
-      "spacing": 2,
       "material_bias": 3.0,
       "food_horizon": 3.0,
       "science_share": 0.8
@@ -30,7 +28,6 @@
   "batisseur": {
     "description": "Villes espacées et bien aménagées, gardées, peu belliqueuses ; riche plus que savant.",
     "style": {
-      "spacing": 3,
       "tile_bias": 2.5,
       "science_share": 0.3,
       "garrison": 0.8,
@@ -44,7 +41,6 @@
   "scientifique": {
     "description": "Peu de villes, Universités et recherche, armée défensive.",
     "style": {
-      "spacing": 3,
       "science_share": 1.0,
       "assault_ratio": 3.0,
       "raid_turns": 4,
