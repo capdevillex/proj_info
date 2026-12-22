@@ -14,7 +14,8 @@ Deux étapes, car elles n'ont pas le même bruit :
        la seconde seule ferait négliger la vitesse.
 Chaque génération tire des variantes du meilleur jeu de poids, les filtre par moitiés
 successives (peu de seeds d'abord, davantage pour les survivantes), toutes sur les mêmes
-seeds. Le résultat n'est retenu que s'il bat l'ancien sur des seeds jamais vues.
+seeds. Le résultat n'est retenu que s'il bat l'ancien de façon significative sur des
+seeds jamais vues.
 """
 
 import argparse
@@ -122,23 +123,25 @@ def tune(name: str, profile: dict, args, save: Callable[[dict], None]) -> None:
     stages = []
     if "economie" in args.stages:
         solo = Arena(turns=SOLO_TURNS, jobs=args.jobs, cache_dir=args.cache)
-        stages.append(("économie", ECONOMY_WEIGHTS, solo, solo_fitness(solo), args.generations, args.population))
+        stages.append(("économie", ECONOMY_WEIGHTS, solo, solo_fitness(solo),
+                       args.generations, args.population, args.seeds, args.validation))
     if "armee" in args.stages:
         duel = Arena(turns=DUEL_TURNS, copies=1, city_states=1, jobs=args.jobs, cache_dir=args.cache)
-        # Les duels coûtent plus cher : moitié moins de générations et de variantes
+        # Les duels coûtent plus cher : moitié moins de générations, de variantes et de seeds
         stages.append(("armée", ARMY_WEIGHTS, duel, duel_fitness(duel, OPPONENTS),
-                       max(1, args.generations // 2), max(4, args.population // 2)))
-    for label, names, arena, raw_fitness, generations, population in stages:
+                       max(1, args.generations // 2), max(4, args.population // 2),
+                       args.seeds[::2], args.validation[::2]))
+    for label, names, arena, raw_fitness, generations, population, seeds, validation in stages:
         with arena:
             free = [n for n in names if n not in style]
 
-            def fitness(weights, seeds, raw=raw_fitness):
-                return raw({**weights, **style}, seeds)
+            def fitness(weights, on_seeds, raw=raw_fitness):
+                return raw({**weights, **style}, on_seeds)
 
             print(f"{name}, étape {label} : {', '.join(free)}", flush=True)
-            candidate = evolve(tuned, free, fitness, args.seeds, generations, population, rng)
-            gain = improvement(fitness, tuned, candidate, args.validation)
-            kept = gain.mean > 0
+            candidate = evolve(tuned, free, fitness, seeds, generations, population, rng)
+            gain = improvement(fitness, tuned, candidate, validation)
+            kept = gain.mean > gain.margin  # sinon, le gain peut n'être que du hasard
             print(f"  validation : gain {gain} -> {'retenu' if kept else 'rejeté'}", flush=True)
             if kept:
                 tuned = candidate
