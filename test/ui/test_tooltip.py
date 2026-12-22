@@ -20,10 +20,11 @@ from ui.tooltip_content import (
 )
 from ui.view_mode import ViewMode
 from world.biome import Biome
+from world.city import City
 from world.construction import CONSTRUCTION_CLASSES
 from world.kingdom import Kingdom
 from world.resources import Resource
-from world.unit import Archer, Artillery, Boat, Cavalry, Soldier
+from world.unit import Merchant, Archer, Artillery, Boat, Cavalry, Soldier
 
 BOUNDS = (0, 0, 800, 600)
 
@@ -36,10 +37,9 @@ def state():
 
 @pytest.fixture
 def city(state):
-    city = SimpleNamespace(
-        name="Nova", owner=0, center_tile_id=0, tile_ids={0, 1}, population=2, age=1,
-        production={"food": 3, "wood": 0, "gold": 1},
-    )
+    city = City("Nova", 0, 0, state)
+    city.tile_ids, city.population, city.age = {0, 1}, 2, 1
+    city.production = {"food": 3, "wood": 0, "gold": 1}
     state.cities.append(city)
     return city
 
@@ -204,7 +204,7 @@ class TestCity:
         text = text_of(city_section(state, city))
         for expected in ("Nova", "Population : 2", "Âge : 1 tour", "Nourriture +3", "Or +1"):
             assert expected in text
-        assert "Bois" not in text
+        assert "Bois +" not in text
 
     def test_enemy_production_is_hidden(self, state, city):
         city.owner = 1
@@ -247,3 +247,22 @@ class TestConstruction:
     def test_every_construction_has_an_effect(self, state):
         for name in CONSTRUCTION_CLASSES:
             assert len(self.lines(state, name).splitlines()) >= 2, name
+
+
+class TestInventory:
+    def test_own_city_shows_its_stock(self, state, city):
+        city.warehouse = 1
+        city.stock["wood"] = 12
+        text = text_of(city_section(state, city))
+        assert "entrepôt niveau 1" in text and "Bois 12/30" in text and "Or 0/125" in text
+
+    def test_enemy_stock_is_hidden(self, state, city):
+        city.owner = 1
+        assert "Inventaire" not in text_of(city_section(state, city))
+
+    def test_merchant_cargo(self, state, city):
+        merchant = Merchant(0, owner=0)
+        assert "Sans cargaison" in text_of(unit_section(state, merchant))
+        merchant.cargo, merchant.target_id = {"wood": 8}, city.id
+        text = text_of(unit_section(state, merchant))
+        assert "Cargaison : Bois 8" in text and city.name in text

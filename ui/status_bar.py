@@ -30,7 +30,7 @@ def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
     """Raccourcis utiles dans le mode courant, du plus au moins important."""
     if mode is ViewMode.ADMIN:
         return [
-            f"1-7 : type placé ({unit_name})",
+            f"1-8 : type placé ({unit_name})",
             "F1 : mode Joueur",
             "T : recherche",
             "Échap : désélectionner",

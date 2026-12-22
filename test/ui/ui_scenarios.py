@@ -318,7 +318,7 @@ def menu_covers_the_buttons_below():
     game = Game()
     city = game.found_player_city()
     game.ui.open_construction_menu(game.state.map.tiles[city.center_tile_id])
-    entry = game.ui._context_all_btns[0][0]
+    entry = next(e[0] for e in game.ui._context_all_btns if e[1] == "build")
     game.ui.next_turn_button.rect.center = entry.rect.center
     action = game.click(entry.rect.center)
     assert isinstance(action, tuple) and action[0] == "build"
@@ -404,7 +404,7 @@ def menu_fits_in_the_default_window():
     city = game.found_player_city()
     game.ui.update_positions(gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT)
     game.ui.open_construction_menu(game.state.map.tiles[city.center_tile_id])
-    assert len(game.ui._context_categories) == 2
+    assert len(game.ui._context_categories) == 3
     map_area = pygame.Rect(
         gc.SIDEBAR_WIDTH, 0, gc.SCREEN_WIDTH - gc.SIDEBAR_WIDTH, gc.SCREEN_HEIGHT - gc.STATUS_H
     )
@@ -460,6 +460,63 @@ def shop_only_offers_units_the_engine_accepts():
             unit = game.engine.buy_unit(unit_type, tile.id, 0)
             assert unit is not None, unit_type
             game.engine.remove_unit(unit)
+
+
+def city_panel_manages_the_inventory():
+    """Le panneau d'une ville règle ses minimums et améliore son entrepôt, à ses frais."""
+    game = Game()
+    city = game.found_player_city()
+    game.ui.update_positions(gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT)
+    game.ui.open_construction_menu(game.state.map.tiles[city.center_tile_id])
+    entry = next(e for e in game.ui._context_all_btns if e[1] == "manage_city")
+    game.click(entry[0].rect.center)
+    panel = game.ui.city_panel
+    map_area = pygame.Rect(
+        gc.SIDEBAR_WIDTH, 0, gc.SCREEN_WIDTH - gc.SIDEBAR_WIDTH, gc.SCREEN_HEIGHT - gc.STATUS_H
+    )
+    assert panel.visible and map_area.contains(panel.rect)
+    boxes = [*panel.step_rects().values(), panel.warehouse_rect()]
+    assert all(panel.rect.contains(box) for box in boxes)
+    game.draw()
+
+    minus, plus = panel.step_rects()["wood", -1].center, panel.step_rects()["wood", 1].center
+    game.click(minus)
+    assert city.reserve("wood") == 15 and city.reserve("stone") == 20
+    for _ in range(9):
+        game.click(minus)
+    assert city.reserve("wood") == 0
+    for _ in range(9):
+        game.click(plus)
+    assert city.reserve("wood") == 20 and "wood" not in city.reserves
+
+    game.click(panel.warehouse_rect().center)
+    assert city.warehouse == 0  # trop cher
+    city.stock.update(wood=20, stone=20)
+    game.click(panel.warehouse_rect().center)
+    assert (city.warehouse, city.stock["wood"]) == (1, 5)
+    city.warehouse = 3
+    game.draw()
+
+    assert game.click((panel.rect.right + 5, panel.rect.centery)) == "city_panel"
+    assert not panel.visible
+    panel.open(city)
+    game.engine.capture_city(city, 1)
+    game.draw()
+    assert not panel.visible
+
+
+def prices_follow_the_city_that_pays():
+    """Le menu compare chaque prix à l'inventaire de la ville la plus proche."""
+    game = Game()
+    city = game.found_player_city()
+    rich = City("Riche", 0, max(game.free_land_tiles(), key=lambda t: t.id).id, game.state)
+    game.state.add_city(rich)
+    rich.stock.update(gold=100, wood=20)
+    city.stock.update(gold=0, wood=0)
+    game.ui.open_construction_menu(game.state.map.tiles[city.center_tile_id])
+    for _, action, payload, cost in game.ui._context_all_btns:
+        if cost:
+            assert game.ui._paying_city(action, payload) is city
 
 
 def _duel(game, attacker_type, tile_ids):
@@ -928,6 +985,8 @@ SCENARIOS = {
         menu_fits_in_the_default_window,
         menu_offers_what_the_engine_accepts,
         shop_only_offers_units_the_engine_accepts,
+        city_panel_manages_the_inventory,
+        prices_follow_the_city_that_pays,
         attacker_killed_by_the_counter_is_deselected,
         splash_damage_is_displayed,
         attack_preview_in_the_tooltip,

@@ -22,6 +22,7 @@ from core.game_state import TurnPhase
 from core.systems.events import visible_events
 from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
+from ui.city_panel import CityPanel
 from ui.handoff_screen import HandoffScreen
 from ui.labels import resource_label, unit_label
 from ui.notifications import Notifications
@@ -50,6 +51,7 @@ from ui.sprites import load_image
 from ui.status_bar import fit_hints, status_hints, tile_segments
 from ui.tooltip import Tooltip
 from ui.tooltip_content import (
+    TooltipSection,
     attack_sections,
     construction_lines,
     cost_section,
@@ -96,6 +98,7 @@ _CTX_SCREEN_MARGIN = 4  # écart minimal avec les bords de la zone de carte
 _CAT_BUILD_COLOR = (70, 130, 180)  # bleu acier : construction
 _CAT_UNITS_COLOR = (180, 35, 45)  # vert        : unités
 _CAT_TERRITORY_COLOR = (200, 160, 70)  # or     : territoire
+_CAT_CITY_COLOR = (90, 160, 90)  # vert   : gestion de la ville
 
 _UNIT_BUY_OPTIONS = [
     (UnitType.SOLDIER, "Soldat", GameEngine.unit_cost(UnitType.SOLDIER)),
@@ -105,6 +108,7 @@ _UNIT_BUY_OPTIONS = [
     (UnitType.COLON, "Colon", GameEngine.unit_cost(UnitType.COLON)),
     (UnitType.PLANE, "Avion", GameEngine.unit_cost(UnitType.PLANE)),
     (UnitType.BOAT, "Bateau", GameEngine.unit_cost(UnitType.BOAT)),
+    (UnitType.MERCHANT, "Marchand", GameEngine.unit_cost(UnitType.MERCHANT)),
 ]
 _TILE_BUY_COST = gc.TILE_BUY_COST
 
@@ -230,6 +234,7 @@ class UIManager:
         self.tooltip = Tooltip(self._fnt_normal, self._fnt_tiny)
         self.notifications = Notifications(self._fnt_tiny)
         self.research_panel = ResearchPanel()
+        self.city_panel = CityPanel()
         self.handoff = HandoffScreen()
         self.fps_value = 60.0
 
@@ -428,6 +433,7 @@ class UIManager:
         )
 
         self.research_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
+        self.city_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
 
         # Fin du tour, bas droite
         self.next_turn_button.set_position(
@@ -523,6 +529,13 @@ class UIManager:
         # Menu contextuel, au-dessus des boutons qu'il peut recouvrir
         self._draw_context_menu(screen)
 
+        # Inventaire d'une ville, tant que le joueur la possède
+        city = self.city_panel.city
+        state = self.game_engine.state
+        if city is not None and (city not in state.cities or city.owner != state.current_player):
+            self.city_panel.close()
+        self.city_panel.draw(screen, mouse_pos, self._draw_cost)
+
         # Arbre des technologies, par-dessus la carte et ses boutons
         self.research_panel.draw(screen, self.game_engine.state, mouse_pos)
 
@@ -575,7 +588,12 @@ class UIManager:
                     CONSTRUCTION_CLASSES[payload],
                     self._context_menu_tile,
                 )
-            return [cost_section(btn.text, cost, self._get_resources(), extra)]
+            if not cost:
+                return [TooltipSection(btn.text, (("Inventaire, conversion en or et entrepôt", C_TEXT),))]
+            city = self._paying_city(action_type, payload)
+            if city is not None:
+                extra = (*extra, (f"Payé par {city.name}", C_TEXT_DIM))
+            return [cost_section(btn.text, cost, self._paying_stock(city), extra)]
         state = self.game_engine.state
         tech_id = self.research_panel.tech_at(mouse_pos)
         if tech_id is not None:
@@ -621,6 +639,9 @@ class UIManager:
         owned_by_nobody = owning_city is None
 
         raw_cats = []  # [(name, color, [(action, payload, cost, label)])]
+        if owned_by_player:
+            label = f"Gérer {owning_city.name}"
+            raw_cats.append(("Ville", _CAT_CITY_COLOR, [("manage_city", owning_city, None, label)]))
         if tile.biome != Biome.WATER and (owned_by_player or owned_by_nobody):
             opts = self._construction_options(tile)
             if opts:
@@ -631,10 +652,7 @@ class UIManager:
                 raw_cats.append(("Unités", _CAT_UNITS_COLOR, opts))
         if owned_by_nobody:
             adj_city = self._get_adjacent_player_city(tile.id)
-            if adj_city is not None \
-                and tile.biome != Biome.WATER \
-                and self.game_engine.state.map.dist(adj_city.center_tile_id, tile.id) \
-                    <= gc.CITY_EXTENSION_RADIUS:
+            if adj_city is not None and tile.biome != Biome.WATER:
                 opts = self._buy_tile_option(tile, adj_city)
                 if opts:
                     raw_cats.append(("Territoire", _CAT_TERRITORY_COLOR, opts))
@@ -676,17 +694,22 @@ class UIManager:
 
     def _get_adjacent_player_city(self, tile_id: int):
         """
-        Retourne la ville du joueur courant adjacente à tile_id, ou None.
+        Retourne la ville du joueur courant qui peut annexer tile_id, ou None.
+
+        Si plusieurs la touchent, celle qui a de quoi payer passe d'abord.
         Author : Victor
         """
         player = self.game_engine.state.current_player
         tile = self.game_engine.state.map.tiles.get(tile_id)
         if tile is None:
             return None
-        for city in self.game_engine.state.get_cities_by_owner(player):
-            if tile.neighbors & city.tile_ids:
-                return city
-        return None
+        map_ = self.game_engine.state.map
+        cities = [
+            city for city in self.game_engine.state.get_cities_by_owner(player)
+            if tile.neighbors & city.tile_ids
+            and map_.dist(city.center_tile_id, tile_id) <= gc.CITY_EXTENSION_RADIUS
+        ]
+        return max(cities, key=lambda city: city.can_pay(_TILE_BUY_COST), default=None)
 
     def _construction_options(self, tile: Tile) -> list:
         """Constructions autorisées par le moteur sur la tuile."""
@@ -822,14 +845,25 @@ class UIManager:
             screen.blit(lbl, (hdr_rect.x + 6, hdr_rect.y + (_CTX_HEADER_H - lbl.get_height()) // 2))
 
             # Items
-            for btn, _, _, cost in btns:
+            for btn, action_type, payload, cost in btns:
                 btn.draw(screen)
                 if cost:
-                    self._draw_cost(screen, btn.rect, cost)
+                    stock = self._paying_stock(self._paying_city(action_type, payload))
+                    self._draw_cost(screen, btn.rect, cost, stock)
 
-    def _draw_cost(self, screen, rect, cost):
+    def _paying_city(self, action_type, payload):
+        """Ville dont l'inventaire paierait une entrée du menu, None pour la bourse de départ."""
+        if action_type == "buy_tile":
+            return payload[1]
+        state = self.game_engine.state
+        return self.game_engine.paying_city(self._context_menu_tile.id, state.current_player)
+
+    def _paying_stock(self, city):
+        return self._get_resources() if city is None else city.stock
+
+    def _draw_cost(self, screen, rect, cost, stock):
         """Signaler uniquement les matériaux manquants dans les prix composés."""
-        missing = missing_resources(cost, self._get_resources())
+        missing = missing_resources(cost, stock)
         parts = []
         for name, amount in cost.items():
             color = C_RED if name in missing else C_TEXT
@@ -900,6 +934,8 @@ class UIManager:
             if real >= limit:
                 val_color = C_GOLD
         value = self._fnt_big.render(f"{real:g}", True, val_color)
+        if right - value.get_width() < 36 + name_surf.get_width() + 6:  # ne pas toucher le nom
+            value = self._fnt_small.render(f"{real:g}", True, val_color)
         screen.blit(value, value.get_rect(midright=(right, row_rect.centery)))
 
     def _draw_research_status(self, screen):
@@ -1032,6 +1068,14 @@ class UIManager:
             self._click_research_panel(mouse_pos)
             return "research_panel"
 
+        if self.city_panel.visible:
+            if self.city_panel.contains(mouse_pos):
+                self._click_city_panel(mouse_pos)
+                return "city_panel"
+            self.city_panel.close()
+            if not self._is_over_fixed_ui(mouse_pos):
+                return "city_panel"  # cliquer à côté ferme le panneau, sans agir sur la carte
+
         # Menu contextuel, en premier car il est dessiné au-dessus des boutons
         if self._context_menu_visible:
             menu_rect = self._get_context_menu_rect()
@@ -1046,6 +1090,9 @@ class UIManager:
                         elif action_type == "buy_tile":
                             tile_id, city = payload
                             return ("buy_tile", tile_id, city, cost)
+                        elif action_type == "manage_city":
+                            self.city_panel.open(payload)
+                            return "city_panel"
                 return None  # clic sur le fond du menu : consommer sans action
             else:
                 self._context_menu_visible = False
@@ -1078,8 +1125,22 @@ class UIManager:
 
     def toggle_research_panel(self) -> None:
         """Ouvre ou ferme l'arbre des technologies."""
+        self.city_panel.close()
         self.close_construction_menu()
         self.research_panel.toggle()
+
+    def _click_city_panel(self, mouse_pos) -> None:
+        """Transmet au moteur ce que demande un clic dans le panneau d'une ville."""
+        city, player = self.city_panel.city, self.game_engine.state.current_player
+        action = self.city_panel.action_at(mouse_pos)
+        if action == "close":
+            self.city_panel.close()
+        elif action == "warehouse":
+            if self.game_engine.upgrade_warehouse(city, player):
+                self.mark_dirty()
+        elif action is not None:
+            _, resource, amount = action
+            self.game_engine.set_reserve(city, resource, amount, player)
 
     def _click_research_panel(self, mouse_pos) -> None:
         """Lance la recherche cliquée si elle est disponible, ou ferme le panneau."""
@@ -1155,6 +1216,9 @@ class UIManager:
         if self._turn_indicator_rect().collidepoint(mouse_pos):
             return True
 
+        if self.city_panel.contains(mouse_pos):
+            return True
+
         # Menu contextuel
         if self._context_menu_visible:
             r = self._get_context_menu_rect()
@@ -1168,6 +1232,7 @@ class UIManager:
         Ouvre le menu contextuel ancré sur le centre de la tuile.
         Author : Victor
         """
+        self.city_panel.close()
         if not is_tile_known(self.game_engine.state, hovered_tile.id):
             return  # ne rien révéler ni construire en terra incognita
 

@@ -8,6 +8,7 @@ défaut, et leur ligne est omise s'ils sont absents.
 import math
 from dataclasses import dataclass
 
+from config import GameConfig as gc
 from core.systems.combat import Combat
 from core.systems.movement import Movement
 from ui.labels import biome_label, resource_label, tile_resource_label, unit_label
@@ -15,7 +16,7 @@ from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_BRIGHT
 from ui.view_mode import ViewMode, can_control, is_tile_known, is_tile_visible, visible_units
 from world.city import BUILDING_TECH_BONUSES
 from world.technology import kingdom_effect
-from world.unit import UnitType
+from world.unit import Merchant, UnitType
 
 Line = tuple[str, tuple]  # (texte, couleur)
 
@@ -127,6 +128,8 @@ def unit_section(
         ),
     ]
     if can_control(mode, unit.owner, state.current_player):
+        if isinstance(unit, Merchant):
+            lines += _cargo_lines(state, unit)
         without_supply = getattr(unit, "turns_without_supply", 0)
         if without_supply:
             lines.append((f"Sans ravitaillement : {_turns(without_supply)}", C_RED))
@@ -159,7 +162,33 @@ def city_section(state, city, mode: ViewMode = ViewMode.PLAYER) -> TooltipSectio
         consumption = getattr(city, "food_consumption", None)
         if consumption:
             lines.append((f"Nourriture consommée : {_number(consumption)}", C_TEXT))
+        lines += _stock_lines(city)
     return TooltipSection(city.name, tuple(lines), C_GOLD)
+
+
+def _stock_lines(city) -> list[Line]:
+    """Inventaire d'une ville."""
+    level = f" (entrepôt niveau {city.warehouse})" if city.warehouse else ""
+    lines = [(f"Inventaire{level} :", C_TEXT_DIM)]
+    stocks = [
+        f"{resource_label(name)} {_number(amount)}/{city.capacity(name)}"
+        for name, amount in city.stock.items()
+    ]
+    for i in range(0, len(stocks), _PRODUCTION_PER_LINE):
+        lines.append(("  " + "   ".join(stocks[i:i + _PRODUCTION_PER_LINE]), C_TEXT))
+    return lines
+
+
+def _cargo_lines(state, merchant) -> list[Line]:
+    """Chargement et destination d'un marchand."""
+    if not merchant.cargo:
+        return [("Sans cargaison", C_TEXT_DIM)]
+    cargo = ", ".join(f"{resource_label(n)} {_number(a)}" for n, a in merchant.cargo.items())
+    city = next((c for c in state.cities if c.id == merchant.target_id), None)
+    lines = [(f"Cargaison : {cargo}", C_GOLD)]
+    if city is not None:
+        lines.append((f"Destination : {city.name}", C_TEXT))
+    return lines
 
 
 def hover_sections(
@@ -218,7 +247,7 @@ def attack_sections(state, attacker, tile) -> list[TooltipSection]:
 
 
 def missing_resources(cost: dict, resources: dict) -> dict:
-    """Ce qui manque pour payer `cost` ; vide si le royaume a les moyens."""
+    """Ce qui manque pour payer `cost` avec ce stock ; vide s'il suffit."""
     return {
         name: amount - resources.get(name, 0)
         for name, amount in cost.items()
@@ -245,6 +274,12 @@ def cost_section(
 
 def unit_class_lines(unit_class) -> tuple[Line, ...]:
     """Caractéristiques d'un type d'unité avant achat."""
+    if unit_class is Merchant:
+        return (
+            ("Équilibre seul les inventaires de vos villes", C_TEXT),
+            (f"Transporte {gc.MERCHANT_CAPACITY} unités   Mouvement : {unit_class.MAX_DISTANCE}", C_TEXT),
+            (f"Entretien : {unit_class.UPKEEP_COST} or par tour", C_TEXT_DIM),
+        )
     return (
         (
             f"PV : {unit_class.BASE_HP}   Attaque : {unit_class.BASE_ATTACK}"
