@@ -345,16 +345,24 @@ class Movement:
         if not unit.can_move():
             return []
 
+        return Movement.get_path_between(map_, unit, unit.tile_id, target_tile_id)
+
+    @staticmethod
+    def get_path_between(
+        map_: Map, unit: Unit, start_tile_id: int, target_tile_id: int,
+        max_movement: float = float("inf"),
+    ) -> list:
+        """Comme get_path_to_tile, depuis une tuile quelconque et même si l'unité a déjà bougé."""
         owner = None if unit.FLY else unit.owner
         distances, previous = Movement._dijkstra(
-            map_, unit.tile_id, float("inf"), unit.unit_type, owner
+            map_, start_tile_id, max_movement, unit.unit_type, owner
         )
         if target_tile_id not in distances:
             return []  # Pas de chemin trouvé
 
         # Remonter les prédécesseurs depuis la cible
         path = [target_tile_id]
-        while path[-1] != unit.tile_id:
+        while path[-1] != start_tile_id:
             path.append(previous[path[-1]])
         path.reverse()
         return path

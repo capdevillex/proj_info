@@ -1,5 +1,6 @@
-from typing import Dict, Iterable, List, Optional
+from typing import Callable, Dict, Iterable, List, Optional
 
+from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, UnitSpawned
 from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events, Trade
 from core.ai.base_ai import BaseAI
@@ -74,6 +75,20 @@ class GameEngine:
 
         # Flag pour forcer une mise à jour UI après certaines actions
         self.needs_ui_update = False
+
+        # Abonné prévenu de chaque action (voir core/actions.py), None si personne n'écoute
+        self.on_action: Optional[Callable] = None
+
+    def _announce(self, action_type, *details) -> None:
+        """Décrit une action à l'abonné. Son échec ne doit jamais interrompre la partie."""
+        if self.on_action is None:
+            return
+        try:
+            self.on_action(action_type(*details))
+        except Exception:
+            print("Abonné aux actions en erreur, il ne sera plus prévenu")
+            traceback.print_exc()
+            self.on_action = None
 
     @property
     def input_locked(self) -> bool:
@@ -161,6 +176,7 @@ class GameEngine:
         self.visibility.update(self.state)
         self.state.update_fow()
 
+        self._announce(UnitSpawned, new_unit)
         self._log(f"✅ Unité {unit_type.name} numéro {new_unit.id} créée sur tuile {tile_id} (owner={owner})")
         return new_unit
 
@@ -176,12 +192,14 @@ class GameEngine:
         Author : Victor
         """
         # Utiliser le système centralisé
+        origin = unit.tile_id
         success = self.movement.execute_move(self.state, unit, target_tile_id)
         if success:
-            self._try_capture(unit)
+            captured = self._try_capture(unit)
             # Mettre à jour la visibilité après le mouvement
             self.visibility.update(self.state)
             self.state.update_fow()
+            self._announce(UnitMoved, unit, origin, captured)
         return success
 
     def remove_unit(self, unit: Unit) -> bool:
@@ -196,6 +214,9 @@ class GameEngine:
 
         Author : Victor
         """
+        if unit in self.state.units:
+            self._announce(UnitRemoved, unit)
+
         # Retirer de la tuile
         tile = self.state.map.tiles.get(unit.tile_id)
         if tile:
@@ -220,6 +241,11 @@ class GameEngine:
         Author : Victor et Xavier
         """
         result = self.combat.execute_attack(self.state, attacker, target_tile_id)
+        if result["success"]:
+            self._announce(
+                UnitAttacked, attacker, result["defender"], result["damage"],
+                result["counter_damage"], result["splash"],
+            )
 
         if result["defender_killed"]:
             self.remove_unit(result["defender"])  # Effet de bord : retirer l'unité du jeu
@@ -461,7 +487,9 @@ class GameEngine:
         print(f"{'='*50}")
 
         # Les marchands passent avant l'économie : ce qu'ils livrent nourrit la ville ce tour-ci
-        self.trade.update(self.state)
+        self.trade.update(
+            self.state, on_move=lambda unit, origin: self._announce(UnitMoved, unit, origin)
+        )
 
         # Mettre à jour l'économie
         self.economy.update(self.state)
@@ -512,18 +540,22 @@ class GameEngine:
 
     # Gestion des villes
 
-    def _try_capture(self, unit: Unit) -> None:
+    def _try_capture(self, unit: Unit) -> bool:
         """Capture la ville ennemie dont l'unité vient d'occuper la tuile centrale.
 
         Seule une unité terrestre armée peut capturer. Une ville défendue ne peut pas
         l'être : une tuile occupée est inaccessible au mouvement.
+
+        Returns:
+            True si une ville a été prise
         """
         if unit.BASE_ATTACK <= 0 or unit.FLY or not unit.LAND_AFFINITY:
-            return
+            return False
         for city in self.state.cities:
             if city.center_tile_id == unit.tile_id and city.owner != unit.owner:
                 self.capture_city(city, unit.owner)
-                return
+                return True
+        return False
 
     def capture_city(self, city: City, new_owner: int) -> None:
         """Transfère une ville à un autre royaume, avec son territoire, ses bâtiments et son stock."""
@@ -603,6 +635,7 @@ class GameEngine:
         new_city.calculate_production(self.state.map)
 
         # Retirer le colon du jeu
+        self._announce(CityFounded, colon_unit)
         self.remove_unit(colon_unit)
 
         print(f"✅ Ville '{city_name}' fondée sur la tuile {colon_unit.tile_id} par le royaume {colon_unit.owner}")

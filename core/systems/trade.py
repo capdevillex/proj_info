@@ -8,7 +8,7 @@ charger, puis livre. Il charge et livre depuis n'importe quelle tuile d'une vill
 """
 
 import math
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from config import GameConfig as gc
 from core.game_state import GameState
@@ -25,9 +25,14 @@ class Trade:
 
     def __init__(self):
         self._fields: Dict[int, Tuple[int, Dict[int, float]]] = {}  # centre -> (tour, distances)
+        self._on_move: Optional[Callable] = None
 
-    def update(self, state: GameState) -> None:
-        """Fait jouer les marchands qui n'ont pas été déplacés à la main ce tour-ci."""
+    def update(self, state: GameState, on_move: Optional[Callable] = None) -> None:
+        """Fait jouer les marchands qui n'ont pas été déplacés à la main ce tour-ci.
+
+        `on_move(marchand, tuile de départ)` est appelé après chaque déplacement.
+        """
+        self._on_move = on_move
         merchants: Dict[int, List[Merchant]] = {}
         for unit in state.units:
             if isinstance(unit, Merchant):
@@ -137,7 +142,11 @@ class Trade:
         ]
         if not options or min(options)[0] >= here:
             return False
-        return Movement.execute_move(state, unit, min(options)[1])
+        origin = unit.tile_id
+        moved = Movement.execute_move(state, unit, min(options)[1])
+        if moved and self._on_move is not None:
+            self._on_move(unit, origin)
+        return moved
 
     def _cost(self, state, tile_id: int, city: City) -> float:
         return self._field(state, city).get(tile_id, math.inf)

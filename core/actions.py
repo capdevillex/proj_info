@@ -1,0 +1,47 @@
+"""
+Actions du moteur annoncées à qui veut les montrer (voir GameEngine.on_action).
+
+Une action est décrite dès que l'état du jeu a changé, mais avant que les morts en soient
+retirés : on sait encore où ils étaient et qui les voyait. Rien n'est conservé ni sauvegardé,
+et sans abonné aucune description n'est créée.
+"""
+
+from typing import List, NamedTuple, Tuple
+
+from world.unit import Unit
+
+
+class UnitSpawned(NamedTuple):
+    """Une unité vient d'arriver en jeu."""
+
+    unit: Unit
+
+
+class UnitMoved(NamedTuple):
+    """Une unité a quitté la tuile `origin` pour celle où elle se trouve."""
+
+    unit: Unit
+    origin: int
+    captured: bool = False  # elle vient d'y prendre une ville
+
+
+class UnitAttacked(NamedTuple):
+    """Une attaque a eu lieu ; les points de vie des unités sont déjà ceux d'après."""
+
+    attacker: Unit
+    defender: Unit
+    damage: float
+    counter_damage: float  # 0 sans riposte
+    splash: List[Tuple[Unit, float, bool]]  # dégâts de zone : (unité, dégâts, tuée)
+
+
+class CityFounded(NamedTuple):
+    """Un colon va disparaître en fondant une ville sur sa tuile."""
+
+    unit: Unit
+
+
+class UnitRemoved(NamedTuple):
+    """Une unité va être retirée du jeu, quelle qu'en soit la cause."""
+
+    unit: Unit
