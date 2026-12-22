@@ -162,7 +162,8 @@ class GameEngine:
         """
         Attaque une unité sur une tuile cible.
         Délègue toute la logique à Combat, ne gère que les effets de bord.
-        Retourne le dict complet : success, damage, defender, defender_killed.
+        Retourne le dict complet : success, damage, defender, defender_killed,
+        counter_damage, attacker_killed.
         Author : Victor et Xavier
         """
         result = self.combat.execute_attack(self.state, attacker, target_tile_id)
@@ -170,6 +171,8 @@ class GameEngine:
         if result["defender_killed"]:
             self.remove_unit(result["defender"])  # Effet de bord : retirer l'unité du jeu
             # (remove_unit met déjà à jour la visibilité)
+        if result["attacker_killed"]:
+            self.remove_unit(attacker)  # Tué par la riposte
 
         return result
 

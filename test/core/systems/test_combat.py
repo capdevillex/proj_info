@@ -397,3 +397,72 @@ class TestExecuteAttack:
         result = combat.execute_attack(state, atk, 1)
         assert dfn.hp > 0
         assert result["defender_killed"] is False
+
+
+#  Riposte et prévision
+
+class TestCounterAttack:
+    def test_surviving_defender_strikes_back(self, combat):
+        atk, dfn = Soldier(tile_id=0, owner=0), Soldier(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        result = combat.execute_attack(state, atk, 1)
+        # Le défenseur riposte avec les PV qu'il lui reste
+        expected = combat.compute_damage(state, dfn, atk) * Combat.COUNTER_DAMAGE_RATIO
+        assert result["counter_damage"] == pytest.approx(expected)
+        assert atk.hp == pytest.approx(Soldier.BASE_HP - expected)
+        assert result["attacker_killed"] is False
+
+    def test_dead_defender_does_not_strike_back(self, combat):
+        atk, dfn = Soldier(tile_id=0, owner=0), Soldier(tile_id=1, owner=1)
+        dfn.hp = 1
+        result = combat.execute_attack(make_state_with_units(atk, dfn), atk, 1)
+        assert result["counter_damage"] == 0
+        assert atk.hp == Soldier.BASE_HP
+
+    def test_no_counter_when_attacker_out_of_range(self, combat):
+        map_ = make_linear_map(3)
+        atk, dfn = Archer(tile_id=0, owner=0), Soldier(tile_id=2, owner=1)
+        map_.tiles[0].add_unit(atk)
+        map_.tiles[2].add_unit(dfn)
+        result = combat.execute_attack(MockGameState(map_), atk, 2)
+        assert result["success"] is True
+        assert result["counter_damage"] == 0
+
+    def test_colon_does_not_strike_back(self, combat):
+        atk, dfn = Soldier(tile_id=0, owner=0), Colon(tile_id=1, owner=1)
+        result = combat.execute_attack(make_state_with_units(atk, dfn), atk, 1)
+        assert result["counter_damage"] == 0
+
+    def test_attacker_killed_by_counter(self, combat):
+        atk, dfn = Soldier(tile_id=0, owner=0), Baby(tile_id=1, owner=1)
+        atk.hp = 1
+        result = combat.execute_attack(make_state_with_units(atk, dfn), atk, 1)
+        assert result["attacker_killed"] is True
+        assert result["defender_killed"] is False
+
+    def test_failed_attack_has_same_keys(self, combat):
+        atk, dfn = Soldier(tile_id=0, owner=0), Soldier(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        ok = combat.execute_attack(state, atk, 1)
+        refused = combat.execute_attack(state, atk, 1)  # a déjà attaqué
+        assert refused["success"] is False
+        assert refused.keys() == ok.keys()
+
+
+class TestPreviewDamage:
+    def test_matches_real_attack(self, combat):
+        atk, dfn = Cavalry(tile_id=0, owner=0), Soldier(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        preview = Combat.preview_damage(state, atk, dfn)
+        assert set(preview) == {"damage", "counter_damage"}
+        result = combat.execute_attack(state, atk, 1)
+        assert preview["damage"] == result["damage"]
+        assert preview["counter_damage"] == result["counter_damage"] > 0
+
+    def test_has_no_side_effect(self, capsys):
+        atk, dfn = Soldier(tile_id=0, owner=0), Soldier(tile_id=1, owner=1)
+        state = make_state_with_units(atk, dfn)
+        before = (dict(vars(atk)), dict(vars(dfn)))
+        Combat.preview_damage(state, atk, dfn)
+        assert (vars(atk), vars(dfn)) == before
+        assert capsys.readouterr().out == ""

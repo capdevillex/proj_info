@@ -51,6 +51,9 @@ class Combat:
     FORT_NAME = "Fort"
     FORT_DAMAGE_MODIFIER = 0.6
 
+    # Part des dégâts normaux infligée par un défenseur qui riposte
+    COUNTER_DAMAGE_RATIO = 0.5
+
     # Part de l'attaque toujours infligée, même contre une défense supérieure :
     # sans ce plancher, deux soldats (8 - 8) ne pourraient jamais se blesser.
     MIN_DAMAGE_RATIO = 0.25
@@ -71,8 +74,10 @@ class Combat:
 
         Author : Victor, multiple changes by Xavier
         """
-        # Calculer les dégâts
-        damage = self.compute_damage(state, attacker, defender)
+        # Calculer les dégâts et la riposte
+        preview = self.preview_damage(state, attacker, defender)
+        damage = preview["damage"]
+        counter_damage = preview["counter_damage"]
 
         # Appliquer les dégâts
         print(f"⚔️ Combat : {attacker.unit_type.name} attaque {defender.unit_type.name}")
@@ -80,7 +85,15 @@ class Combat:
         print(f"   Dégâts infligés : {damage:.1f}")
         defender.hp -= damage
         print(f"apres :{defender.hp}")
-        result = {"damage": damage, "defender_killed": defender.hp <= 0}
+        if counter_damage > 0:
+            attacker.hp -= counter_damage
+            print(f"   Riposte de {defender.unit_type.name} : {counter_damage:.1f}")
+        result = {
+            "damage": damage,
+            "defender_killed": defender.hp <= 0,
+            "counter_damage": counter_damage,
+            "attacker_killed": attacker.hp <= 0,
+        }
         if not attacker.PERSIST:
             attacker.has_attacked = True
         if not attacker.ESCAPE:
@@ -89,6 +102,8 @@ class Combat:
 
         if defender.hp <= 0:
             print(f"{defender.unit_type.name} est détruit !")
+        if attacker.hp <= 0:
+            print(f"{attacker.unit_type.name} succombe à la riposte !")
 
         return result
 
@@ -97,9 +112,12 @@ class Combat:
         """Indique si un fort est construit sur la tuile."""
         return any(c.name == Combat.FORT_NAME for c in tile.constructions)
 
-    def compute_damage(self, state, attacker, defender):
+    @staticmethod
+    def compute_damage(state, attacker, defender, attacker_hp=None):
         """
         Calcule les dégâts infligés, sans effet de bord.
+
+        attacker_hp remplace les PV courants de l'attaquant (pour prévoir une riposte).
 
         Formule : damage = max(attack - defense * terrain, attack * MIN_DAMAGE_RATIO)
                            * type_modifier * unit_terrain_modifier
@@ -117,33 +135,63 @@ class Combat:
         defense *= kingdom_effect(state, defender.owner, "defense_bonus", 1.0)
 
         # Modificateur de type (triangle d'or (non))
-        type_modifier = self.EFFECTIVENESS.get(attacker.unit_type, {}).get(defender.unit_type, 1.0)
+        type_modifier = Combat.EFFECTIVENESS.get(attacker.unit_type, {}).get(defender.unit_type, 1.0)
 
         # Modificateur de terrain (défenseur)
         defender_tile = state.map.tiles.get(defender.tile_id)
-        terrain_modifier = self.TERRAIN_DEFENSE_MODIFIER.get(defender_tile.biome, 1.0) if defender_tile else 1.0
+        terrain_modifier = Combat.TERRAIN_DEFENSE_MODIFIER.get(defender_tile.biome, 1.0) if defender_tile else 1.0
 
         # Spécialisation de l'attaquant selon le terrain
         attacker_tile = state.map.tiles.get(attacker.tile_id)
         unit_terrain_modifier = 1.0
         if defender_tile:
-            bonus = self.TARGET_TERRAIN_BONUS.get(attacker.unit_type, {})
+            bonus = Combat.TARGET_TERRAIN_BONUS.get(attacker.unit_type, {})
             unit_terrain_modifier *= bonus.get(defender_tile.biome, 1.0)
         if attacker_tile:
-            bonus = self.POSITION_TERRAIN_BONUS.get(attacker.unit_type, {})
+            bonus = Combat.POSITION_TERRAIN_BONUS.get(attacker.unit_type, {})
             unit_terrain_modifier *= bonus.get(attacker_tile.biome, 1.0)
 
         # Protection d'un fort sur la tuile du défenseur
         fort_modifier = 1.0
-        if defender_tile and self.has_fort(defender_tile):
-            fort_modifier = self.FORT_DAMAGE_MODIFIER
+        if defender_tile and Combat.has_fort(defender_tile):
+            fort_modifier = Combat.FORT_DAMAGE_MODIFIER
 
         # Modificateur de santé
-        hp_ratio = attacker.hp / attacker.BASE_HP
+        if attacker_hp is None:
+            attacker_hp = attacker.hp
+        hp_ratio = attacker_hp / attacker.BASE_HP
 
         # Formule finale
-        raw_damage = max(attack - defense * terrain_modifier, attack * self.MIN_DAMAGE_RATIO)
+        raw_damage = max(attack - defense * terrain_modifier, attack * Combat.MIN_DAMAGE_RATIO)
         return raw_damage * type_modifier * unit_terrain_modifier * fort_modifier * hp_ratio
+
+    @staticmethod
+    def preview_damage(state, attacker, defender) -> dict:
+        """
+        Prévoit l'issue d'une attaque depuis les positions actuelles, sans effet de bord.
+
+        Ne vérifie pas que l'attaque est permise (voir can_attack).
+
+        Returns:
+            dict avec :
+                - "damage": dégâts infligés au défenseur
+                - "counter_damage": dégâts de sa riposte (0 s'il meurt ou si
+                  l'attaquant est hors de sa portée)
+        """
+        damage = Combat.compute_damage(state, attacker, defender)
+        remaining_hp = defender.hp - damage
+
+        counter_damage = 0
+        if remaining_hp > 0:
+            in_range = Movement.get_tiles_in_range(
+                state.map, defender.tile_id, defender.ATTACK_RANGE
+            )
+            if attacker.tile_id in in_range:
+                counter_damage = Combat.COUNTER_DAMAGE_RATIO * Combat.compute_damage(
+                    state, defender, attacker, attacker_hp=remaining_hp
+                )
+
+        return {"damage": damage, "counter_damage": counter_damage}
 
     def execute_dash(self, state, unit, target_tile_id):
         """
@@ -212,6 +260,18 @@ class Combat:
     # Constante à mettre ici, pas dans game_engine
     #mzethode de merde pour la vie du truc
 
+    @staticmethod
+    def _failed_attack():
+        """Résultat d'une attaque refusée : mêmes clés qu'une attaque réussie."""
+        return {
+            "success": False,
+            "defender": None,
+            "defender_killed": False,
+            "damage": 0,
+            "counter_damage": 0,
+            "attacker_killed": False,
+        }
+
     def execute_attack(self, state, attacker, target_tile_id):
         """
         Point d'entrée principal du combat.
@@ -224,6 +284,8 @@ class Combat:
                 - "defender": Unit | None
                 - "defender_killed": bool
                 - "damage": float
+                - "counter_damage": float, dégâts de la riposte
+                - "attacker_killed": bool, l'attaquant est mort de la riposte
 
         Author : Xavier
         """
@@ -231,7 +293,7 @@ class Combat:
         target_tile = state.map.tiles.get(target_tile_id)
         if not target_tile or not target_tile.has_units():
             print(f"Aucune unité sur la tuile {target_tile_id}")
-            return {"success": False, "defender": None, "defender_killed": False, "damage": 0}
+            return self._failed_attack()
 
         defender = target_tile.units[0]
 
@@ -240,11 +302,11 @@ class Combat:
         attackable_tiles = Movement.get_attackable_tiles(state.map, attacker)
         if target_tile_id not in attackable_tiles:
             print(f"La cible n'est pas à portée d'attaque")
-            return {"success": False, "defender": None, "defender_killed": False, "damage": 0}
+            return self._failed_attack()
 
         # Vérifier les conditions d'attaque
         if not self.can_attack(state, attacker, defender):
-            return {"success": False, "defender": None, "defender_killed": False, "damage": 0}
+            return self._failed_attack()
 
         # Résoudre le combat
         result = self.resolve(state, attacker, defender)
@@ -263,4 +325,6 @@ class Combat:
             "defender": defender,
             "defender_killed": defender_killed,
             "damage": damage,
+            "counter_damage": result["counter_damage"],
+            "attacker_killed": result["attacker_killed"],
         }
