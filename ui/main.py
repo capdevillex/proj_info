@@ -8,11 +8,12 @@ from core.game_engine import GameEngine
 from core.new_game import GameSettings, add_kingdoms
 from core.ai.factory import register_controllers
 from core.persistence import save_game, load_game
+from ui.animation import read_enabled, write_enabled
 from ui.camera import Camera
 from ui.end_screen import INPUT_EVENTS, EndScreen
 from ui.renderer import RenderPipeline
 from ui.start_screen import StartScreen
-from ui.scale import Display
+from ui.scale import Display, preference_path
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
 from ui.view_mode import visible_tile_ids, visible_units
@@ -65,6 +66,16 @@ def _toggle_view_mode(ui_manager: UIManager, unit_selector: UnitSelector) -> Non
     # L'unité sélectionnée peut ne plus être contrôlable dans l'autre mode
     unit_selector.deselect_unit()
     ui_manager.set_view_mode(ui_manager.view_mode.toggled())
+
+
+def _toggle_animations(ui_manager: UIManager) -> None:
+    """Coupe ou rétablit les animations des unités, et mémorise ce choix."""
+    animator = ui_manager.renderer.animator
+    animator.set_enabled(not animator.enabled)
+    write_enabled(preference_path("animations"), animator.enabled)
+    ui_manager.notifications.push(
+        "Animations activées" if animator.enabled else "Animations coupées", "info"
+    )
 
 
 def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
@@ -143,7 +154,7 @@ def main():
     Author : Victor and Xavier (modified back and forth at different places)
     """
     display = Display()
-    pygame.display.set_caption("Imperium Novum — F7 : échelle • F8 : automatique")
+    pygame.display.set_caption("Imperium Novum — F6 : animations • F7 : échelle • F8 : automatique")
 
     try:
         icone = pygame.image.load(img_path / "Logo.png")
@@ -163,6 +174,7 @@ def main():
 
     camera = Camera()
     renderer = RenderPipeline(font, gc.BIOME_COLORS)
+    renderer.animator.set_enabled(read_enabled(preference_path("animations")))
     ui_manager = UIManager(game_engine, renderer, button_font, camera)
     unit_selector = UnitSelector()
     end_screen = EndScreen()
@@ -209,6 +221,9 @@ def main():
 
                 if event.key == pygame.K_c:
                     renderer.show_centers = not renderer.show_centers
+
+                if event.key == pygame.K_F6:
+                    _toggle_animations(ui_manager)
 
                 if event.key == pygame.K_F5:
                     try:

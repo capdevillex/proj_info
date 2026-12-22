@@ -7,11 +7,15 @@ dans un processus séparé par test_ui_scenarios.py. Usage manuel, depuis la rac
 import math
 import os
 import sys
+import tempfile
 import traceback
 from enum import Enum
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
+# Ne pas lire ni changer les réglages de la personne qui lance les tests
+_CONFIG = tempfile.TemporaryDirectory()
+os.environ["XDG_CONFIG_HOME"] = _CONFIG.name
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.chdir(_ROOT)
@@ -645,6 +649,20 @@ def damage_numbers_wait_for_the_blow():
     assert 0 < hit < counter < 2
 
 
+def animations_can_be_turned_off():
+    """F6 coupe les animations, et la partie suivante s'en souvient."""
+    states = []
+    for _ in range(2):
+        ui = _play([Game()], [_key(pygame.K_F6)], lambda ui: states.append(ui.renderer.animator.enabled))
+    assert states == [True, False, False, True]
+    assert [text for text, _ in ui.notifications.messages] == ["Animations activées"]
+    game = Game()
+    game.renderer.animator.set_enabled(False)
+    assert game.engine.spawn_unit(UnitType.SOLDIER, game.free_land_tiles()[0].id, 0)
+    assert not game.renderer.animator.active
+    game.draw()
+
+
 def changing_the_point_of_view_clears_animations():
     """Rien de ce que voyait le mode Admin ou la partie précédente ne continue à se jouer."""
     game = Game()
@@ -1134,6 +1152,7 @@ SCENARIOS = {
         animations_are_drawn_from_start_to_end,
         moving_unit_is_drawn_on_its_way,
         damage_numbers_wait_for_the_blow,
+        animations_can_be_turned_off,
         changing_the_point_of_view_clears_animations,
         attack_preview_in_the_tooltip,
         completed_research_is_announced,

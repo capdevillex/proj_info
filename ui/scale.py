@@ -33,6 +33,12 @@ def logical_size(size, scale):
     return tuple(round(n / factor) for n in size)
 
 
+def preference_path(name):
+    """Fichier où le jeu mémorise un réglage d'affichage."""
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return config / "imperium-novum" / name
+
+
 def read_scale(path):
     try:
         value = float(path.read_text(encoding="utf-8"))
@@ -43,8 +49,7 @@ def read_scale(path):
 
 class Display:
     def __init__(self, window=None, path=None):
-        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-        self.path = path or config / "imperium-novum" / "scale"
+        self.path = path or preference_path("scale")
         self.desktop = pygame.display.get_desktop_sizes()[0]
         self.scale = read_scale(self.path) or auto_scale(self.desktop[1])
         self.window = window if window is not None else self._open(MIN_SIZE)

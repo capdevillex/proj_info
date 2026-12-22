@@ -12,6 +12,7 @@ Lancer le jeu avec `python run_project.py`.
 
 ## Affichage et recherche
 
+- **F6** coupe ou rétablit les animations des unités. Le jeu mémorise le choix.
 - **F7** fait défiler les échelles 100 %, 150 %, 200 % et 300 %. Le jeu mémorise le choix.
 - **F8** rétablit l’échelle automatique selon la hauteur du bureau.
 - **T** ouvre l’arbre des technologies. Survolez une carte pour voir les prérequis et les recherches qu’elle débloque.

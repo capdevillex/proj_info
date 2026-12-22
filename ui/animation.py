@@ -416,6 +416,29 @@ def _cheer(home: Place):
     return pose
 
 
+# --- Réglage mémorisé ---
+
+
+def read_enabled(path) -> bool:
+    """Animations actives, sauf si le joueur les a coupées."""
+    try:
+        return path.read_text(encoding="utf-8").strip() != "0"
+    except (OSError, ValueError):
+        return True
+
+
+def write_enabled(path, enabled: bool) -> None:
+    """Mémorise la coupure ; sans fichier, les animations sont actives."""
+    try:
+        if enabled:
+            path.unlink(missing_ok=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("0", encoding="utf-8")
+    except OSError as error:
+        print(f"Réglage des animations appliqué sans sauvegarde : {error}")
+
+
 # --- Chef d'orchestre ---
 
 

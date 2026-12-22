@@ -5,7 +5,9 @@ import pytest
 
 from ai_helpers import add_city, make_grid_map, make_state
 from core.game_engine import GameEngine
-from ui.animation import MAX_BACKLOG, MAX_EFFECTS, Animator, idle_lift
+from ui.animation import (
+    MAX_BACKLOG, MAX_EFFECTS, Animator, idle_lift, read_enabled, write_enabled,
+)
 from world.unit import UnitType
 
 LENGTH = 9
@@ -340,3 +342,12 @@ def test_idle_units_do_not_hop_together(engine, animator):
     hops = [[idle_lift(unit, t / 20) for t in range(200)] for unit in units]
     assert all(0 < sum(h) < 20 for h in hops)  # bref et rare
     assert max(map(sum, zip(*hops))) <= 2
+
+
+def test_choice_is_remembered(tmp_path):
+    path = tmp_path / "imperium-novum" / "animations"
+    assert read_enabled(path)
+    write_enabled(path, False)
+    assert not read_enabled(path)
+    write_enabled(path, True)
+    assert read_enabled(path) and not path.exists()
