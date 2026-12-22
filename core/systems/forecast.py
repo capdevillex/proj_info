@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from config import GameConfig as gc
+from core.systems.diplomacy import income as diplomatic_income
 from core.systems.economy import Economy
 from core.systems.networks import Network, city_networks
 from core.treasury import MATERIALS
@@ -26,8 +27,12 @@ def material_change(network: Network, resource: str) -> float:
 
 
 def gold_change(state, owner: int) -> float:
-    """Or que gagne un royaume par tour, entretien déduit, sans les surplus convertis."""
+    """Or que gagne un royaume par tour, diplomatie comprise et entretien déduit.
+
+    Les surplus convertis n'y sont pas."""
     produced = sum(city.production.get("gold", 0) for city in state.get_cities_by_owner(owner))
+    if state.diplomacy.relations:
+        produced += diplomatic_income(state, owner)
     return produced - Economy.upkeep_by_kingdom(state).get(owner, 0)
 
 

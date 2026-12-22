@@ -4,6 +4,7 @@ from world.biome import Biome
 from world.city import City
 from world.unit import UnitType, Soldier, Baby, Artillery
 from core.game_engine import GameEngine
+from core.relations import DiplomacyState
 from core.systems.logistics import Logistics
 from helpers import make_linear_map, MockGameState
 
@@ -16,6 +17,12 @@ class EngineState(MockGameState):
         self.turn = 0
         self.turn_order = self.human_ids = [0]
         self.settled_kingdoms = set()
+        self.kingdoms = []
+        self.diplomacy = DiplomacyState()
+        self.visibility = 0
+
+    def get_kingdom(self, kingdom_id):
+        return None
 
     def set_current_player(self, kingdom_id):
         self.current_player = kingdom_id

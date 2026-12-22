@@ -4,7 +4,8 @@ Conditions de victoire et de défaite.
 Seuls les grands royaumes (tout sauf les cités-états) peuvent gagner ou être des rivaux :
 
     Domination   tous les autres grands royaumes sont éliminés. Les cités-états ne
-                 comptent pas : neutres et défensives, elles peuvent survivre.
+                 comptent pas : neutres et défensives, elles peuvent survivre. Un allié
+                 compte comme un rival : une alliance peut toujours être rompue.
     Technologie  l'arbre technologique est complet.
     Richesse     le trésor reste au-dessus d'un seuil plusieurs tours de suite.
 

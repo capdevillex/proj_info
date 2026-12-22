@@ -117,6 +117,42 @@ class GameConfig:
     MEDIUM_VICTORY_WEALTH_GOLD = 4000  # sur la carte « Moyenne », où les villes sont moins nombreuses
     VICTORY_WEALTH_TURNS = 10  # tours consécutifs pendant lesquels le conserver
 
+    # Diplomatie (voir core/systems/diplomacy.py) ; durées en tours
+    WAR_MIN_TURNS = 8  # guerre avant de pouvoir négocier la paix
+    TRUCE_TURNS = 10  # trêve qui suit une paix
+    ALLIANCE_PEACE_TURNS = 10  # paix avant de pouvoir s'allier
+    ALLIANCE_MIN_TURNS = 10  # engagement minimal d'une alliance
+    BREAK_TRUCE_TURNS = 5  # trêve qui suit la rupture d'une alliance
+    PROPOSAL_COOLDOWN = 10  # attente après un refus sur le même sujet
+    PEACE_GOLD = 50  # or que l'interface propose de joindre à une offre de paix
+    # Réputation : 0 au mieux, elle regagne 1 par tour
+    REPUTATION_MIN = -100
+    REPUTATION_WAR = 15  # perte pour une guerre déclarée à un royaume en paix
+    REPUTATION_BETRAYAL = 30  # pour la rupture d'une alliance
+    REPUTATION_CITY_STATE = 15  # pour la prise d'une cité-état, en plus de la guerre
+    DIPLOMACY_DISTRUST = -25  # à partir de là, les IA refusent alliances et accords
+    # Commerce
+    TRADE_OPENING_GOLD = 20  # frais d'ouverture d'un accord, payés par chaque grand royaume
+    TRADE_BASE_GOLD = 2  # or par tour pour chacun
+    TRADE_CITIES_PER_GOLD = 4  # villes du plus petit signataire qui rapportent 1 or de plus
+    EXCHANGE_LOT = 10  # unités d'un matériau par échange
+    EXCHANGE_PRICES = {"food": 5, "wood": 5, "stone": 5, "iron": 10}  # or par lot
+    EXCHANGE_COOLDOWN = 3
+    # Cités-états : influence d'un royaume sur chacune, de -INFLUENCE_MAX à INFLUENCE_MAX. Elle
+    # tend vers 0 d'un point par tour, ou augmente d'autant avec un accord commercial.
+    INFLUENCE_MAX = 100
+    INFLUENCE_TRADE = 20  # nécessaire pour commercer
+    INFLUENCE_PROTECTOR = 60  # nécessaire pour devenir protecteur
+    INFLUENCE_KEEP = 30  # en dessous, la cité-état quitte son protecteur
+    INFLUENCE_TAKEOVER = 10  # avance nécessaire pour remplacer un protecteur
+    INFLUENCE_AGGRESSION_LOSS = 25  # perte auprès des autres quand on attaque ou prend l'une d'elles
+    GIFT_GOLD = 25
+    GIFT_INFLUENCE = 20
+    GIFT_COOLDOWN = 3
+    RESCUE_RADIUS = 5  # tuiles autour de la cité-état où abattre son ennemi compte
+    RESCUE_INFLUENCE = 10
+    CITY_STATE_TRIBUTE = 4  # or par tour versé au protecteur
+
     # Événements aléatoires (voir core/systems/events.py)
     EVENT_GRACE_TURNS = 15  # tours sans événement en début de partie
     EVENT_CHANCE = 0.04  # probabilité par royaume et par tour

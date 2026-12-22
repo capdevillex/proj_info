@@ -31,6 +31,7 @@ class Relation:
     since: int = -1  # tour du dernier changement, -1 avant le début de la partie
     truce_until: int = 0  # tour avant lequel aucun des deux ne peut durcir la relation
     trade: bool = False  # accord commercial en cours
+    last_exchange: int = -1  # tour du dernier échange de matériaux
 
 
 @dataclass

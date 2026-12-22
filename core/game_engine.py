@@ -4,6 +4,7 @@ from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, Unit
 from core.game_state import GameState, TurnPhase
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
 from core.systems.control_zone import ControlZone
+from core.systems.diplomacy import Diplomacy
 from core.systems.forecast import warehouse_plan
 from core.systems.networks import Network, city_networks, network_of
 from core.relations import can_capture
@@ -59,6 +60,7 @@ class GameEngine:
         self.visibility = Visibility(self.state)
         self.research = Research()
         self.events = Events(event_rng)
+        self.diplomacy = Diplomacy(self)  # guerre, paix, commerce et cités-états
 
         # Événements du dernier round (GameEvent), à filtrer par visible_events() pour l'UI
         self.last_events: list = []
@@ -133,6 +135,10 @@ class GameEngine:
         self._ai_controllers[ai.kingdom_id] = ai
         print(f"[IA] Contrôleur enregistré pour '{kingdom.name}' (id={ai.kingdom_id})")
 
+    def controller_of(self, kingdom_id: int) -> Optional[BaseAI]:
+        """Contrôleur IA d'un royaume, None s'il est humain ou inactif."""
+        return self._ai_controllers.get(kingdom_id)
+
     def refresh_discovery(self, kingdom_id: int) -> int:
         """Ajoute ce qu'un royaume voit actuellement à ce qu'il a déjà découvert.
 
@@ -141,7 +147,9 @@ class GameEngine:
             state.discovered, est tenu à part par update_fow().
         """
         discovered = self.state.kingdom_discovered.get(kingdom_id, 0)
-        discovered |= self.state.get_kingdom_visibility(kingdom_id)
+        visible = self.state.get_kingdom_visibility(kingdom_id)
+        self.diplomacy.look(kingdom_id, visible)
+        discovered |= visible
         self.state.kingdom_discovered[kingdom_id] = discovered
         return discovered
 
@@ -209,6 +217,8 @@ class GameEngine:
             # Mettre à jour la visibilité après le mouvement
             self.visibility.update(self.state)
             self.state.update_fow()
+            if not self._ai_playing:
+                self.diplomacy.look(self.state.current_player, self.state.visibility)
             self._announce(UnitMoved, unit, origin, captured, tuple(path))
         return bool(path)
 
@@ -258,12 +268,14 @@ class GameEngine:
             )
 
         if result["defender_killed"]:
+            self.diplomacy.on_kill(attacker.owner, result["defender"])
             self.remove_unit(result["defender"])  # Effet de bord : retirer l'unité du jeu
             # (remove_unit met déjà à jour la visibilité)
         if result["attacker_killed"]:
             self.remove_unit(attacker)  # Tué par la riposte
         for victim, _, killed in result["splash"]:
             if killed:
+                self.diplomacy.on_kill(attacker.owner, victim)
                 self.remove_unit(victim)  # Tué par les dégâts de zone
 
         return result
@@ -439,6 +451,7 @@ class GameEngine:
         """
         if self._ai_playing:
             return  # une IA ne peut pas terminer le round elle-même
+        self.diplomacy.close_turn(self.state.current_player)
 
         next_player = self._next_human()
         if next_player is not None:
@@ -476,6 +489,8 @@ class GameEngine:
             state.turn_order.index(kingdom_id) if kingdom_id in state.turn_order else 0
         )
         state.set_current_player(kingdom_id)
+        if state.get_kingdom(kingdom_id) is not None:
+            self.diplomacy.look(kingdom_id, state.visibility)
 
     def _run_ai_turns(self) -> None:
         """Fait jouer chaque contrôleur IA enregistré, dans l'ordre de turn_order.
@@ -518,6 +533,9 @@ class GameEngine:
         print(f"\n{'='*50}")
         print(f"Fin du tour {self.state.turn}")
         print(f"{'='*50}")
+
+        # Revenus de la diplomatie, avant l'entretien qu'ils peuvent payer
+        self.diplomacy.update()
 
         # Mettre à jour l'économie
         self.economy.update(self.state)
@@ -592,6 +610,7 @@ class GameEngine:
         selon ses capacités de stockage.
         """
         old_owner = city.owner
+        self.diplomacy.on_capture(old_owner, new_owner)
         network_of(self.state, city).balance()
         city.reserves = {}  # les minimums choisis par le perdant n'engagent pas le vainqueur
         city.owner = new_owner

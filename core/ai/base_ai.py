@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, List
+from typing import TYPE_CHECKING, List, Optional
 
 from core.relations import friends_of
 
@@ -49,6 +49,14 @@ class BaseAI(ABC):
         Author : Victor
         """
         ...
+
+    def answer(self, state: "GameState", engine: "GameEngine", proposal) -> Optional[str]:
+        """Réponse à une offre diplomatique (voir core/systems/diplomacy.py), sans rien modifier.
+
+        Returns:
+            La raison du refus, affichée au joueur, ou None pour accepter.
+        """
+        return "Nous ne négocions pas"
 
     # Helpers de lecture (n'appellent pas engine, lecture seule)
     # Author tous : Victor

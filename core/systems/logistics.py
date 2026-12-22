@@ -1,7 +1,7 @@
 """
 Module de logistique : ravitaillement des unités et attrition.
 
-Le ravitaillement part des tuiles des villes d'un royaume, se prolonge le long
+Le ravitaillement part des tuiles des villes d'un royaume et de ses alliés, se prolonge le long
 des routes qui leur sont reliées, et rayonne de quelques tuiles autour de ce
 réseau. Une unité dépendante du ravitaillement qui reste trop longtemps en dehors perd des PV.
 """
@@ -9,6 +9,7 @@ réseau. Une unité dépendante du ravitaillement qui reste trop longtemps en de
 from collections import deque
 
 from core.game_state import GameState
+from core.relations import are_allied
 from core.systems.movement import Movement
 from world.technology import kingdom_effect
 from world.unit import Unit
@@ -36,7 +37,7 @@ class Logistics:
         supplied = {
             tile_id
             for city in state.cities
-            if city.owner == kingdom_id
+            if city.owner == kingdom_id or are_allied(state, kingdom_id, city.owner)
             for tile_id in city.tile_ids
             if tile_id in tiles
         }
