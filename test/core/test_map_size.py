@@ -113,3 +113,17 @@ def test_every_kingdom_and_city_state_fits_on_a_medium_map():
     starts = {u.tile_id for u in state.units}
     assert len(starts) == 8
     assert len(engine.setup_city_states(settings.city_states)) == 2
+
+
+@pytest.mark.parametrize("size, goal", [(MapSize.MEDIUM, 4000), (MapSize.LARGE, 5000)])
+def test_wealth_goal_depends_on_the_size(size, goal, small_sizes):
+    from core.systems.victory import WEALTH, Victory
+
+    state = _state(GameSettings(map_size=size))
+    assert Victory.progress(state, 0)[WEALTH]["target"] == goal
+    state.player_resources[0]["gold"] = goal - 1
+    Victory.update(state)
+    assert state.wealth_streaks[0] == 0
+    state.player_resources[0]["gold"] = goal
+    Victory.update(state)
+    assert state.wealth_streaks[0] == 1

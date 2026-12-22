@@ -18,6 +18,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from config import GameConfig as gc
 from core.game_state import GameState
+from core.map_size import MapSize
 from world.kingdom import Kingdom
 from world.technology import TECH_TREE
 from world.unit import UnitType
@@ -114,7 +115,7 @@ class Victory:
             kid = kingdom.kingdom_id
             if Victory.has_foothold(state, kid):
                 state.settled_kingdoms.add(kid)
-            rich = Victory._gold(state, kid) >= gc.VICTORY_WEALTH_GOLD
+            rich = Victory._gold(state, kid) >= MapSize.of(state.map).wealth_goal
             state.wealth_streaks[kid] = state.wealth_streaks.get(kid, 0) + 1 if rich else 0
 
         if state.victory_type is not None:
@@ -142,7 +143,9 @@ class Victory:
         eliminated = sum(Victory.is_eliminated(state, rival) for rival in rivals)
         kingdom = state.get_kingdom(kingdom_id)
         researched: Set[str] = kingdom.researched if kingdom else set()
-        wealth = Victory._entry(Victory._gold(state, kingdom_id), gc.VICTORY_WEALTH_GOLD)
+        wealth = Victory._entry(
+            Victory._gold(state, kingdom_id), MapSize.of(state.map).wealth_goal
+        )
         wealth["turns_held"] = min(
             state.wealth_streaks.get(kingdom_id, 0), gc.VICTORY_WEALTH_TURNS
         )

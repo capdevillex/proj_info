@@ -29,6 +29,12 @@ class MapSize(Enum):
         """Taille minimale, en tuiles, de la masse terrestre où démarre un royaume."""
         return gc.MEDIUM_START_MIN_LANDMASS if self is MapSize.MEDIUM else gc.START_MIN_LANDMASS
 
+    @property
+    def wealth_goal(self) -> int:
+        """Or à amasser pour la victoire par la richesse."""
+        medium = self is MapSize.MEDIUM
+        return gc.MEDIUM_VICTORY_WEALTH_GOLD if medium else gc.VICTORY_WEALTH_GOLD
+
     @classmethod
     def of(cls, map_) -> "MapSize":
         """Taille d'une carte existante ; des dimensions inconnues comptent comme Grande."""

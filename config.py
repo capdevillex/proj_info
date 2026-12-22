@@ -113,6 +113,7 @@ class GameConfig:
     # Conditions de victoire (voir core/systems/victory.py)
     # Trésor à atteindre : il faut au moins 29 villes aux entrepôts pleins pour le garder
     VICTORY_WEALTH_GOLD = 5000
+    MEDIUM_VICTORY_WEALTH_GOLD = 4000  # sur la carte « Moyenne », où les villes sont moins nombreuses
     VICTORY_WEALTH_TURNS = 10  # tours consécutifs pendant lesquels le conserver
 
     # Événements aléatoires (voir core/systems/events.py)

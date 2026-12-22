@@ -13,6 +13,7 @@ from config import GameConfig as gc
 from core.ai.local_economy import hire_merchant, link_cities, recruit, upgrade_warehouses
 from core.ai.utility.foresight import UNKNOWN_YIELD, city_outlook, tile_yield
 from core.ai.utility.world_view import WorldView
+from core.map_size import MapSize
 from core.placement import resource_level
 from core.systems.research import Research
 from world.biome import Biome
@@ -114,13 +115,12 @@ class Economy:
     def _wealth_in_sight(self) -> bool:
         """Vrai si thésauriser fait gagner plus tôt que finir l'arbre technologique.
 
-        Le royaume cesse alors d'investir. Toujours faux si le moteur ne prévoit pas de
-        victoire par la richesse.
+        Le royaume cesse alors d'investir.
         """
-        goal = getattr(gc, "VICTORY_WEALTH_GOLD", None)
-        net = self.income - self.upkeep()
         view = self.view
-        if goal is None or net <= 0:
+        goal = MapSize.of(view.state.map).wealth_goal
+        net = self.income - self.upkeep()
+        if net <= 0:
             return False
         if view.state.player_resources[view.kingdom_id].capacity("gold") < goal:
             return False  # les villes ne pourraient pas garder un tel trésor
