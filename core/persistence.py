@@ -87,6 +87,7 @@ def save_game(state: GameState, path: str) -> dict:
                 "has_moved": u.has_moved,
                 "has_attacked": u.has_attacked,
                 "upkeep_cost": u.upkeep_cost,
+                "turns_without_supply": u.turns_without_supply,
             }
             for u in state.units
         ],
@@ -192,6 +193,7 @@ def load_game(path: str) -> GameState:
         u.has_moved = ud["has_moved"]
         u.has_attacked = ud["has_attacked"]
         u.upkeep_cost = ud.get("upkeep_cost", u.upkeep_cost)
+        u.turns_without_supply = ud.get("turns_without_supply", 0)
         u.unit_type = UnitType[ud["type"]]
         state.units.append(u)
         if ud["tile_id"] in state.map.tiles:
