@@ -76,7 +76,7 @@ from config import GameConfig as gc
 from world.tile import Tile
 from world.resources import Resource
 from world.biome import Biome
-from utils.noise import perlin_noise
+from utils.noise import perlin_noise_grid
 
 VORONOI_AREA_CORRECTION = 1.556  # facteur de correction empirique
 
@@ -445,17 +445,23 @@ class Map:
         dists, indices = kdtree_ocean.query(coords, k=2)
         d1 = dists[:, 0]
         d2 = dists[:, 1]
-        normalized_dists_ocean = d1 / (d2 + 1e-10)
+        normalized_dists_ocean = (d1 / (d2 + 1e-10)).tolist()
 
-        # génération du bruit de base et classification en biomes
+        # Bruits calculés d'un bloc, puis relus cellule par cellule dans l'ordre de coords
+        def noise_values(scale, **parameters):
+            xs = [x / scale for x in range(self.width)]
+            ys = [y / scale for y in range(self.height)]
+            return perlin_noise_grid(xs, ys, **parameters).ravel().tolist()
+
+        base_noise = noise_values(
+            biome_scale, octaves=octaves, lacunarity=1.75, base=self.seed % 255
+        )
+        ocean_noise = noise_values(biome_scale, octaves=2, base=self.seed % 253)
+        heat_noise = noise_values(heat_scale, octaves=2, lacunarity=2.0, base=heat_seed)
+
+        # classification en biomes
         for i, (x, y) in enumerate(coords):
-            n = perlin_noise(
-                x / biome_scale,
-                y / biome_scale,
-                octaves=octaves,
-                lacunarity=1.75,
-                base=self.seed % 255,
-            )
+            n = base_noise[i]
 
             # ajout d'un gradient négatif qui part des bords de la carte et vers le centre
             nx = 1 - (2 * x / self.width - 1 + 10**-5) ** 2
@@ -474,16 +480,7 @@ class Map:
                         * (
                             1
                             - normalized_dists_ocean[i]
-                            + (
-                                perlin_noise(
-                                    x / biome_scale,
-                                    y / biome_scale,
-                                    octaves=2,
-                                    base=self.seed % 253,
-                                )
-                                - 1
-                            )
-                            / 14
+                            + (ocean_noise[i] - 1) / 14
                         )
                         - gc.OCEANIC_OFFSET
                     ),
@@ -499,9 +496,7 @@ class Map:
                 self.biomes[y][x] = Biome.WATER
                 water_ct += 1
             elif n < 0.325:
-                heat = perlin_noise(
-                    x / heat_scale, y / heat_scale, octaves=2, lacunarity=2.0, base=heat_seed
-                )
+                heat = heat_noise[i]
                 if n < 0.14:
                     # Zone de plaine : on applique la heat map pour détecter le désert.
                     if heat > DESERT_HEAT_THRESHOLD:
@@ -1562,12 +1557,18 @@ class Map:
         - gameplay stratégique
         - diffusion (culture, ressources, etc.)
         """
+        grid = self.grid
         for y in range(self.height):
+            rows = grid[max(0, y - 1):y + 2]
             for x in range(self.width):
-                id_ = self.grid[y][x]
+                id_ = grid[y][x]
 
                 if id_ is None:
                     print(f"   ({x,y}) cell is None, check the assignation step")
+                    continue
+
+                # Cellule intérieure à sa province (le cas courant) : aucun voisin à relier
+                if all(row[max(0, x - 1):x + 2].count(id_) == 3 for row in rows):
                     continue
 
                 for nx, ny in self._neighbors(x, y):
@@ -1604,11 +1605,12 @@ class Map:
         Cette validation est cruciale pour éviter les incohérences qui pourraient causer des bugs
         difficiles à diagnostiquer plus tard dans le pipeline de génération ou lors du gameplay.
         """
+        cells_by_id = {tid: set(tile.cells) for tid, tile in self.tiles.items()}
         for y in range(self.height):
             for x in range(self.width):
                 tid = self.grid[y][x]
                 if tid is None:
                     raise RuntimeError(f"Cell ({x},{y}) has no tile")
 
-                if (x, y) not in self.tiles[tid].cells:
+                if (x, y) not in cells_by_id[tid]:
                     raise RuntimeError(f"Inconsistency: cell ({x},{y}) not in tile {tid}")

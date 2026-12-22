@@ -1,7 +1,7 @@
 """Tests unitaires pour utils/noise.py"""
 import pytest
 import math
-from utils.noise import lerp, grad2, perlin_noise, _noise, PERM
+from utils.noise import lerp, grad2, perlin_noise, perlin_noise_grid, _noise, PERM
 
 
 class TestLerp:
@@ -141,3 +141,25 @@ class TestPermutationTable:
     def test_perm_doubled(self):
         """La deuxième moitié est une copie de la première."""
         assert PERM[:256] == PERM[256:]
+
+
+class TestPerlinNoiseGrid:
+    @pytest.mark.parametrize(
+        "parameters",
+        [
+            {"octaves": 1},
+            {"octaves": 4, "lacunarity": 1.75, "base": 42},
+            {"octaves": 2, "lacunarity": 2.0, "base": 254},
+            {"octaves": 3, "repeatx": 5, "repeaty": 3},
+        ],
+    )
+    def test_equals_the_scalar_version_to_the_last_bit(self, parameters):
+        """La moindre différence d'arrondi changerait la carte d'une seed."""
+        xs = [x / 40.25 for x in range(-20, 200, 7)]
+        ys = [y / 13.5 for y in range(-20, 150, 11)]
+        expected = [[perlin_noise(x, y, **parameters) for x in xs] for y in ys]
+        assert perlin_noise_grid(xs, ys, **parameters).tolist() == expected
+
+    def test_zero_octave_raises(self):
+        with pytest.raises(ValueError):
+            perlin_noise_grid([0.5], [0.5], octaves=0)
