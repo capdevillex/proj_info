@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 from world.biome import Biome
 from world.resources import Resource
 from world.city import City
-from world.construction import Farm, Mine
+from world.construction import Farm, Mine, Scierie
 from helpers import make_tile, MockMap
 
 
@@ -165,6 +165,17 @@ class TestCityCalculateProduction:
         c.calculate_production(state.map)
         # base 1 + FOOD2 (2) + Farm boost (2) = 5
         assert c.production["food"] == 5
+
+    @pytest.mark.parametrize("cls, resource_name", [(Farm, "food"), (Mine, "iron"), (Scierie, "wood")])
+    def test_construction_without_resource_gives_base_boost(self, cls, resource_name):
+        t = make_tile(0, resource=Resource.NONE)
+        state = self._make_state_with_tiles({0: t})
+        c = City("X", owner=0, center_tile_id=0, state=state)
+        c.calculate_production(state.map)
+        before = c.production[resource_name]
+        t.constructions.append(cls(t))
+        c.calculate_production(state.map)
+        assert c.production[resource_name] == before + 1
 
     def test_production_resets_each_call(self):
         t = make_tile(0, resource=Resource.GOLD1)

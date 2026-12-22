@@ -154,7 +154,7 @@ class City:
 
             # Mapping des ressources vers les catégories de production
             if resource == Resource.NONE:
-                continue
+                pass  # rien à récolter, mais un bâtiment peut quand même produire
             elif resource.name.startswith("FOOD"):
                 level = int(resource.name[-1])
                 self.production["food"] += level
