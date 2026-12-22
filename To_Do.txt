@@ -4,6 +4,13 @@
 
 -----------A FAIRE-------------
 
+Propositions prioritaires, détaillées dans Idees.md (§ 11)
+    Conserver plusieurs sauvegardes automatiques et permettre la reprise depuis l’accueil
+    Ajouter une minicarte cliquable limitée aux informations du joueur
+    Afficher la portée du ravitaillement et le délai avant les premières pertes
+    Suivre la progression vers les trois victoires dans un même tableau
+    Tester un grand projet municipal consommant le surplus de bois et de pierre
+
 Vérifier en jeu la lisibilité à faible zoom et autour des villes denses
 Vérifier la mise à l’échelle de l’interface sur un écran 4K sous Wayland
 

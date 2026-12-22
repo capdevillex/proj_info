@@ -118,3 +118,11 @@ L'IA suit un cycle de vie adaptatif :
 * **Comment il pourrait revenir :** En caravane qui vend les surplus aux cités-états, 2 unités pour 1 or, avec des trajets à protéger.
     * Un prototype donnait 112 habitants au tour 80, contre 101 avec le marchand de l'époque (160 parties, écart de +11 ± 8), sans gain net de victoires.
     * Le problème : au tour 80, il ne reste en moyenne que 0,9 cité-état sur 3, donc presque plus de clients. L'idée redeviendrait intéressante si les cités-états survivaient plus longtemps, ou avec une vraie diplomatie.
+
+## 11. Propositions prioritaires
+
+1. **Reprendre une partie.** Garder les trois derniers tours complets en plus de la sauvegarde manuelle. Écrire chaque sauvegarde dans un fichier temporaire avant de la remplacer. À l’accueil, afficher le tour, la carte et les joueurs pour choisir la partie à reprendre.
+2. **Minicarte cliquable.** Dessiner le littoral exploré, les territoires et les villes connus, avec un rectangle indiquant la vue actuelle. Un clic recentre la caméra. Au passage de main, reconstruire la vue selon les découvertes du nouveau joueur.
+3. **Calque de ravitaillement.** Montrer les tuiles desservies par les villes et les routes en reprenant le calcul de `Logistics.get_supplied_tiles`. Pour chaque unité isolée, indiquer le nombre de tours avant la première perte de PV. Tenir compte d’Intendance et des unités autonomes.
+4. **Suivi des victoires.** Réunir les résultats de `Victory.progress` dans un panneau accessible pendant la partie. Afficher les rivaux restant à éliminer, les technologies acquises et la durée de maintien de l’or au-dessus du seuil de la carte. Respecter les informations cachées des autres royaumes.
+5. **Grands travaux municipaux.** Tester la transformation d’une ferme en exploitation irriguée contre du bois et de la pierre du réseau local. Montrer le coût et le gain alimentaire avant confirmation. Mesurer les achats en fin de partie et leur effet sur la croissance, notamment pour les IA.
