@@ -27,6 +27,7 @@ from core.systems.logistics import Logistics
 from ui import main
 from ui.camera import Camera, world_to_screen
 from ui.end_screen import EndScreen
+from ui.labels import unit_label
 from ui.renderer import RenderPipeline
 from ui.terrain import Terrain, PIXELS_PER_CELL
 from ui.world_image import WorldImage
@@ -204,6 +205,18 @@ def stacked_units_have_distinct_positions():
     )
     renderer.render_units(game.screen, state, game.camera, 2, selected=first)
     assert positions[id(first)] != positions[id(second)]
+
+
+def merchant_uses_team_colors():
+    """Le marchand porte les couleurs du royaume et conserve son sac doré."""
+    game = Game()
+    merchant = Enum("TradeUnit", ["MERCHANT"]).MERCHANT
+    assert unit_label(merchant) == "Marchand"
+    for color in ((201, 48, 42), (38, 100, 221)):
+        sprite, _ = game.renderer.get_unit_image(merchant, color, 1)
+        assert sprite.get_size() == (13, 16)
+        colors = {sprite.get_at((x, y))[:3] for x in range(13) for y in range(16)}
+        assert color in colors and (222, 166, 52) in colors
 
 
 def unit_without_image_gets_a_placeholder():
@@ -900,6 +913,7 @@ SCENARIOS = {
         world_fog_matches_rebuild,
         roads_stay_on_land,
         stacked_units_have_distinct_positions,
+        merchant_uses_team_colors,
         unit_without_image_gets_a_placeholder,
         building_without_image_gets_a_placeholder,
         player_mode_by_default,

@@ -26,6 +26,8 @@ UNIT_SPRITES = {
     "PLANE": "units/plane",
     "BOAT": "units/boat",
     "ARTILLERY": "units/artillery",
+    "MERCHANT": "units/merchant",
+    "MARCHAND": "units/merchant",
 }
 
 _UNKNOWN_OWNER_COLOR = (150, 150, 150)  # propriétaire sans royaume enregistré
