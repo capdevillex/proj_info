@@ -5,7 +5,7 @@ Elle suit un cycle de vie (voir strategy.py) : expansion, puis économie, puis c
 Les poids de décision du royaume sont réévalués à chaque tour selon la phase, le rapport de
 force et les menaces ; les méthodes héritées de BasicAI lisent ces poids adaptés.
 
-Les décisions sont réparties entre economy_planning.py et march_planning.py ;
+Les décisions sont réparties entre economy_planning.py, march_planning.py et war_planning.py ;
 ce module tient le déroulé du tour, le bilan du royaume et sa connaissance du monde.
 
 Comme BasicAI, elle n'agit que par le moteur et ne raisonne que sur ce que son royaume voit
@@ -21,6 +21,7 @@ from core.ai.economy_planning import EconomyMixin
 from core.ai.march_planning import MarchMixin
 from core.ai.strategy import Phase, Situation, adapt_params, choose_technology, phase_of
 from core.ai.tactics import Tactics, power
+from core.ai.war_planning import WarMixin
 from core.placement import hop_distances
 from core.systems.logistics import Logistics
 from world.technology import kingdom_effect
@@ -31,7 +32,7 @@ FRONTIER_RADIUS = 9  # une ville plus proche d'une ville étrangère est à la f
 ENEMY_MEMORY_TURNS = 15  # durée pendant laquelle un ennemi perdu de vue reste compté
 
 
-class AdvancedAI(EconomyMixin, MarchMixin, BasicAI):
+class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
     """IA de royaume adaptative : expansion, économie, puis conquête."""
 
     def __init__(self, kingdom_id: int, params: dict, rng: Optional[random.Random] = None):
@@ -43,6 +44,7 @@ class AdvancedAI(EconomyMixin, MarchMixin, BasicAI):
 
         # Mémoire entre les tours, reconstituée en jouant si elle est perdue
         self._sightings: Dict[int, Tuple[int, float, int]] = {}  # unité -> tour, puissance, tuile
+        self._assaulting: Optional[int] = None
 
         self._zones: Dict[tuple, Dict[int, int]] = {}  # abords surveillés de chaque ville
         self._near_cache: Dict[int, Dict[int, int]] = {}  # voisinages, fixes toute la partie
@@ -63,6 +65,8 @@ class AdvancedAI(EconomyMixin, MarchMixin, BasicAI):
         self._best_yield = 0.0  # rendement de la tuile proposée par tile_option
         self._site: Optional[int] = None  # prochain site de colonisation
         self._frontier: Optional[Set[int]] = None  # tuiles proches d'une ville étrangère
+        self._scouted: Set[int] = set()  # abords déjà confiés à un éclaireur
+        self._staging: Optional[int] = None  # point de rassemblement de l'armée
 
     # ---------- Déroulé du tour ----------
 
@@ -94,6 +98,7 @@ class AdvancedAI(EconomyMixin, MarchMixin, BasicAI):
         self._remember_enemies()
         cities = self.get_own_cities(self.state)
         self.params = dict(self.base_params)
+        self.objective = self.choose_objective()
         situation = Situation(
             cities=len(cities),
             city_target=self.city_target(),
