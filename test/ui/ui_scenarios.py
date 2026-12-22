@@ -33,6 +33,7 @@ from core.persistence import load_game, save_game
 from core.systems.events import GameEvent
 from core.systems.logistics import Logistics
 from core.systems.movement import Movement
+from core.systems.networks import network_of
 from core.systems.sea_routes import sea_reach
 from ui import main, ui_manager
 from ui.camera import Camera, world_to_screen
@@ -272,6 +273,42 @@ def sea_lanes_follow_the_ports():
     west.constructions.clear()
     east.constructions.clear()
     assert matches_rebuild() == initial
+
+
+def port_is_offered_on_the_coast_and_links_two_cities():
+    """Le menu propose le port au bord de l'eau, et l'infobulle dit ce qu'il relie."""
+    game = Game()
+    state = game.state
+    state.use_ti = state.use_fow = False
+    west, east, _ = _two_shores(game)
+    for city in state.cities:
+        city.stock.update(wood=20, stone=20)
+    inland = next(
+        t for t in game.free_land_tiles()
+        if not any(state.map.tiles[n].is_water() for n in t.neighbors)
+    )
+    state.cities[-1].tile_ids.add(inland.id)
+
+    def offered(tile):
+        game.ui.open_construction_menu(tile)
+        return [e for e in game.ui._context_all_btns if e[1:3] == ("build", "Port")]
+
+    def tooltip(pos):
+        lines = [text for s in game.ui._tooltip_sections(pos) for text, _ in s.lines]
+        return "\n".join(lines)
+
+    assert not offered(inland)
+    for tile, expected in ((west, "Il faudra aussi un port à Large"), (east, "Reliera Rive")):
+        [entry] = offered(tile)
+        game.draw()
+        assert expected in tooltip(entry[0].rect.center)
+        action, name, target = game.click(entry[0].rect.center)
+        assert action == "build" and game.engine.build_construction(target, name, 0)
+        assert [c.name for c in tile.constructions] == ["Port"] and not offered(tile)
+    game.ui.close_construction_menu()
+    game.ui.hovered_tile = west
+    assert "Route maritime vers Large" in tooltip((640, 5))
+    assert len(network_of(state, state.cities[0]).cities) == 2
 
 
 def stacked_units_have_distinct_positions():
@@ -933,7 +970,7 @@ def city_panel_shows_the_shared_inventory():
     game.state.map.tiles[road[0]].constructions.clear()
     written.clear()
     game.draw()
-    assert "Aucune ville reliée par la route : matériaux non partagés" in written
+    assert "Aucune ville reliée : matériaux non partagés" in written
     assert f"{other.stock['wood']}/30" in written and "50/225" in written
     assert city.reserve("wood") + other.reserve("wood") == 30
 
@@ -1850,6 +1887,7 @@ SCENARIOS = {
         world_fog_matches_rebuild,
         roads_stay_on_land,
         sea_lanes_follow_the_ports,
+        port_is_offered_on_the_coast_and_links_two_cities,
         stacked_units_have_distinct_positions,
         merchant_uses_team_colors,
         unit_without_image_gets_a_placeholder,

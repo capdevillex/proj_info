@@ -22,7 +22,7 @@ from ui.tooltip_content import (
 from ui.view_mode import ViewMode
 from world.biome import Biome
 from world.city import City
-from world.construction import CONSTRUCTION_CLASSES, Road
+from world.construction import CONSTRUCTION_CLASSES, Port, Road
 from world.kingdom import Kingdom
 from world.resources import Resource
 from world.unit import Merchant, Archer, Artillery, Boat, Cavalry, Soldier
@@ -258,6 +258,57 @@ class TestConstruction:
     def test_every_construction_has_an_effect(self, state):
         for name in CONSTRUCTION_CLASSES:
             assert len(self.lines(state, name).splitlines()) >= 2, name
+
+
+class TestPort:
+    """Villes Nova (tuile 0) et Eden (tuile 2) de part et d'autre de la tuile d'eau 1."""
+
+    @pytest.fixture
+    def strait(self, state, city):
+        state.map.tiles[1].biome = Biome.WATER
+        city.tile_ids = {0}
+        state.cities.append(City("Eden", 0, 2, state))
+        return state
+
+    @staticmethod
+    def build(state, *tile_ids, cls=Port):
+        for tile_id in tile_ids:
+            tile = state.map.tiles[tile_id]
+            tile.constructions.append(cls(tile))
+
+    def site(self, state):
+        return TestConstruction.lines(state, "Port")
+
+    def test_site_tells_what_it_would_link(self, strait):
+        text = self.site(strait)
+        assert "3 tuiles d'eau" in text and "Entretien : 1 or par tour" in text
+        assert "Il faudra aussi un port à Eden" in text
+        self.build(strait, 2)
+        assert "Reliera Eden" in self.site(strait)
+        self.build(strait, 0)
+        assert "Partage déjà avec Eden" in self.site(strait)
+
+    def test_site_ignores_rivals_and_unknown_waters(self, strait):
+        strait.use_ti, strait.discovered = True, 0b101
+        assert "Aucune autre de vos villes" in self.site(strait)
+        strait.use_ti = False
+        strait.cities[1].owner = 1
+        assert "Aucune autre de vos villes" in self.site(strait)
+
+    def test_tile_names_the_linked_cities(self, strait):
+        self.build(strait, 0)
+        assert "Aucun autre port" in text_of(tile_section(strait, strait.map.tiles[0]))
+        self.build(strait, 2)
+        assert "Route maritime vers Eden" in text_of(tile_section(strait, strait.map.tiles[0]))
+
+    def test_rival_links_stay_hidden_until_discovered(self, strait):
+        self.build(strait, 0, 2)
+        for city in strait.cities:
+            city.owner = 1
+        assert "vers Eden" in text_of(tile_section(strait, strait.map.tiles[0]))
+        strait.use_ti, strait.discovered = True, 0b011
+        text = text_of(tile_section(strait, strait.map.tiles[0]))
+        assert "Construction : Port" in text and "Eden" not in text and "Aucun autre" not in text
 
 
 class TestInventory:

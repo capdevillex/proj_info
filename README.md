@@ -30,10 +30,11 @@ Les prix des unités incluent désormais des matériaux. Une quantité rouge sig
 
 - **I**, ou le bouton de la barre latérale, ouvre les inventaires de toutes vos villes : stocks et variation par tour, minimum à garder avant conversion en or (par inventaire ou partout à la fois), entrepôts à améliorer. Les pénuries à venir, les surplus perdus et les villes isolées y sont signalés.
 - Les villes d'un royaume reliées par une route continue partagent un même inventaire de nourriture, de bois, de pierre et de fer, dont la capacité est la somme des leurs. La route doit entrer dans le territoire de chacune, sans traverser celui d'un autre royaume.
+- Un port se bâtit sur une tuile terrestre au bord de l'eau, dans le territoire d'une ville. Comme une route, il ne prend pas la place d'un bâtiment. Deux ports d'un même royaume séparés par 3 tuiles d'eau au plus se relient d'eux-mêmes : la route maritime, tracée en pointillé, partage les inventaires comme une route. Elle ne change ni les déplacements ni le ravitaillement des unités.
 - L'or est commun à tout le royaume, même sans route.
 - Une dépense est payée par l'inventaire de la ville la plus proche, donc celui de son réseau, et par l'or du royaume.
 - Une ville prise emporte sa part des inventaires communs, proportionnelle à sa capacité.
-- Les marchands équilibrent d'eux-mêmes les villes que la route ne relie pas.
+- Les marchands équilibrent d'eux-mêmes les villes que ni la route ni la mer ne relient.
 
 ## Crédits graphiques
 

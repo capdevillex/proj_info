@@ -1,8 +1,8 @@
 """
 Commerce intérieur : les marchands équilibrent d'eux-mêmes les réseaux de villes.
 
-Les villes reliées par la route partagent déjà leurs matériaux, et tout le royaume son or :
-un marchand ne sert qu'entre des réseaux séparés, et reste inactif s'il n'y en a qu'un.
+Les villes reliées par la route ou la mer partagent déjà leurs matériaux, et tout le royaume
+son or : un marchand ne sert qu'entre des réseaux séparés, et reste inactif s'il n'y en a qu'un.
 L'équilibre visé est un même taux de remplissage partout : un réseau est en surplus d'une
 ressource quand il est plus rempli que la moyenne du royaume, en manque sinon. Un
 marchand sans cargaison choisit le trajet qui déplace le plus de ressources par tour, va

@@ -3,8 +3,9 @@ Panneau d'une ville : l'inventaire de son réseau, ce qu'il garde sans le conver
 l'entrepôt de la ville.
 
 Les quantités, minimums et changements par tour sont ceux de toutes les villes reliées par la
-route (voir core/systems/networks.py) ; l'or est celui du royaume entier. Le panneau ne modifie
-rien lui-même : action_at() dit ce que demande un clic, et UIManager le transmet au moteur.
+route ou la mer (voir core/systems/networks.py) ; l'or est celui du royaume entier. Le panneau
+ne modifie rien lui-même : action_at() dit ce que demande un clic, et UIManager le transmet au
+moteur.
 """
 
 import pygame
@@ -117,7 +118,7 @@ class CityPanel:
         partners = [other.name for other in network.cities if other is not city]
         text = f"Matériaux partagés avec {names_label(partners, _NAMES_CHARS)}"
         if not partners:
-            text = "Aucune ville reliée par la route : matériaux non partagés"
+            text = "Aucune ville reliée : matériaux non partagés"
         self._write(screen, self._small, text, C_TEXT_DIM, (x + _PAD, y + 57), "midleft")
         self._draw_close(screen, self._close_rect().collidepoint(mouse_pos))
 

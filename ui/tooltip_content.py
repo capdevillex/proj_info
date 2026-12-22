@@ -12,9 +12,11 @@ from config import GameConfig as gc
 from core.systems.combat import Combat
 from core.systems.movement import Movement
 from core.systems.networks import network_of
+from core.systems.sea_routes import has_port, sea_reach, sea_routes_from
 from core.treasury import MATERIALS
 from ui.labels import biome_label, kingdom_kind_label, names_label, resource_label, tile_resource_label, unit_label
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM
+from ui.sea_lanes import is_route_known
 from ui.view_mode import ViewMode, can_control, is_tile_known, is_tile_visible, visible_units
 from world.city import BUILDING_TECH_BONUSES
 from world.technology import kingdom_effect
@@ -98,6 +100,8 @@ def tile_section(state, tile, selected_unit=None) -> TooltipSection:
         lines.append((f"Ressource : {resource}", C_GOLD))
     for construction in tile.constructions:
         lines.append((f"Construction : {construction.name}", C_TEXT))
+        if construction.name == "Port":
+            lines += _sea_link_lines(state, tile)
     city = city_owning_tile(state, tile.id)
     if city is not None:
         color = C_GREEN if city.owner == state.current_player else C_RED
@@ -106,6 +110,21 @@ def tile_section(state, tile, selected_unit=None) -> TooltipSection:
     if not is_tile_visible(state, tile.id):
         lines.append(("Hors de vue", C_TEXT_DIM))
     return TooltipSection(biome_label(tile.biome), tuple(lines), C_BLUE_ACC)
+
+
+def _sea_link_lines(state, tile) -> list[Line]:
+    """Villes que relie un port, si le joueur peut le savoir."""
+    names = [
+        route.cities[1].name for route in sea_routes_from(state, tile.id)
+        if is_route_known(state, route)
+    ]
+    if names:
+        linked = names_label(list(dict.fromkeys(names)), _NAMES_CHARS)
+        return [(f"Route maritime vers {linked}", C_TEXT)]
+    city = city_owning_tile(state, tile.id)
+    if city is None or city.owner != state.current_player:
+        return []
+    return [(f"Aucun autre port à {gc.SEA_ROUTE_RANGE} tuiles d'eau au plus", C_TEXT_DIM)]
 
 
 def unit_section(
@@ -287,7 +306,7 @@ def unit_class_lines(unit_class) -> tuple[Line, ...]:
     """Caractéristiques d'un type d'unité avant achat."""
     if unit_class is Merchant:
         return (
-            ("Équilibre seul vos villes non reliées par la route", C_TEXT),
+            ("Équilibre seul vos villes non reliées entre elles", C_TEXT),
             (f"Transporte {gc.MERCHANT_CAPACITY} unités   Mouvement : {unit_class.MAX_DISTANCE}", C_TEXT),
             (f"Entretien : {unit_class.UPKEEP_COST} or par tour", C_TEXT_DIM),
         )
@@ -317,6 +336,7 @@ def construction_lines(state, construction_class, tile) -> tuple[Line, ...]:
     elif construction.name == "Port":
         lines.append((f"Relie deux ports séparés par {gc.SEA_ROUTE_RANGE} tuiles d'eau au plus", C_TEXT))
         lines.append(("Leurs villes partagent leurs matériaux", C_TEXT))
+        lines += _port_site_lines(state, tile)
     elif construction.name == Combat.FORT_NAME:
         reduction = round((1 - Combat.FORT_DAMAGE_MODIFIER) * 100)
         lines.append((f"Dégâts subis sur la tuile : -{reduction} %", C_TEXT))
@@ -336,6 +356,37 @@ def construction_lines(state, construction_class, tile) -> tuple[Line, ...]:
     else:
         lines.append(("Entretien : aucun", C_TEXT_DIM))
     return tuple(lines)
+
+
+def _port_site_lines(state, tile) -> list[Line]:
+    """Ce que relierait un port bâti ici, d'après les eaux que le joueur a découvertes."""
+    city = city_owning_tile(state, tile.id)
+    if city is None:
+        return []
+    already = {other.id for other in network_of(state, city).cities}
+    linked, waiting, useless = {}, {}, {}  # identifiant -> nom
+    for shore, water in sea_reach(state.map.tiles, tile.id).items():
+        other = city_owning_tile(state, shore)
+        if other is None or other is city or other.owner != city.owner:
+            continue
+        if not all(is_tile_known(state, tile_id) for tile_id in water):
+            continue
+        if other.id in already:
+            useless[other.id] = other.name
+        elif has_port(state.map.tiles[shore]):
+            linked[other.id] = other.name
+        else:
+            waiting[other.id] = other.name
+    waiting = {key: name for key, name in waiting.items() if key not in linked}
+    lines = [
+        (f"{label} {names_label(list(names.values()), _NAMES_CHARS)}", color)
+        for label, names, color in (
+            ("Reliera", linked, C_GREEN),
+            ("Il faudra aussi un port à", waiting, C_GOLD),
+            ("Partage déjà avec", useless, C_TEXT_DIM),
+        ) if names
+    ]
+    return lines or [("Aucune autre de vos villes à portée", C_RED)]
 
 
 def _boosts_with_tech(state, construction) -> dict:
