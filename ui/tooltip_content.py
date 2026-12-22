@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from config import GameConfig as gc
 from core.systems.combat import Combat
 from core.systems.movement import Movement
-from ui.labels import biome_label, resource_label, tile_resource_label, unit_label
+from ui.labels import biome_label, kingdom_kind_label, resource_label, tile_resource_label, unit_label
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM
 from ui.view_mode import ViewMode, can_control, is_tile_known, is_tile_visible, visible_units
 from world.city import BUILDING_TECH_BONUSES
@@ -144,8 +144,11 @@ def unit_section(
 
 def city_section(state, city, mode: ViewMode = ViewMode.PLAYER) -> TooltipSection:
     """Décrit une ville ; sa production n'apparaît que si on la contrôle."""
+    kingdom = next((k for k in getattr(state, "kingdoms", ())
+                    if k.kingdom_id == city.owner), None)
+    color = C_GREEN if city.owner == state.current_player else C_RED
     lines = [
-        _owner_line(state, city.owner),
+        (kingdom_kind_label(kingdom), color) if kingdom else _owner_line(state, city.owner),
         (f"Population : {city.population}", C_TEXT),
         (f"Âge : {_turns(city.age)}", C_TEXT),
     ]

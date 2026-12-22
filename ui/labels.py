@@ -1,5 +1,7 @@
 """Libellés français des énumérations du jeu, avec repli pour les valeurs inconnues."""
 
+from functools import lru_cache
+
 BIOME_LABELS = {
     "BLANK": "Vide",
     "WATER": "Eau",
@@ -58,3 +60,41 @@ def tile_resource_label(resource) -> str | None:
 def unit_label(unit_type) -> str:
     """Nom affiché d'un UnitType."""
     return UNIT_LABELS.get(unit_type.name, _fallback(unit_type.name))
+
+
+@lru_cache(maxsize=1)
+def _ai_profiles():
+    from core.ai.utility.weights import load_profiles
+    return load_profiles()
+
+
+def kingdom_kind_label(kingdom) -> str:
+    """Identité et contrôle d'un royaume, avec le profil effectivement utilisé."""
+    if kingdom is None:
+        return "Royaume inconnu"
+    if kingdom.is_city_state:
+        return f"Cité-État · {kingdom.name}"
+    if not kingdom.is_ai:
+        return f"Humain · {kingdom.name}"
+    params = kingdom.ai_params
+    strategy = params.get("strategy", "utility")
+    detail = ""
+    if strategy not in ("basic", "advanced", "city_state"):
+        from core.ai.utility.weights import DEFAULT_PROFILE
+        profile = params.get("profile", DEFAULT_PROFILE)
+        if profile not in _ai_profiles():
+            profile = DEFAULT_PROFILE
+        profile_names = {"agressif": "Agressif", "batisseur": "Bâtisseur", "equilibre": "Équilibré"}
+        detail = f" · {profile_names.get(profile, _fallback(profile))}"
+    return f"IA · {kingdom.name}{detail}"
+
+
+def kingdom_map_label(kingdom) -> str:
+    """Forme courte pour limiter l'encombrement de la carte."""
+    if kingdom is None:
+        return "?"
+    if kingdom.is_city_state:
+        return "Cité-État"
+    if kingdom.is_ai:
+        return f"IA {kingdom.name}"
+    return kingdom.name.replace("Joueur ", "J", 1)

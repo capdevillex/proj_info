@@ -11,6 +11,7 @@ import pygame
 from config import GameConfig as gc
 from core.systems.logistics import Logistics
 from ui.camera import world_to_screen
+from ui.labels import kingdom_map_label
 from ui.sprites import load_image, scaled_team_image, shade
 from ui.terrain import PIXELS_PER_CELL
 from ui.view_mode import is_tile_known, visible_units
@@ -361,12 +362,13 @@ class RenderPipeline:
 
     # --- Villes ---
 
-    def _city_label(self, city, color, small: bool):
+    def _city_label(self, city, color, small: bool, owner_label: str = ""):
         """Étiquette d'une ville : son nom sur fond sombre, souligné à la couleur du royaume."""
-        key = (city.name, color, small)
+        caption = f"{city.name} — {owner_label}" if owner_label else city.name
+        key = (caption, color, small)
         if key not in self._labels:
             font = self._small_font if small else self.font
-            text = font.render(city.name, True, (244, 240, 226))
+            text = font.render(caption, True, (244, 240, 226))
             label = pygame.Surface((text.get_width() + 10, text.get_height() + 6), pygame.SRCALPHA)
             label.fill((14, 17, 26, 215))
             label.fill((*color, 255), (0, label.get_height() - 3, label.get_width(), 3))
@@ -390,8 +392,12 @@ class RenderPipeline:
                 tile.center[0] * tile_size, tile.center[1] * tile_size, cam.x, cam.y, cam.zoom
             )
             color = tuple(self.get_owner_color(game_state, city.owner))
-            label = self._city_label(city, color, small=scale < 1)
+            kingdom = game_state.get_kingdom(city.owner)
+            label = self._city_label(city, color, small=scale < 1,
+                                     owner_label=kingdom_map_label(kingdom))
             rect = label.get_rect(midbottom=(x, y - int(_CITY_LABEL_Y * scale)))
+            if area.collidepoint(x, y):
+                rect.clamp_ip(area)
             if rect.colliderect(area):
                 screen.blit(label, rect)
 
