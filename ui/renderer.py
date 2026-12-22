@@ -5,9 +5,10 @@ import pygame
 from pygame import base
 
 from core.game_state import GameState
+from core.systems.logistics import Logistics
 from ui.camera import world_to_screen
 from ui.roads import draw_roads
-from ui.sprites import crop_alpha, load_sprite, resize
+from ui.sprites import crop_alpha, load_sprite, resize, supply_warning_icon
 from ui.view_mode import is_tile_known, visible_units
 from world.construction import Road
 from world.map import Map
@@ -51,6 +52,10 @@ BUILDING_SPRITE_FILES = {
 }
 BUILDING_SIZE = 2.6  # côté d'un bâtiment, en cellules de la carte (une tuile en fait ~6)
 
+# Icône « hors ravitaillement »
+_SUPPLY_ICON_RATIO = 0.45  # taille par rapport à celle de l'unité
+_SUPPLY_ICON_MIN = 8  # pixels : lisible de loin sans masquer l'unité
+
 
 class RenderPipeline:
     def __init__(self, font, biome_colors):
@@ -80,6 +85,8 @@ class RenderPipeline:
         for unit_type in UnitType:
             self.get_unit_sprite(unit_type)
         self.unit_cache = {}
+        self._supply_icons = {}  # taille -> icône « hors ravitaillement »
+        self._supplied_tiles = None  # tuiles ravitaillées du joueur, None : à recalculer
         self.damage_numbers = []   # [{world_x, world_y, damage, ttl, max_ttl}]
         self._dmg_font_cache = {}
 
@@ -122,6 +129,7 @@ class RenderPipeline:
         self.city_dirty = True
         self.resource_dirty = True
         self.building_dirty = True
+        self._supplied_tiles = None
         self.map_sf = None
         self.resource_sf = None
         self.border_sf = None
@@ -171,6 +179,28 @@ class RenderPipeline:
                 scaled_img = self._apply_red_tint(scaled_img)
             self.unit_cache[key] = scaled_img
         return self.unit_cache[key]
+
+    def is_out_of_supply(self, game_state, unit) -> bool:
+        """
+        Indique si une unité du joueur est hors ravitaillement.
+
+        Les tuiles ravitaillées ne sont recalculées qu'après clear_cache(), appelé à
+        chaque action et fin de tour. L'ensemble est vide pour un royaume sans ville,
+        qui est exempté d'attrition, comme les unités volantes.
+        """
+        if unit.owner != game_state.current_player or unit.FLY:
+            return False
+        if self._supplied_tiles is None:
+            self._supplied_tiles = Logistics.get_supplied_tiles(game_state, unit.owner)
+        return bool(self._supplied_tiles) and unit.tile_id not in self._supplied_tiles
+
+    def _draw_supply_icon(self, screen, img_rect):
+        """Signale une unité hors ravitaillement, dans le coin haut droit de son image."""
+        size = max(_SUPPLY_ICON_MIN, int(img_rect.width * _SUPPLY_ICON_RATIO))
+        if size not in self._supply_icons:
+            self._supply_icons[size] = supply_warning_icon(size)
+        icon = self._supply_icons[size]
+        screen.blit(icon, icon.get_rect(center=(img_rect.right, img_rect.top + size // 4)))
 
     def build_map_sf(self, game_state: GameState, game_map: Map, tile_size):
         """
@@ -605,6 +635,10 @@ class RenderPipeline:
 
                 # 4. Barre d'HP sous l'unité
                 self._draw_hp_bar(screen, screen_x, screen_y, unit, scaled_size, is_enemy)
+
+                # 5. Avertissement de ravitaillement
+                if self.is_out_of_supply(game_state, unit):
+                    self._draw_supply_icon(screen, img_rect)
 
     def render_cities(self, screen, game_state, cam, tile_size):
         """

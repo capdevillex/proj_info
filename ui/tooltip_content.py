@@ -101,7 +101,9 @@ def tile_section(state, tile, selected_unit=None) -> TooltipSection:
     return TooltipSection(biome_label(tile.biome), tuple(lines), C_BLUE_ACC)
 
 
-def unit_section(state, unit, mode: ViewMode = ViewMode.PLAYER) -> TooltipSection:
+def unit_section(
+    state, unit, mode: ViewMode = ViewMode.PLAYER, out_of_supply: bool = False
+) -> TooltipSection:
     """Décrit une unité ; son état dans le tour n'apparaît que si on la contrôle."""
     max_hp = getattr(unit, "max_hp", unit.BASE_HP)
     attack_range = unit.attack_range
@@ -125,6 +127,8 @@ def unit_section(state, unit, mode: ViewMode = ViewMode.PLAYER) -> TooltipSectio
         without_supply = getattr(unit, "turns_without_supply", 0)
         if without_supply:
             lines.append((f"Sans ravitaillement : {_turns(without_supply)}", C_RED))
+        elif out_of_supply:
+            lines.append(("Hors ravitaillement", C_RED))
         if unit.has_moved:
             lines.append(("A déjà bougé", C_TEXT_DIM))
         if unit.has_attacked:
@@ -156,9 +160,14 @@ def city_section(state, city, mode: ViewMode = ViewMode.PLAYER) -> TooltipSectio
 
 
 def hover_sections(
-    state, tile, mode: ViewMode = ViewMode.PLAYER, selected_unit=None
+    state, tile, mode: ViewMode = ViewMode.PLAYER, selected_unit=None,
+    is_out_of_supply=lambda unit: False,
 ) -> list[TooltipSection]:
-    """Sections de l'infobulle d'une tuile : terrain, ville au centre, puis unités visibles."""
+    """Sections de l'infobulle d'une tuile : terrain, ville au centre, puis unités visibles.
+
+    `is_out_of_supply` indique si une unité est hors ravitaillement (calcul mis en cache
+    par le rendu).
+    """
     sections = [tile_section(state, tile, selected_unit)]
     if is_tile_visible(state, tile.id):
         sections += [
@@ -166,7 +175,10 @@ def hover_sections(
             for city in state.cities
             if city.center_tile_id == tile.id
         ]
-    sections += [unit_section(state, unit, mode) for unit in visible_units(state, tile)]
+    sections += [
+        unit_section(state, unit, mode, is_out_of_supply(unit))
+        for unit in visible_units(state, tile)
+    ]
     return sections
 
 

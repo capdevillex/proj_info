@@ -136,6 +136,14 @@ class TestUnit:
         assert "bougé" in text and "Sans ravitaillement : 2 tours" in text
 
 
+    def test_out_of_supply_before_the_first_missed_turn(self, state):
+        unit = Soldier(0, owner=0)
+        state.map.tiles[0].units = [unit]
+        sections = hover_sections(state, state.map.tiles[0], is_out_of_supply=lambda u: u is unit)
+        assert "Hors ravitaillement" in text_of(*sections)
+        assert "ravitaillement" not in text_of(*hover_sections(state, state.map.tiles[0]))
+
+
 class TestCity:
     def test_own_city(self, state, city):
         text = text_of(city_section(state, city))

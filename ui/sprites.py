@@ -17,6 +17,9 @@ _FRAME_BG = (24, 32, 48)
 _FRAME_BORDER = (210, 175, 90)
 _FRAME_TEXT = (225, 240, 255)
 
+_WARNING_BG = (240, 150, 40)
+_WARNING_FG = (30, 18, 8)
+
 
 def fit_in_square(width: int, height: int, size: int) -> tuple[int, int, int, int]:
     """Retourne (x, y, largeur, hauteur) de l'image mise à l'échelle et centrée.
@@ -70,6 +73,20 @@ def placeholder_sprite(label: str, size: int = SPRITE_SIZE):
     text = font.render(initials(label), True, _FRAME_TEXT)
     square.blit(text, text.get_rect(center=frame.center))
     return square
+
+
+def supply_warning_icon(size: int):
+    """Icône « hors ravitaillement » : un point d'exclamation dans un triangle orange."""
+    scale = 4  # dessinée en grand puis réduite, pour lisser les bords
+    big = size * scale
+    icon = pygame.Surface((big, big), pygame.SRCALPHA)
+    corners = [(big // 2, 0), (big - 1, big - 1), (0, big - 1)]
+    pygame.draw.polygon(icon, _WARNING_FG, corners)
+    inner = [(big * 0.5, big * 0.2), (big * 0.86, big * 0.91), (big * 0.14, big * 0.91)]
+    pygame.draw.polygon(icon, _WARNING_BG, inner)
+    pygame.draw.rect(icon, _WARNING_FG, (big * 0.44, big * 0.4, big * 0.12, big * 0.27))
+    pygame.draw.rect(icon, _WARNING_FG, (big * 0.44, big * 0.73, big * 0.12, big * 0.11))
+    return pygame.transform.smoothscale(icon, (size, size))
 
 
 def load_sprite(path: Path | None, label: str):

@@ -20,6 +20,7 @@ import pygame
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import GameState
+from core.systems.logistics import Logistics
 from ui.camera import Camera
 from ui.end_screen import EndScreen
 from ui.renderer import RenderPipeline
@@ -246,6 +247,28 @@ def end_screen_texts_fit_in_the_panel():
         assert end_screen._fnt_text.size(end_summary(game.state).reason)[0] < _PANEL_SIZE[0] - 20
 
 
+def supply_is_computed_once_per_action():
+    """L'icône de ravitaillement suit l'unité sans recalcul à chaque image."""
+    game = Game()
+    game.found_player_city()
+    supplied = Logistics.get_supplied_tiles(game.state, 0)
+    far = next(t for t in game.free_land_tiles() if t.id not in supplied)
+    lost = game.engine.spawn_unit(UnitType.SOLDIER, far.id, 0)
+    enemy = game.engine.spawn_unit(UnitType.SOLDIER, game.free_land_tiles()[0].id, 1)
+    calls = []
+    original = Logistics.get_supplied_tiles
+    Logistics.get_supplied_tiles = lambda *args: calls.append(args) or original(*args)
+    game.renderer.clear_cache()
+    for _ in range(5):
+        game.draw()
+    assert len(calls) == 1
+    assert game.renderer.is_out_of_supply(game.state, lost)
+    assert not game.renderer.is_out_of_supply(game.state, enemy)
+    game.state.cities.clear()  # un royaume sans ville est exempté
+    game.renderer.clear_cache()
+    assert not game.renderer.is_out_of_supply(game.state, lost)
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -262,6 +285,7 @@ SCENARIOS = {
         menu_covers_the_buttons_below,
         end_screen_is_modal_until_the_player_continues,
         end_screen_texts_fit_in_the_panel,
+        supply_is_computed_once_per_action,
     )
 }
 

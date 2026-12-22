@@ -478,8 +478,13 @@ class UIManager:
             return [cost_section(btn.text, cost, self._get_resources(), extra)]
         if self.hovered_tile is None:
             return []
+        state = self.game_engine.state
         return hover_sections(
-            self.game_engine.state, self.hovered_tile, self.view_mode, self.selected_unit
+            state,
+            self.hovered_tile,
+            self.view_mode,
+            self.selected_unit,
+            is_out_of_supply=lambda unit: self.renderer.is_out_of_supply(state, unit),
         )
 
     # --- Builders de surfaces cachées ---
