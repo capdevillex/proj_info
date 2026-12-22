@@ -155,6 +155,20 @@ def test_no_city_is_impregnable():
     assert siege > 2 * Combat.compute_damage(state, attacker, defender)
 
 
+@pytest.mark.parametrize("line", [S, C])
+def test_artillery_alone_loses_in_the_open(line):
+    assert win_rate(UnitType.ARTILLERY, line) <= 0.25
+
+
+def test_artillery_is_worth_its_price_against_a_fort():
+    """Contre un soldat au fort, elle inflige par pièce dépensée au moins 1,2 fois plus qu'un soldat."""
+    def per_gold(unit_type):
+        damage = Combat.compute_damage(*make_duel(unit_type, S, fort=True))
+        return damage / full_cost(unit_type)
+
+    assert per_gold(UnitType.ARTILLERY) >= 1.2 * per_gold(S)
+
+
 def test_baby_hits_hardest_but_does_not_dominate():
     """Le bébé a la plus forte attaque, mais des soldats de même coût le battent."""
     attacks = {t: cls.BASE_ATTACK for t, cls in UNIT_CLASS_MAP.items()}
