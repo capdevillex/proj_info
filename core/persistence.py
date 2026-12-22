@@ -58,6 +58,13 @@ def save_game(state: GameState, path: str) -> dict:
         "discovered": state.discovered,
         "visibility": state.visibility,
         "kingdom_discovered": {str(kid): m for kid, m in state.kingdom_discovered.items()},
+        # Fin de partie
+        "winner": state.winner,
+        "victory_type": state.victory_type,
+        "victory_turn": state.victory_turn,
+        "end_acknowledged": state.end_acknowledged,
+        "wealth_streaks": {str(kid): n for kid, n in state.wealth_streaks.items()},
+        "settled_kingdoms": sorted(state.settled_kingdoms),
         # Royaumes (joueur + IA)
         "kingdoms": [
             {
@@ -165,6 +172,14 @@ def load_game(path: str) -> GameState:
     state.kingdom_discovered = {
         int(kid): mask for kid, mask in data.get("kingdom_discovered", {}).items()
     }
+
+    # Fin de partie
+    state.winner = data.get("winner")
+    state.victory_type = data.get("victory_type")
+    state.victory_turn = data.get("victory_turn")
+    state.end_acknowledged = data.get("end_acknowledged", False)
+    state.wealth_streaks = {int(kid): n for kid, n in data.get("wealth_streaks", {}).items()}
+    state.settled_kingdoms = set(data.get("settled_kingdoms", ()))
 
     # Royaumes (on remplace le royaume joueur créé par défaut).
     state.kingdoms = [
