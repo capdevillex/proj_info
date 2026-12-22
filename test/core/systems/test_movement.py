@@ -2,6 +2,7 @@
 import pytest
 from world.unit import UnitType, Soldier, Cavalry, Archer, Colon, Baby, Boat, Plane
 from world.biome import Biome
+from world.construction import Farm, Road
 from core.systems.movement import Movement
 from helpers import make_tile, make_linear_map, MockMap, MockGameState
 
@@ -416,3 +417,33 @@ class TestGetPathToTile:
         u = Soldier(tile_id=0)
         u.has_moved = True
         assert Movement.get_path_to_tile(make_linear_map(3), u, 1) == []
+
+
+#  Routes
+
+class TestRoads:
+    def test_road_halves_cost(self):
+        tile = make_tile(0, biome=Biome.MOUNTAIN)
+        assert Movement.get_tile_cost(tile, UnitType.SOLDIER) == 2.0
+        tile.constructions.append(Road(tile))
+        assert Movement.get_tile_cost(tile, UnitType.SOLDIER) == 1.0
+
+    def test_other_construction_does_not_change_cost(self):
+        tile = make_tile(0)
+        tile.constructions.append(Farm(tile))
+        assert Movement.get_tile_cost(tile, UnitType.SOLDIER) == 1.0
+
+    def test_roads_extend_reach(self):
+        map_ = make_linear_map(10)
+        for tile in map_.tiles.values():
+            tile.constructions.append(Road(tile))
+        u = Soldier(tile_id=0, owner=0)  # 3 points de mouvement, 0.5 par tuile
+        assert Movement.get_reachable_tiles(MockGameState(map_), u) == set(range(1, 7))
+
+    def test_path_follows_road(self):
+        map_ = make_detour_map()
+        u = Soldier(tile_id=0, owner=0)
+        # Sans route, les deux trajets coûtent 3 ; la route départage
+        for tile_id in (2, 3):
+            map_.tiles[tile_id].constructions.append(Road(map_.tiles[tile_id]))
+        assert Movement.get_path_to_tile(map_, u, 4) == [0, 2, 3, 4]

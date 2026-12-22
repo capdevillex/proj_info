@@ -41,6 +41,9 @@ class Movement:
         Biome.WATER: float("inf"),  # Eau = non traversable par défaut
     }
 
+    # Une route divise le coût d'entrée sur sa tuile
+    ROAD_COST_DIVISOR = 2
+
     # Modifiants de coût spécifiques à chaque type d'unité
     # La cavalerie est rapide, les colons sont lents en montagne
     UNIT_TERRAIN_MODIFIERS = {
@@ -97,6 +100,19 @@ class Movement:
             return modifiers[biome]
 
         return base_cost
+
+    @staticmethod
+    def has_road(tile: Tile) -> bool:
+        """Indique si une route est construite sur la tuile."""
+        return any(c.name == "Route" for c in tile.constructions)
+
+    @staticmethod
+    def get_tile_cost(tile: Tile, unit_type: UnitType) -> float:
+        """Coût d'entrée sur une tuile : coût du terrain, réduit s'il y a une route."""
+        cost = Movement.get_movement_cost(tile.biome, unit_type)
+        if Movement.has_road(tile):
+            cost /= Movement.ROAD_COST_DIVISOR
+        return cost
 
     @staticmethod
     def is_enemy_occupied(tile: Tile, owner: int) -> bool:
@@ -166,7 +182,7 @@ class Movement:
                     continue
 
                 # Calcul du coût pour se déplacer vers ce voisin
-                terrain_cost = Movement.get_movement_cost(neighbor_tile.biome, unit_type)
+                terrain_cost = Movement.get_tile_cost(neighbor_tile, unit_type)
 
                 # Si le terrain est intraversable, skip
                 if terrain_cost == float("inf"):
