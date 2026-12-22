@@ -62,6 +62,7 @@ def _open_game(engine: GameEngine, ui_manager: UIManager, unit_selector: UnitSel
     if (previous.width, previous.height) != (game_map.width, game_map.height):
         ui_manager.camera.reset()  # la vue de l'ancienne carte n'a plus de sens
     ui_manager.game_engine = engine
+    engine.diplomacy.look(engine.state.current_player, engine.state.visibility)
     ui_manager.mark_dirty()
     ui_manager.renderer.clear_cache()
     if len(engine.state.human_ids) > 1:

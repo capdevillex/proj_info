@@ -6,9 +6,11 @@ import pytest
 from core.game_engine import GameEngine
 from core.game_state import GameState, TurnPhase
 from core.persistence import save_game, load_game
+from core.relations import Status, are_hostile
+from core.systems.control_zone import ControlZone
 from core.systems.networks import city_networks
 from world.city import City
-from world.construction import Farm, Road
+from world.construction import Farm, Fort, Road
 from world.kingdom import Kingdom
 from world.technology import TECH_TREE
 from world.unit import Unit, UnitType
@@ -173,6 +175,38 @@ class TestCompatibility:
         save_game(game.state, path)
         edit_save(path, lambda data: [u.pop("upkeep_cost") for u in data["units"]])
         assert all(u.upkeep_cost == u.UPKEEP_COST for u in load_game(path).units)
+
+
+class TestRelations:
+    def test_relations_and_control_zones(self, game, path):
+        """Une paix et une guerre déclarée, un fort et ce qu'il contrôle, survivent à la sauvegarde."""
+        state = game.state
+        [center] = [c.center_tile_id for c in state.get_cities_by_owner(1)]
+        fort = state.map.tiles[center]
+        fort.constructions = [Fort(fort)]
+        state.use_fow = state.use_ti = False
+        for status in (Status.PEACE, Status.WAR):
+            relation = state.diplomacy.edit(0, 1)
+            relation.status, relation.since = status, state.turn
+            save_game(state, path)
+            loaded = load_game(path)
+            assert loaded.diplomacy == state.diplomacy
+            zone = ControlZone(loaded, 0)
+            assert zone.forts == ({} if status is Status.PEACE else {center: 1})
+            assert zone.closed == {center}  # en paix, ou au tour même de la déclaration
+            assert zone.tiles_held_by_forts() == ControlZone(state, 0).tiles_held_by_forts()
+
+    def test_old_save_knows_the_kingdoms_already_found(self, game, path):
+        """Avant la diplomatie : tous en guerre, et connus de qui a découvert leurs villes."""
+        [center] = [c.center_tile_id for c in game.state.get_cities_by_owner(1)]
+        for discovered, met in ((0, set()), (1 << center, {1})):
+            game.state.discovered = discovered
+            game.state.kingdom_discovered = {}
+            save_game(game.state, path)
+            edit_save(path, lambda data: data.pop("diplomacy"))
+            loaded = load_game(path)
+            assert loaded.diplomacy.relations == {} and are_hostile(loaded, 0, 1)
+            assert loaded.diplomacy.met[0] == met
 
 
 class TestCityStocks:

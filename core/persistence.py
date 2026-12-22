@@ -295,12 +295,27 @@ def load_game(path: str) -> GameState:
         if ud["type"] == _OLD_MERCHANT:
             _return_cargo(state, ud)
 
+    if "diplomacy" not in data:
+        _recall_meetings(state)
+
     # On réaligne les compteurs globaux pour éviter toute collision d'id
     #    sur les unités/villes créées APRÈS le chargement.
     Unit._unit_counter = max(Unit._unit_counter, max_uid)
     City._next_id = max_cid + 1
 
     return state
+
+
+def _recall_meetings(state: GameState) -> None:
+    """Partie d'avant la diplomatie : un royaume connaît ceux dont il a découvert une ville."""
+    for kingdom in state.kingdoms:
+        kid = kingdom.kingdom_id
+        known = state.kingdom_discovered.get(kid, 0)
+        if kid == state.current_player:
+            known |= state.discovered
+        state.diplomacy.met[kid] = {
+            c.owner for c in state.cities if c.owner != kid and known >> c.center_tile_id & 1
+        }
 
 
 def _restore_stock(state: GameState, kingdom_id: int, amounts: dict) -> None:
