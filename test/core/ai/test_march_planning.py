@@ -1,5 +1,6 @@
 """Tests des routes, des trajets et du ravitaillement d'AdvancedAI."""
 from ai_helpers import add_city, discover_all, make_advanced_game, make_grid_map
+from config import GameConfig as gc
 from core.systems.logistics import Logistics
 from core.systems.movement import Movement
 from world.unit import UnitType
@@ -50,10 +51,12 @@ def test_unit_without_way_back_is_not_paralysed():
     assert not ai.resupply(soldier)
 
 
-def test_nobody_dies_of_attrition():
+def test_nobody_dies_of_attrition(monkeypatch):
+    monkeypatch.setattr(gc, "EVENT_CHANCE", 0)  # une tempête blesserait aussi les soldats
     engine, ai = make_advanced_game(make_grid_map(W, H), exploration=1.0)
     add_city(engine.state, 1, 0, tiles=[1, W, W + 1])
     soldiers = [engine.spawn_unit(UnitType.SOLDIER, t, owner=1) for t in (0, 1, W)]
+    engine.state.player_resources[1]["gold"] = 10_000  # une solde impayée ferait aussi perdre des PV
     for _ in range(40):
         engine.end_turn()
     assert all(s in engine.state.units and s.hp == s.BASE_HP for s in soldiers)
