@@ -101,13 +101,14 @@ class MarchMixin:
         return self._fields[key]
 
     def _return_turns(self, unit) -> Dict[int, int]:
-        """Tours nécessaires à ce type d'unité pour retrouver le ravitaillement."""
+        """Tours nécessaires à ce type d'unité pour trouver une place libre et ravitaillée."""
         if unit.unit_type not in self._returns:
             bonus = kingdom_effect(self.state, self.kingdom_id, "movement_bonus")
             costs = self._entry_costs(unit.unit_type)
+            occupied = self._until_observation("occupied", self._occupied_tiles)
             self._returns[unit.unit_type] = turns_to_reach(
                 self.state.map.tiles,
-                [t for t in self.supplied if t in costs],
+                [t for t in self.supplied if t in costs and t not in occupied],
                 costs,
                 unit.MAX_DISTANCE + bonus,
                 Logistics.GRACE_TURNS,
@@ -121,7 +122,7 @@ class MarchMixin:
             return set(tile_ids)
         margin = max(0, Logistics.GRACE_TURNS - unit.turns_without_supply)
         turns = self._return_turns(unit)
-        return {t for t in tile_ids if turns.get(t, math.inf) <= margin}
+        return {t for t in tile_ids if t in self.supplied or turns.get(t, math.inf) <= margin}
 
     def reachable(self, unit) -> Set[int]:
         """Tuiles accessibles d'où l'unité pourra encore se ravitailler à temps."""

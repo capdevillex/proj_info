@@ -1,4 +1,8 @@
 """Tests des routes, des trajets et du ravitaillement d'AdvancedAI."""
+import random
+
+import pytest
+
 from ai_helpers import add_city, discover_all, make_advanced_game, make_grid_map
 from config import GameConfig as gc
 from core.systems.logistics import Logistics
@@ -51,7 +55,14 @@ def test_unit_without_way_back_is_not_paralysed():
     assert not ai.resupply(soldier)
 
 
-def test_nobody_dies_of_attrition(monkeypatch):
+# Un colon ou une autre unité occupait la seule place ravitaillée à portée d'un soldat avec les
+# graines 6, 11, 12, 16 et 26 ; les autres ont piégé des corrections incomplètes
+@pytest.mark.parametrize("seed", [0, 1, 2, 3, 6, 8, 11, 12, 16, 26, 51, 99])
+def test_nobody_dies_of_attrition(monkeypatch, seed):
+    # Extension et nom des villes sont tirés au sort : ce hasard-là est propre au test
+    chance = random.Random(seed)
+    monkeypatch.setattr("world.city.random", chance)
+    monkeypatch.setattr("core.game_engine.random", chance)
     # Une tempête ou une solde impayée blesseraient aussi les soldats
     monkeypatch.setattr(gc, "EVENT_CHANCE", 0)
     monkeypatch.setattr("core.systems.economy.UNPAID_DAMAGE_RATIO", 0)

@@ -96,9 +96,13 @@ class WarMixin:
 
     def manage_units(self) -> None:
         """Fait jouer les colons, puis l'armée, tireurs en premier, et enfin les garnisons."""
+        # D'abord les unités à bout de vivres : un colon pourrait leur barrer le retour
+        for unit in self.own_military():
+            self.resupply(unit)
         for unit in self.get_own_units(self.state):
             if unit.unit_type == UnitType.COLON:
                 self.play_colon(unit)
+        self._returns.clear()  # les colons ont pu occuper ou libérer une place
 
         self.seize_cities()
         garrisons = self.assign_garrisons()
