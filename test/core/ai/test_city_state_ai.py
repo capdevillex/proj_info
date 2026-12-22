@@ -4,9 +4,9 @@ import random
 import pytest
 
 from ai_helpers import add_city, make_grid_map, make_state
-from core.ai.advanced_ai import AdvancedAI
 from core.ai.city_state_ai import ARMY_SIZE, DEFENSE_RADIUS, CityStateAI
 from core.ai.factory import register_controllers
+from core.ai.utility import UtilityAI
 from core.game_engine import GameEngine
 from world.kingdom import Kingdom
 from world.resources import Resource
@@ -32,7 +32,7 @@ def test_register_controllers_picks_ai_by_kingdom(engine):
     controllers = engine._ai_controllers
     assert set(controllers) == {1, 2}  # pas de contrôleur pour le joueur
     assert type(controllers[1]) is CityStateAI
-    assert type(controllers[2]) is AdvancedAI
+    assert type(controllers[2]) is UtilityAI
 
 
 def test_does_not_expand_and_stays_home(engine):

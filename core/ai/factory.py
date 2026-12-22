@@ -10,24 +10,25 @@ from core.ai.city_state_ai import CityStateAI
 from core.ai.utility import UtilityAI
 
 # Stratégies choisies par la clé "strategy" de ai_params. Cette clé suit le royaume dans
-# la sauvegarde ; sans elle (anciennes parties), un royaume joue AdvancedAI.
+# la sauvegarde ; sans elle (anciennes parties), un royaume joue DEFAULT_STRATEGY.
 AI_CLASSES = {
     "advanced": AdvancedAI,
     "basic": BasicAI,
     "city_state": CityStateAI,
     "utility": UtilityAI,
 }
+DEFAULT_STRATEGY = "utility"
 
 
 def create_ai(kingdom, rng: Optional[random.Random] = None) -> BaseAI:
     """Instancie l'IA adaptée à un royaume.
 
-    Une stratégie inconnue (sauvegarde d'une autre version) se rabat sur AdvancedAI.
+    Une stratégie inconnue (sauvegarde d'une autre version) se rabat sur DEFAULT_STRATEGY.
     """
     params = dict(kingdom.ai_params)
     # Retirée des poids : une IA peut supposer qu'ils sont tous numériques
-    strategy = params.pop("strategy", "city_state" if kingdom.is_city_state else "advanced")
-    return AI_CLASSES.get(strategy, AdvancedAI)(kingdom.kingdom_id, params, rng=rng)
+    strategy = params.pop("strategy", "city_state" if kingdom.is_city_state else DEFAULT_STRATEGY)
+    return AI_CLASSES.get(strategy, AI_CLASSES[DEFAULT_STRATEGY])(kingdom.kingdom_id, params, rng=rng)
 
 
 def register_controllers(engine, rng: Optional[random.Random] = None) -> None:

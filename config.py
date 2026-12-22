@@ -114,28 +114,42 @@ class GameConfig:
         ("Joueur 4", (230, 240, 245)),
     ]
 
-    # Royaumes IA, piochés dans l'ordre : nom, couleur, poids de décision (voir BasicAI)
+    # Royaumes IA, piochés dans l'ordre : nom, couleur, puis IA ("strategy", voir
+    # core/ai/factory.py) et son style de jeu ("profile", voir core/ai/utility/profiles.json).
+    # Les autres poids ne servent qu'à BasicAI et AdvancedAI.
     AI_KINGDOM_COUNT = 2  # nombre par défaut dans une nouvelle partie
     AI_KINGDOMS = [
         (
             "Barbares",
             (190, 70, 60),
-            {"aggression": 0.8, "exploration": 0.5, "expansion": 0.3, "defense": 0.2},
+            {
+                "strategy": "utility", "profile": "agressif",
+                "aggression": 0.8, "exploration": 0.5, "expansion": 0.3, "defense": 0.2,
+            },
         ),
         (
             "Marchands",
             (60, 170, 90),
-            {"aggression": 0.2, "exploration": 0.7, "expansion": 0.9, "defense": 0.5},
+            {
+                "strategy": "utility", "profile": "batisseur",
+                "aggression": 0.2, "exploration": 0.7, "expansion": 0.9, "defense": 0.5,
+            },
         ),
         (
             "Corsaires",
             (140, 45, 245),
-            {"aggression": 0.6, "exploration": 0.9, "expansion": 0.5, "defense": 0.3},
+            {
+                "strategy": "utility", "profile": "agressif",
+                "aggression": 0.6, "exploration": 0.9, "expansion": 0.5, "defense": 0.3,
+            },
         ),
         (
             "Nomades",
             (150, 240, 50),
-            {"aggression": 0.4, "exploration": 0.8, "expansion": 0.7, "defense": 0.4},
+            {
+                "strategy": "utility", "profile": "equilibre",
+                "aggression": 0.4, "exploration": 0.8, "expansion": 0.7, "defense": 0.4,
+            },
         ),
     ]
 
