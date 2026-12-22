@@ -56,6 +56,13 @@ def test_start_units_on_viable_spaced_land(continent_map):
                 assert continent_map.dist(unit.tile_id, other.tile_id) >= gc.START_MIN_SPACING
 
 
+def test_crowded_start_units_stay_as_far_apart_as_possible():
+    """Sans place pour l'écart voulu, un départ ne se colle pas pour autant à un autre."""
+    state = make_state(make_grid_map(9, 1), ai_kingdoms=2)
+    GameEngine(state).setup_start_units()
+    assert sorted(u.tile_id for u in state.units) == [0, 4, 8]
+
+
 def test_start_units_on_cramped_map():
     state = make_state(make_grid_map(3, 1), ai_kingdoms=1)
     GameEngine(state).setup_start_units()

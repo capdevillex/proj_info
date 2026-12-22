@@ -577,7 +577,8 @@ class GameEngine:
         L'ordre des coins suit l'ordre dans turn_order :
           index 0 → top_left, 1 → bottom_right, 2 → top_right, 3 → bottom_left, ...
         Le départ est la tuile viable la plus proche du coin (voir viable_start_tiles),
-        à START_MIN_SPACING tuiles au moins des autres départs quand la carte le permet.
+        à START_MIN_SPACING tuiles au moins des autres départs, ou à défaut le plus loin
+        possible d'eux.
 
         Author : Victor
         """
@@ -589,9 +590,11 @@ class GameEngine:
         ]
         for i, kingdom_id in enumerate(kingdom_ids):
             corner = corners[i % len(corners)]
-            too_close = hop_distances(self.state.map, starts, limit=gc.START_MIN_SPACING - 1)
-            spaced = [t for t in viable if t not in too_close]
-            tile_id = self.get_corner_tile(corner, spaced or viable)
+            distances = hop_distances(self.state.map, starts)
+            farthest = max((distances.get(t, gc.START_MIN_SPACING) for t in viable), default=0)
+            spacing = min(gc.START_MIN_SPACING, farthest)
+            spaced = [t for t in viable if distances.get(t, spacing) >= spacing]
+            tile_id = self.get_corner_tile(corner, spaced)
             if tile_id is not None:
                 unit = self.spawn_unit(UnitType.COLON, tile_id, owner=kingdom_id)
                 starts.append(tile_id)
