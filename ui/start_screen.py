@@ -1,5 +1,5 @@
 """
-Écran de démarrage : choix des joueurs, des royaumes, des cités-états et de la seed.
+Écran de démarrage : choix des joueurs, des royaumes, de la carte et des cités-états.
 
 Les réglages (GameSettings) sont modifiés par des fonctions pures, séparées du dessin.
 Utilisation :
@@ -15,7 +15,8 @@ from ui.frames import panel as draw_panel
 
 from config import GameConfig as gc
 from ui.scale import Display
-from core.new_game import LIMITS, Difficulty, GameSettings
+from core.map_size import MapSize
+from core.new_game import LIMITS, Difficulty, GameSettings, limits
 from ui.backdrop import draw_backdrop
 from ui.button import Button
 from ui.fonts import DISPLAY, HEADING, draw_text
@@ -33,11 +34,14 @@ DIFFICULTY_LABELS = {
     Difficulty.MEDIUM: "Moyen",
     Difficulty.HARD: "Difficile",
 }
+MAP_SIZE_ROW = "map_size"
+MAP_SIZE_LABELS = {MapSize.MEDIUM: "Moyenne", MapSize.LARGE: "Grande"}
 # Lignes de l'écran : réglage, libellé
 ROWS = (
     ("humans", "Joueurs humains"),
     ("ai_kingdoms", "Royaumes IA"),
     (DIFFICULTY_ROW, "Difficulté des IA"),
+    (MAP_SIZE_ROW, "Taille de la carte"),
     ("city_states", "Cités-états"),
     (SEED_ROW, "Seed de la carte"),
 )
@@ -47,10 +51,10 @@ _STEP_KEYS = {pygame.K_LEFT: -1, pygame.K_RIGHT: 1}
 _MOVE_KEYS = {pygame.K_UP: -1, pygame.K_DOWN: 1}
 _SEED_ERASE_KEYS = (pygame.K_BACKSPACE, pygame.K_DELETE)
 
-_PANEL_SIZE = (600, 450)
+_PANEL_SIZE = (600, 470)
 _ROWS_Y = 114  # première ligne, depuis le haut du panneau
-_ROW_PITCH = 48
-_ROW_HEIGHT = 44
+_ROW_PITCH = 43
+_ROW_HEIGHT = 39
 _CONTROL_X = 226  # bord gauche des commandes, depuis celui du panneau
 _STEP_SIZE = 30
 _LEVEL_WIDTH = 112
@@ -61,14 +65,16 @@ _BUTTON_GAP = 20
 
 
 def step(settings: GameSettings, name: str, delta: int) -> GameSettings:
-    """Ajuste un nombre de royaumes ou le niveau des adversaires, dans les limites du jeu."""
+    """Ajuste un nombre de royaumes, le niveau des adversaires ou la carte, dans les limites du jeu."""
+    if name == MAP_SIZE_ROW:
+        return replace(settings, map_size=MapSize.LARGE if delta > 0 else MapSize.MEDIUM)
     if name == DIFFICULTY_ROW:
         if not settings.ai_kingdoms:
             return settings
         levels = list(Difficulty)
         index = levels.index(settings.difficulty) + delta
         return replace(settings, difficulty=levels[max(0, min(index, len(levels) - 1))])
-    low, high = LIMITS[name]
+    low, high = limits(name, settings.map_size)
     return replace(settings, **{name: max(low, min(getattr(settings, name) + delta, high))})
 
 
@@ -99,6 +105,8 @@ class StartScreen:
 
     def __init__(self, settings: GameSettings = GameSettings()):
         self.settings = settings
+        # Nombre de cités-états voulu, que l'on retrouve après un passage par une carte plus petite
+        self._city_states = settings.city_states
         self.selected_row = 0
 
         def step_button(text):
@@ -113,6 +121,10 @@ class StartScreen:
             level: Button(0, 0, _LEVEL_WIDTH, _STEP_SIZE, label)
             for level, label in DIFFICULTY_LABELS.items()
         }
+        self.map_size_buttons = {
+            size: Button(0, 0, _LEVEL_WIDTH, _STEP_SIZE, label)
+            for size, label in MAP_SIZE_LABELS.items()
+        }
         self.random_button = Button(0, 0, 110, _STEP_SIZE, "Aléatoire")
         self.start_button = Button(0, 0, *_BUTTON_SIZE, "Commencer (Entrée)", HEADING, primary=True)
         self.quit_button = Button(0, 0, *_BUTTON_SIZE, "Quitter", HEADING)
@@ -121,7 +133,7 @@ class StartScreen:
     def _buttons(self) -> list[Button]:
         levels = self.difficulty_buttons.values() if self.settings.ai_kingdoms else ()
         return [
-            *self.step_buttons.values(), *levels,
+            *self.step_buttons.values(), *levels, *self.map_size_buttons.values(),
             self.random_button, self.start_button, self.quit_button,
         ]
 
@@ -145,7 +157,7 @@ class StartScreen:
         if event.key in _MOVE_KEYS:
             self.selected_row = (self.selected_row + _MOVE_KEYS[event.key]) % len(ROWS)
         elif event.key in _STEP_KEYS and name != SEED_ROW:
-            self.settings = step(self.settings, name, _STEP_KEYS[event.key])
+            self._step(name, _STEP_KEYS[event.key])
         elif event.key in _SEED_ERASE_KEYS:
             self._select(SEED_ROW)
             self.settings = erase_seed(self.settings)
@@ -161,16 +173,27 @@ class StartScreen:
             return QUIT
         for (name, delta), button in self.step_buttons.items():
             if button.is_clicked(pos):
-                self.settings = step(self.settings, name, delta)
+                self._step(name, delta)
         for level, button in self.difficulty_buttons.items():
             if self.settings.ai_kingdoms and button.is_clicked(pos):
                 self.settings = replace(self.settings, difficulty=level)
+        for size, button in self.map_size_buttons.items():
+            if button.is_clicked(pos):
+                self._step(MAP_SIZE_ROW, 1 if size is MapSize.LARGE else -1)
         if self.random_button.is_clicked(pos):
             self.settings = replace(self.settings, seed=None)
         for i in range(len(ROWS)):
             if self._row_rect(i).collidepoint(pos):
                 self.selected_row = i
         return None
+
+    def _step(self, name: str, delta: int) -> None:
+        """Modifie un réglage. Changer de carte rend les cités-états que la précédente limitait."""
+        before, self.settings = self.settings, step(self.settings, name, delta)
+        if name == MAP_SIZE_ROW:
+            self.settings = replace(self.settings, city_states=self._city_states)
+        elif self.settings.city_states != before.city_states:
+            self._city_states = self.settings.city_states
 
     def _select(self, name: str) -> None:
         self.selected_row = [row for row, _ in ROWS].index(name)
@@ -194,6 +217,9 @@ class StartScreen:
             elif name == DIFFICULTY_ROW:
                 for j, button in enumerate(self.difficulty_buttons.values()):
                     button.set_position(x + j * (_LEVEL_WIDTH + 6), y)
+            elif name == MAP_SIZE_ROW:
+                for j, button in enumerate(self.map_size_buttons.values()):
+                    button.set_position(x + j * (_LEVEL_WIDTH + 6), y)
             else:
                 self.step_buttons[name, -1].set_position(x, y)
                 self.step_buttons[name, 1].set_position(x + _STEP_SIZE + _VALUE_WIDTH, y)
@@ -215,6 +241,8 @@ class StartScreen:
             self._draw_row(screen, i, name, label)
         for level, button in self.difficulty_buttons.items():
             button.set_active(level is self.settings.difficulty)
+        for size, button in self.map_size_buttons.items():
+            button.set_active(size is self.settings.map_size)
         for (name, delta), button in self.step_buttons.items():
             button.muted = step(self.settings, name, delta) == self.settings
         for button in self._buttons():
@@ -238,6 +266,8 @@ class StartScreen:
         if name == DIFFICULTY_ROW:
             if not self.settings.ai_kingdoms:
                 draw_text(screen, "Aucun royaume IA", C_TEXT_DIM, midleft=(x, rect.centery))
+            return
+        if name == MAP_SIZE_ROW:
             return
         if name == SEED_ROW:
             seed = self.settings.seed

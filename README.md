@@ -10,6 +10,15 @@ IHM avec pygame-ce
 
 Lancer le jeu avec `python run_project.py`.
 
+## Nouvelle partie
+
+L'écran de départ règle les royaumes, la difficulté, les cités-états, la seed et la taille de la carte :
+
+- **Grande** (par défaut) : jusqu'à 6 cités-états, 3 par défaut.
+- **Moyenne** : environ deux tiers des tuiles de la grande, et 2 cités-états au plus.
+
+La touche **R** relance une carte de la même taille. Une partie chargée garde la sienne.
+
 ## Affichage et recherche
 
 - **F6** coupe ou rétablit les animations des unités. Le jeu mémorise le choix.

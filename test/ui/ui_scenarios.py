@@ -45,7 +45,7 @@ from ui.renderer import RenderPipeline, View
 from ui.terrain import Terrain, PIXELS_PER_CELL
 from ui.world_image import WorldImage
 from ui.scale import SCALES, Display, logical_size
-from ui.start_screen import StartScreen
+from ui.start_screen import ROWS, StartScreen
 from ui.fonts import TITLE, text_width
 from ui.ui_manager import UIManager
 from ui.ui_utils import compute_tile_size, get_hovered_tile
@@ -1685,7 +1685,19 @@ def start_screen_with_the_mouse():
         for _ in range(high + 1):
             click(start.step_buttons[name, -1])
         assert getattr(start.settings, name) == low
-    start.settings = GameSettings(seed=12)
+    start = StartScreen(GameSettings(seed=12, city_states=5))
+    start.layout((gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT))
+    click(start.map_size_buttons[MapSize.MEDIUM])
+    assert start.settings == GameSettings(seed=12, city_states=2, map_size=MapSize.MEDIUM)
+    click(start.step_buttons["city_states", 1])  # sans effet : déjà au maximum
+    click(start.map_size_buttons[MapSize.MEDIUM])
+    assert start.settings.city_states == 2
+    click(start.map_size_buttons[MapSize.LARGE])
+    assert start.settings == GameSettings(seed=12, city_states=5)  # le choix précédent revient
+    click(start.map_size_buttons[MapSize.MEDIUM])
+    click(start.step_buttons["city_states", -1])
+    click(start.map_size_buttons[MapSize.LARGE])
+    assert start.settings.city_states == 1  # sauf s'il a été modifié entre-temps
     click(start.random_button)
     assert start.settings.seed is None
     assert click(start.start_button) == "start"
@@ -1702,6 +1714,7 @@ def start_screen_with_the_keyboard():
         [key(pygame.K_RIGHT), key(pygame.K_DOWN), key(pygame.K_LEFT)],
         [key(pygame.K_4, "4"), key(pygame.K_2, "2"), key(pygame.K_BACKSPACE)],
         [key(pygame.K_RIGHT), key(pygame.K_a, "a")],
+        [key(pygame.K_UP), key(pygame.K_UP), key(pygame.K_LEFT)],
         [key(pygame.K_RETURN)],
     ])
     original = pygame.event.get
@@ -1710,7 +1723,9 @@ def start_screen_with_the_keyboard():
         settings = StartScreen().run(screen, pygame.time.Clock())
     finally:
         pygame.event.get = original
-    assert settings == GameSettings(humans=2, ai_kingdoms=1, seed=4)
+    assert settings == GameSettings(
+        humans=2, ai_kingdoms=1, seed=4, map_size=MapSize.MEDIUM, city_states=2
+    )
 
 
 def start_screen_fits_in_the_default_window():
@@ -1723,7 +1738,7 @@ def start_screen_fits_in_the_default_window():
     rects = [button.rect for button in start._buttons()]
     assert all(start._panel.contains(rect) for rect in rects)
     assert all(rect.collidelist(rects[:i]) == -1 for i, rect in enumerate(rects))
-    assert not start._row_rect(3).colliderect(start.start_button.rect)
+    assert not start._row_rect(len(ROWS) - 1).colliderect(start.start_button.rect)
 
 
 def map_size_survives_new_games_and_reloads():
