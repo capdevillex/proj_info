@@ -11,6 +11,7 @@ from core.persistence import save_game, load_game
 from ui.animation import read_enabled, write_enabled
 from ui.camera import Camera
 from ui.end_screen import INPUT_EVENTS, EndScreen
+from ui.labels import unit_label
 from ui.renderer import RenderPipeline
 from ui import fonts
 from ui.start_screen import StartScreen
@@ -154,6 +155,19 @@ def _attack_tile(
             )
     if result["defender_killed"] or result["attacker_killed"]:
         unit_selector.deselect_unit()
+
+
+def _move_unit(ui_manager: UIManager, unit_selector: UnitSelector, tile_id: int) -> None:
+    """Déplace l'unité sélectionnée, et signale si un ennemi caché l'a arrêtée en chemin."""
+    unit = unit_selector.selected_unit
+    if not ui_manager.game_engine.move_unit(unit, tile_id):
+        return
+    unit_selector.deselect_unit()
+    if unit.tile_id != tile_id:
+        ui_manager.notifications.push(
+            f"{unit_label(unit.unit_type)} : déplacement arrêté par un ennemi jusque-là caché",
+            "danger",
+        )
 
 
 def _found_city(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector) -> None:
@@ -380,10 +394,7 @@ def main():
                                 )
                             # Sinon, essayer de se déplacer (tuile bleue)
                             else:
-                                if game_engine.move_unit(
-                                    unit_selector.selected_unit, hovered_tile.id
-                                ):
-                                    unit_selector.deselect_unit()
+                                _move_unit(ui_manager, unit_selector, hovered_tile.id)
 
                         renderer.clear_cache()  # Clear cache to update FoW/TI changes
 

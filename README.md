@@ -35,6 +35,13 @@ Les prix des unités incluent désormais des matériaux. Une quantité rouge sig
 - Quand un colon est sélectionné, les terres interdites sont hachurées : en gris (traits montants) à cause d'une de vos villes, en rouge (traits descendants) à cause d'une ville étrangère connue.
 - Finir le tour (bouton ou Espace) demande confirmation si un colon peut encore bouger et n'a pas bougé, ou si aucune recherche n'est en cours. Toute autre action annule la demande.
 
+## Zones de contrôle
+
+- Une unité armée contrôle les tuiles voisines : la terre depuis la terre, l'eau depuis l'eau. Un ennemi qui y entre s'arrête pour ce tour. Il peut attaquer, et repartir au tour suivant.
+- Un fort fait de même sur les terres voisines, même sans garnison, pour le royaume qui possède le territoire. De plus, une unité armée ne passe pas d'une tuile qu'il contrôle à une autre : elle contourne la zone, ou entre dans le fort s'il est vide. Tant qu'elle l'occupe, le fort est neutralisé. Une unité sans autre issue passe quand même.
+- Les avions ignorent ces zones. Ni eux ni les colons n'en exercent.
+- Quand une unité est sélectionnée, les tuiles contrôlées par les ennemis visibles portent des points (unité) ou de petites croix (fort), et leur infobulle dit qui les contrôle. Un ennemi caché par le brouillard n'est pas annoncé : il arrête l'unité en chemin.
+
 ## Économie
 
 - Un clic droit sur une tuile ouvre le menu de ce qu'on peut y faire (construire, gérer la ville, recruter, annexer), même si une unité s'y trouve. On ne recrute pas sur une tuile occupée. Déplacer et attaquer se font au clic gauche.

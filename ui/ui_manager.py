@@ -26,6 +26,7 @@ from core.systems.networks import Network, network_of
 from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
 from ui.city_panel import CityPanel
+from ui.control_marks import control_sections
 from ui.glyphs import draw_glyph, glyph
 from ui.handoff_screen import HandoffScreen
 from ui.inventory_panel import InventoryPanel
@@ -685,6 +686,7 @@ class UIManager:
             self.selected_unit,
             is_out_of_supply=lambda unit: self.renderer.is_out_of_supply(state, unit),
         )
+        sections += control_sections(state, self.hovered_tile, self.selected_unit)
         if self.selected_unit is not None and self.hovered_tile.id in self.attackable_tiles:
             sections += attack_sections(state, self.selected_unit, self.hovered_tile)
         return sections

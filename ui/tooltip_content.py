@@ -321,6 +321,9 @@ def construction_lines(state, construction_class, tile) -> tuple[Line, ...]:
         reduction = round((1 - Combat.FORT_DAMAGE_MODIFIER) * 100)
         lines.append((f"Dégâts subis sur la tuile : -{reduction} %", C_TEXT))
         lines.append(("Sans effet contre l'artillerie", C_TEXT_DIM))
+        lines.append(("Arrête les ennemis sur les terres voisines,", C_TEXT))
+        lines.append(("sans passage de l'une à l'autre", C_TEXT))
+        lines.append(("Neutralisé si un ennemi y entre", C_TEXT_DIM))
     else:
         produced = [
             f"{resource_label(name)} +{_number(amount)}"

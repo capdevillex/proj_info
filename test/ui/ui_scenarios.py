@@ -40,6 +40,7 @@ from core.systems.sea_routes import sea_reach
 from ui import main, ui_manager
 from ui.camera import Camera, world_to_screen
 from ui.city_sites import FOREIGN, OWN, hatch_codes
+from ui.control_marks import BY_FORT, BY_UNIT, mark_codes
 from ui.end_screen import EndScreen
 from ui.renderer import RenderPipeline, View
 from ui.terrain import Terrain, PIXELS_PER_CELL
@@ -52,7 +53,7 @@ from ui.ui_utils import compute_tile_size, get_hovered_tile
 from ui.view_mode import ViewMode
 from world.biome import Biome
 from world.city import City
-from world.construction import Construction, Port, Road
+from world.construction import Construction, Fort, Port, Road
 from world.resources import Resource
 from world.kingdom import Kingdom
 from world.selector import UnitSelector
@@ -1774,6 +1775,121 @@ def hatchings_differ_without_color():
         assert not (rising[step:, step:] == rising[:-step, :-step]).all()
 
 
+def _facing_a_soldier(game):
+    """Un cavalier du joueur et un soldat ennemi à trois tuiles, en terrain découvert."""
+    state, engine = game.state, game.engine
+    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    for unit in list(state.units):
+        engine.remove_unit(unit)
+    tiles = state.map.tiles
+    for tile in tiles.values():
+        tile.biome = Biome.PLAIN
+    width, height = state.map.width, state.map.height
+    center = min(tiles.values(), key=lambda t: abs(t.center[0] - width / 2) + abs(t.center[1] - height / 2))
+    start = next(t for t in sorted(tiles) if state.map.dist(center.id, t) == 3)
+    knight = engine.spawn_unit(UnitType.CAVALRY, start, 0)
+    foe = engine.spawn_unit(UnitType.SOLDIER, center.id, 1)
+    state.use_ti, state.discovered = True, (1 << max(tiles) + 1) - 1
+    state.use_fow = True
+    state.update_fow()
+    return knight, foe
+
+
+def _marked_tiles(game, selector):
+    """Dessine la carte et rend les tuiles portant des marques de zone de contrôle."""
+    marks = game.renderer._control_marks
+    marks._scaled = None
+    game.renderer.render(game.screen, game.state, game.camera, 2, None, 0.016, selector)
+    return set() if marks._scaled is None else set.union(*marks._sites)
+
+
+def enemy_zones_are_marked_and_explained():
+    """Marques et infobulle d'une zone de contrôle, seulement pour des ennemis visibles."""
+    game = Game()
+    state, engine, tiles = game.state, game.engine, game.state.map.tiles
+    knight, foe = _facing_a_soldier(game)
+    selector = UnitSelector()
+    around = tiles[foe.tile_id].neighbors
+    state.use_fow = False
+
+    def select(unit):
+        game.renderer.clear_cache()
+        selector.select_unit(unit, state)
+        game.ui.selected_unit = unit
+
+    def tooltip(tile_id):
+        game.ui.hovered_tile = tiles[tile_id]
+        return {s.title: [text for text, _ in s.lines] for s in game.ui._tooltip_sections((0, 0))}
+
+    select(knight)
+    assert _marked_tiles(game, selector) == around
+    text = tooltip(min(around))["Zone de contrôle"]
+    assert text == ["Soldat (Barbares)", "Y entrer arrête l'unité pour ce tour"]
+    assert "Zone de contrôle" not in tooltip(foe.tile_id)
+
+    # Un avion ignore les zones, et sans sélection rien n'est montré
+    far = max(tiles, key=lambda t: state.map.dist(foe.tile_id, t))
+    select(engine.spawn_unit(UnitType.PLANE, far, 0))
+    assert not _marked_tiles(game, selector)
+    assert "Zone de contrôle" not in tooltip(min(around))
+    selector.deselect_unit()
+    assert not _marked_tiles(game, selector)
+    engine.remove_unit(tiles[far].units[0])
+
+    # Dans le brouillard, ni marque, ni infobulle, ni tuile manquante ne trahissent l'ennemi
+    state.use_fow = True
+    state.update_fow()
+    select(knight)
+    assert not _marked_tiles(game, selector)
+    assert "Zone de contrôle" not in tooltip(min(around))
+    assert foe.tile_id in selector.get_reachable_tiles()
+
+    # Un fort se voit même sans sa garnison ; en longer l'enceinte est interdit
+    city = City("Bourg", 1, foe.tile_id, state)
+    state.add_city(city)
+    tiles[foe.tile_id].constructions.append(Fort(tiles[foe.tile_id]))
+    engine.remove_unit(foe)
+    select(knight)
+    assert _marked_tiles(game, selector) == around | {foe.tile_id}
+    assert tooltip(min(around))["Zone de contrôle"][0] == "Fort (Barbares)"
+    ring = next(t for t in around if tiles[t].neighbors & around)
+    engine.remove_unit(knight)
+    soldier = engine.spawn_unit(UnitType.SOLDIER, ring, 0)
+    soldier.max_distance = 1  # trop peu pour ressortir de la zone et y revenir
+    select(soldier)
+    barred = min(tiles[ring].neighbors & around)
+    assert barred not in selector.get_reachable_tiles()
+    assert "Pas de passage direct le long du fort" in tooltip(barred)["Zone de contrôle"]
+    assert tooltip(ring)["Zone de contrôle"][-1] == "On peut en repartir à chaque tour"
+
+
+def hidden_enemy_stops_and_is_announced():
+    """Arrêté par un ennemi caché, le joueur l'apprend à l'arrivée."""
+    game = Game()
+    state, tiles = game.state, game.state.map.tiles
+    knight, foe = _facing_a_soldier(game)
+    selector = UnitSelector()
+    selector.select_unit(knight, state)
+    main._move_unit(game.ui, selector, foe.tile_id)
+    assert knight.tile_id in tiles[foe.tile_id].neighbors
+    assert state.visibility >> foe.tile_id & 1
+    assert not selector.is_unit_selected()
+    assert "ennemi jusque-là caché" in game.ui.notifications.messages[-1][0]
+
+
+def control_marks_have_their_own_shapes():
+    """Points, croix et hachures se distinguent sans la couleur, même sur une carte réduite."""
+    for step in (1, 2):
+        dots, crosses = (
+            mark_codes(np.full((80, 80), kind, np.uint8), step=step) == 2 for kind in (BY_UNIT, BY_FORT)
+        )
+        hatches = hatch_codes(np.full((80, 80), OWN, np.uint8), step) == OWN
+        assert 0 < dots.mean() < crosses.mean() < 0.15
+        for marks in (dots, crosses):
+            assert not (marks == hatches).all()
+            assert (~marks).all(axis=1).any()  # des lignes vides entre les marques
+
+
 def research_shortcuts():
     """T ouvre le panneau, Échap ne ferme que lui, à travers la vraie boucle de jeu."""
     seen = []
@@ -2226,6 +2342,9 @@ SCENARIOS = {
         the_menu_finds_the_colon_of_a_stack,
         forbidden_sites_are_hatched_for_a_colon,
         hatchings_differ_without_color,
+        enemy_zones_are_marked_and_explained,
+        hidden_enemy_stops_and_is_announced,
+        control_marks_have_their_own_shapes,
         new_game_deselects_the_unit,
         start_screen_with_the_mouse,
         start_screen_with_the_keyboard,
