@@ -71,6 +71,7 @@ _CTX_CAT_GAP = 8  # espace de chaque côté du séparateur inter-catégorie
 _CTX_OUTER_PAD = 8  # padding haut/bas du menu
 _CTX_WIDTH = 210  # largeur du menu
 _CTX_INNER_PAD = 8  # padding gauche/droite intérieur
+_CTX_SCREEN_MARGIN = 4  # écart minimal avec les bords de la zone de carte
 
 _CAT_BUILD_COLOR = (70, 130, 180)  # bleu acier : construction
 _CAT_UNITS_COLOR = (180, 35, 45)  # vert        : unités
@@ -226,7 +227,7 @@ class UIManager:
         self._context_menu_tile: Tile | None = None
         self._context_menu_pos = (0, 0)
         self._context_menu_anchor_world: tuple[float, float] | None = None
-        # [(cat_name, cat_color, header_y, [(btn, action_type, payload, cost)])]
+        # [[cat_name, cat_color, (header_x, header_y), [(btn, action_type, payload, cost)]]]
         self._context_categories: list = []
         # Liste plate pour update/hit-test : (btn, action_type, payload, cost)
         self._context_all_btns: list = []
@@ -539,20 +540,13 @@ class UIManager:
         if not raw_cats:
             return
 
-        y = pos[1] + _CTX_OUTER_PAD
-        x0 = pos[0] + _CTX_INNER_PAD
         btn_w = _CTX_WIDTH - 2 * _CTX_INNER_PAD
-
-        for i, (cat_name, cat_color, items_data) in enumerate(raw_cats):
-            if i > 0:
-                y += _CTX_CAT_GAP * 2 + 1
-            header_y = y
-            y += _CTX_HEADER_H + _CTX_ITEM_GAP
+        for cat_name, cat_color, items_data in raw_cats:
             btns = []
             for action_type, payload, cost, label in items_data:
                 btn = Button(
-                    x=x0,
-                    y=y,
+                    x=0,
+                    y=0,
                     width=btn_w,
                     height=_CTX_ITEM_H,
                     text=label,
@@ -564,8 +558,8 @@ class UIManager:
                 entry = (btn, action_type, payload, cost)
                 btns.append(entry)
                 self._context_all_btns.append(entry)
-                y += _CTX_ITEM_H + _CTX_ITEM_GAP
-            self._context_categories.append([cat_name, cat_color, header_y, btns])
+            self._context_categories.append([cat_name, cat_color, (0, 0), btns])
+        self._layout_context_menu()
 
     def _get_city_owning_tile(self, tile_id: int):
         """Retourne la ville dont tile_id fait partie du territoire, ou None."""
@@ -627,28 +621,47 @@ class UIManager:
         """Author : Victor"""
         return [("buy_tile", (tile.id, city), _TILE_BUY_COST, "Annexer cette tuile")]
 
-    def _context_total_height(self) -> int:
-        """Author : Victor"""
-        if not self._context_categories:
-            return 0
-        h = _CTX_OUTER_PAD
-        for i, cat in enumerate(self._context_categories):
-            if i > 0:
-                h += _CTX_CAT_GAP * 2 + 1
-            h += _CTX_HEADER_H + _CTX_ITEM_GAP + len(cat[3]) * (_CTX_ITEM_H + _CTX_ITEM_GAP)
-        h += _CTX_OUTER_PAD
-        return h
+    @staticmethod
+    def _context_column_height(categories: list) -> int:
+        """Hauteur d'une colonne du menu contenant ces catégories, marges comprises."""
+        gaps = (len(categories) - 1) * (_CTX_CAT_GAP * 2 + 1)
+        items = sum(
+            _CTX_HEADER_H + _CTX_ITEM_GAP + len(cat[3]) * (_CTX_ITEM_H + _CTX_ITEM_GAP)
+            for cat in categories
+        )
+        return 2 * _CTX_OUTER_PAD + gaps + items
+
+    def _context_columns(self) -> list[list]:
+        """Répartit les catégories : une seule colonne, ou une chacune si la fenêtre est trop basse."""
+        categories = self._context_categories
+        available = self.screen_height - gc.STATUS_H - 2 * _CTX_SCREEN_MARGIN
+        if self._context_column_height(categories) <= available:
+            return [categories]
+        return [[cat] for cat in categories]
+
+    def _context_menu_size(self) -> tuple[int, int]:
+        """Dimensions (largeur, hauteur) du menu contextuel."""
+        columns = self._context_columns()
+        return len(columns) * _CTX_WIDTH, max(map(self._context_column_height, columns))
+
+    def _layout_context_menu(self) -> None:
+        """Place les bandeaux et les boutons du menu à partir de sa position courante."""
+        for i, categories in enumerate(self._context_columns()):
+            x = self._context_menu_pos[0] + i * _CTX_WIDTH
+            y = self._context_menu_pos[1] + _CTX_OUTER_PAD
+            for cat in categories:
+                cat[2] = (x, y)
+                y += _CTX_HEADER_H + _CTX_ITEM_GAP
+                for entry in cat[3]:
+                    entry[0].set_position(x + _CTX_INNER_PAD, y)
+                    y += _CTX_ITEM_H + _CTX_ITEM_GAP
+                y += _CTX_CAT_GAP * 2 + 1
 
     def _get_context_menu_rect(self) -> pygame.Rect | None:
         """Author : Victor"""
         if not self._context_categories:
             return None
-        return pygame.Rect(
-            self._context_menu_pos[0],
-            self._context_menu_pos[1],
-            _CTX_WIDTH,
-            self._context_total_height(),
-        )
+        return pygame.Rect(self._context_menu_pos, self._context_menu_size())
 
     def _compute_menu_screen_pos(self) -> tuple[int, int]:
         """Author : Victor"""
@@ -657,23 +670,16 @@ class UIManager:
         sx, sy = world_to_screen(wx, wy, self.camera.x, self.camera.y, self.camera.zoom)
         sx += 12
         sy += 12
-        h = self._context_total_height()
-        sx = max(gc.SIDEBAR_WIDTH + 4, min(sx, self.screen_width - _CTX_WIDTH - 4))
-        sy = max(4, min(sy, self.screen_height - gc.STATUS_H - h - 4))
+        w, h = self._context_menu_size()
+        margin = _CTX_SCREEN_MARGIN
+        sx = max(gc.SIDEBAR_WIDTH + margin, min(sx, self.screen_width - w - margin))
+        sy = max(margin, min(sy, self.screen_height - gc.STATUS_H - h - margin))
         return (sx, sy)
 
     def _update_context_buttons_pos(self) -> None:
         """Author : Victor"""
-        new_pos = self._compute_menu_screen_pos()
-        if new_pos == self._context_menu_pos:
-            return
-        dx = new_pos[0] - self._context_menu_pos[0]
-        dy = new_pos[1] - self._context_menu_pos[1]
-        self._context_menu_pos = new_pos
-        for cat in self._context_categories:
-            cat[2] += dy
-            for entry in cat[3]:
-                entry[0].set_position(entry[0].rect.x + dx, entry[0].rect.y + dy)
+        self._context_menu_pos = self._compute_menu_screen_pos()
+        self._layout_context_menu()
 
     def close_construction_menu(self):
         """Author : Victor"""
@@ -709,22 +715,17 @@ class UIManager:
         if not self._context_menu_visible or not self._context_categories:
             return
 
-        pos = self._context_menu_pos
-        bg_rect = pygame.Rect(pos[0], pos[1], _CTX_WIDTH, self._context_total_height())
+        bg_rect = self._get_context_menu_rect()
         _draw_panel(screen, bg_rect, bg=C_PANEL_BG2, border=C_BORDER_LIT)
 
-        for i, cat in enumerate(self._context_categories):
-            cat_name, cat_color, header_y, btns = cat[0], cat[1], cat[2], cat[3]
-
-            # Séparateur inter-catégorie
-            if i > 0:
+        for cat_name, cat_color, (header_x, header_y), btns in self._context_categories:
+            # Séparateur avec la catégorie du dessus
+            if header_y > bg_rect.y + _CTX_OUTER_PAD:
                 sep_y = header_y - _CTX_CAT_GAP - 1
-                pygame.draw.line(
-                    screen, C_BORDER, (pos[0] + 6, sep_y), (pos[0] + _CTX_WIDTH - 6, sep_y), 1
-                )
+                _draw_separator(screen, header_x + 6, sep_y, header_x + _CTX_WIDTH - 6)
 
             # Bandeau coloré de catégorie
-            hdr_rect = pygame.Rect(pos[0] + 2, header_y, _CTX_WIDTH - 4, _CTX_HEADER_H)
+            hdr_rect = pygame.Rect(header_x + 2, header_y, _CTX_WIDTH - 4, _CTX_HEADER_H)
             pygame.draw.rect(screen, cat_color, hdr_rect, border_radius=2)
             lbl = self._fnt_tiny.render(cat_name.upper(), True, C_TEXT_BRIGHT)
             screen.blit(lbl, (hdr_rect.x + 6, hdr_rect.y + (_CTX_HEADER_H - lbl.get_height()) // 2))

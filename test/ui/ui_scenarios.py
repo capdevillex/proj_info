@@ -269,6 +269,27 @@ def supply_is_computed_once_per_action():
     assert not game.renderer.is_out_of_supply(game.state, lost)
 
 
+def menu_fits_in_the_default_window():
+    """Même complet, le menu tient dans la fenêtre par défaut, et suit son agrandissement."""
+    game = Game()
+    city = game.found_player_city()
+    game.ui.update_positions(gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT)
+    game.ui.open_construction_menu(game.state.map.tiles[city.center_tile_id])
+    assert len(game.ui._context_categories) == 2
+    map_area = pygame.Rect(
+        gc.SIDEBAR_WIDTH, 0, gc.SCREEN_WIDTH - gc.SIDEBAR_WIDTH, gc.SCREEN_HEIGHT - gc.STATUS_H
+    )
+    rect = game.ui._get_context_menu_rect()
+    assert map_area.contains(rect)
+    buttons = [entry[0].rect for entry in game.ui._context_all_btns]
+    assert all(rect.contains(button) for button in buttons)
+    assert all(button.collidelist(buttons[:i]) == -1 for i, button in enumerate(buttons))
+
+    game.ui.update_positions(*SCREEN_SIZE)
+    game.ui.update((0, 0), 0.016)
+    assert len({entry[0].rect.x for entry in game.ui._context_all_btns}) == 1
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -286,6 +307,7 @@ SCENARIOS = {
         end_screen_is_modal_until_the_player_continues,
         end_screen_texts_fit_in_the_panel,
         supply_is_computed_once_per_action,
+        menu_fits_in_the_default_window,
     )
 }
 
