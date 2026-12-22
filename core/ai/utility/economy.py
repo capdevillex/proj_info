@@ -75,7 +75,7 @@ class Economy:
         self.view = view
         self.weights = weights
         self.colon_sites: Dict[int, int] = {}  # id du colon -> site visé
-        self._refused: Set[int] = set()  # tuiles dont l'annexion a échoué : territoire inconnu
+        self._refused: Set[int] = set()  # tuiles où annexer ou fonder a échoué : ville inconnue
 
     @property
     def gold(self) -> float:
@@ -254,7 +254,8 @@ class Economy:
         distances = view.hops(origins, radius, lambda t: t in view.known and t not in view.enemies)
         centers = [c.center_tile_id for c in view.cities]
         centers += list(view.foreign_cities) + list(self.colon_sites.values())
-        excluded = set(view.hops(centers, self.weights["spacing"] - 1))
+        spacing = max(gc.CITY_MIN_SPACING, self.weights["spacing"])
+        excluded = set(view.hops(centers, spacing - 1))
         excluded.update(view.hops([u.tile_id for u in view.armed_enemies()], DANGER_RADIUS))
         excluded.update(self._taken)
         return {
@@ -389,8 +390,11 @@ class Economy:
         self.colon_sites[unit.id] = site.tile_id
         if unit.tile_id != site.tile_id:
             view.step(unit, self._colon_field(site.tile_id))
-        if unit.tile_id == site.tile_id and view.engine.found_city(unit):
+        if unit.tile_id == site.tile_id:
             del self.colon_sites[unit.id]
-            view.refresh()
+            if view.engine.found_city(unit):
+                view.refresh()
+            else:  # une ville que le royaume n'a pas encore vue est trop proche
+                self._refused.add(site.tile_id)
             self._occupy(site.tile_id)
         return True

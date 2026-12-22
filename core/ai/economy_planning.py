@@ -400,7 +400,6 @@ class EconomyMixin:
             if unit.tile_id != site:
                 self.step_towards(unit, [site])
             if unit.tile_id == site:
-                self.engine.found_city(unit)
+                self.found_city(unit)
                 self._claimed_sites.pop(unit.id, None)
-                self.observe()
         self._playing_colon = None

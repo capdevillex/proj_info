@@ -76,6 +76,15 @@ class TestColon:
         first, second = engine.state.get_cities_by_owner(1)[:2]
         assert engine.state.map.dist(first.center_tile_id, second.center_tile_id) >= CITY_SPACING
 
+    def test_gives_up_a_refused_site(self, monkeypatch):
+        engine, ai = make_game()
+        engine.spawn_unit(UnitType.COLON, 3 * W + 5, owner=1)
+        refused = []
+        monkeypatch.setattr(engine, "found_city", lambda unit: refused.append(unit.tile_id) or False)
+        for _ in range(12):
+            engine.end_turn()
+        assert len(refused) == len(set(refused)) > 1
+
     def test_does_not_found_at_sea(self):
         water = set(range(W * H)) - {0, 1, W, W + 1}
         engine, ai = make_game(make_grid_map(W, H, water=water))

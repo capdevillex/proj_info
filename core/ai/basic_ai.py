@@ -29,7 +29,8 @@ from world.unit import UNIT_CLASS_MAP, UnitType
 DEFAULT_PARAMS = {"aggression": 0.5, "exploration": 0.5, "expansion": 0.5, "defense": 0.5}
 
 # Colonisation
-CITY_SPACING = 5  # distance minimale (en tuiles) entre deux centres de ville
+# Distance minimale (en tuiles) entre deux centres de ville, au moins celle du moteur
+CITY_SPACING = max(5, gc.CITY_MIN_SPACING)
 SITE_RADIUS = 2  # rayon évalué autour d'un emplacement de ville
 SITE_MAX_TRAVEL = 14  # trajet maximal d'un colon, en points de mouvement
 SITE_TRAVEL_PENALTY = 0.15  # perte d'intérêt d'un site par point de trajet
@@ -95,6 +96,7 @@ class BasicAI(BaseAI):
         # Mémoire entre les tours
         self.known_cities: Dict[int, int] = {}  # centre -> propriétaire, tel que vu en dernier
         self._colon_first_turn: Dict[int, int] = {}  # id du colon -> tour de première activité
+        self._refused_sites: Set[int] = set()  # fondation refusée : une ville inconnue est proche
 
         # Contexte du tour en cours
         self.state = None
@@ -353,8 +355,13 @@ class BasicAI(BaseAI):
         if site != unit.tile_id:
             self.step_towards(unit, [site])
         if site == unit.tile_id:
-            self.engine.found_city(unit)
-            self.observe()
+            self.found_city(unit)
+
+    def found_city(self, unit) -> None:
+        """Fonde une ville sur place, ou retient que le moteur y refuse toute fondation."""
+        if not self.engine.found_city(unit):
+            self._refused_sites.add(unit.tile_id)
+        self.observe()
 
     def best_city_site(self, origins: List[int], nearest: bool = False) -> Optional[int]:
         """Meilleur emplacement de ville connu et accessible à un colon depuis origins.
@@ -402,7 +409,7 @@ class BasicAI(BaseAI):
         for city in self.state.cities:
             if city.center_tile_id in self.known_cities:
                 near.update(t for t in city.tile_ids if t in self.known)
-        return near
+        return near | self._refused_sites
 
     # ---------- Unités militaires ----------
 

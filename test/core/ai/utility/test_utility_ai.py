@@ -83,7 +83,7 @@ class TestEconomy:
         )
 
     def test_never_founds_a_city_at_sea_nor_on_a_territory(self):
-        engine, ai = make_game(spacing=2)
+        engine, ai = make_game(spacing=2)  # la règle du moteur prime sur un poids trop faible
         add_city(engine.state, 1, 0)
         for _ in range(40):
             set_gold(engine, 40)
@@ -92,7 +92,17 @@ class TestEconomy:
         assert len(owned) > 3
         for a in owned:
             for b in owned:
-                assert a is b or engine.state.map.dist(a.center_tile_id, b.center_tile_id) >= 2
+                assert a is b or engine.state.map.dist(a.center_tile_id, b.center_tile_id) >= gc.CITY_MIN_SPACING
+
+    def test_gives_up_a_refused_site(self, monkeypatch):
+        """Une ville encore inconnue peut interdire un site : le colon en cherche un autre."""
+        engine, ai = make_game()
+        engine.spawn_unit(UnitType.COLON, 3 * W + 5, owner=1)
+        refused = []
+        monkeypatch.setattr(engine, "found_city", lambda unit: refused.append(unit.tile_id) or False)
+        for _ in range(12):
+            engine.end_turn()
+        assert len(refused) == len(set(refused)) > 1
 
     def test_spacing_is_respected(self):
         engine, ai = make_game(spacing=4)
