@@ -4,7 +4,8 @@ UIManager - Design stratégique sombre, style 4X.
 Layout :
   - Sidebar gauche rétractable, ressources du joueur
   - Barre de statut bas gauche, infos tuile survolée
-  - Boutons action haut gauche, placement, etc.
+  - Boutons action haut gauche, recherche, placement, etc.
+  - Arbre des technologies, par-dessus la carte (touche T)
   - Bouton "Fin du tour" bas droite (grand, bien visible)
   - Indicateur tour / joueur , coin haut droit
 """
@@ -18,6 +19,7 @@ from ui.button import Button
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
+from core.systems.research import Research
 from ui.camera import Camera, world_to_screen
 from ui.labels import resource_label, unit_label
 from ui.notifications import Notifications
@@ -25,6 +27,7 @@ from ui.palette import (
     C_BLUE_ACC,
     C_BORDER,
     C_BORDER_LIT,
+    C_GOLD,
     C_GREEN,
     C_PANEL_BG,
     C_PANEL_BG2,
@@ -34,6 +37,13 @@ from ui.palette import (
     C_TEXT,
 )
 from ui.renderer import RenderPipeline
+from ui.research_panel import (
+    ResearchPanel,
+    estimated_turns,
+    remaining_science,
+    technology_section,
+    turns_label,
+)
 from ui.sprites import load_sprite, resize
 from ui.status_bar import fit_hints, status_hints, tile_segments
 from ui.tooltip import Tooltip
@@ -97,8 +107,9 @@ _TILE_BUY_COST = gc.TILE_BUY_COST
 # --- Boutons de la sidebar ---
 _SIDE_BTN_X = 12
 _SIDE_BTN_W = gc.SIDEBAR_WIDTH - 2 * _SIDE_BTN_X
-_SIDE_BTN_H = 26
-_SIDE_BTN_PITCH = 32  # écart vertical : 5 rangées tiennent dans la fenêtre par défaut
+_SIDE_BTN_H = 24
+_SIDE_BTN_PITCH = 28  # écart vertical : la recherche et 5 rangées tiennent à 888x500
+_RESEARCH_BTN_H = 36  # bouton de recherche, sur deux lignes
 _SIDE_BTN_GAP = 6  # espace entre deux boutons d'une même rangée
 
 
@@ -172,6 +183,8 @@ class UIManager:
             )
 
         half_w = (_SIDE_BTN_W - _SIDE_BTN_GAP) // 2
+        self.research_button = sidebar_button("", is_toggleable=False)
+        self.research_button.set_size(_SIDE_BTN_W, _RESEARCH_BTN_H)
         self.view_mode_button = sidebar_button("", is_toggleable=False)
         self.placement_button = sidebar_button("Placer un allié")
         self.placement_button_enn = sidebar_button("Placer un ennemi")
@@ -222,6 +235,7 @@ class UIManager:
         self.attackable_tiles = set()  # et l'issue prévue de ses attaques
         self.tooltip = Tooltip(self._fnt_normal, self._fnt_tiny)
         self.notifications = Notifications(self._fnt_tiny)
+        self.research_panel = ResearchPanel()
         self.fps_value = 60.0
 
         # --- Surface de fond de la sidebar (statique entre fin de tour et resize) ---
@@ -323,8 +337,8 @@ class UIManager:
     def _sidebar_buttons(self) -> list:
         """Boutons de la sidebar disponibles dans le mode courant."""
         if self.view_mode is ViewMode.ADMIN:
-            return [self.view_mode_button, *self._admin_buttons]
-        return [self.view_mode_button]
+            return [self.research_button, self.view_mode_button, *self._admin_buttons]
+        return [self.research_button, self.view_mode_button]
 
     def load_resource_images(self):
         """
@@ -356,6 +370,7 @@ class UIManager:
 
         # Boutons dans la sidebar
         btn_x = _SIDE_BTN_X
+        self.research_button.set_position(btn_x, self._resource_section_end() + 20)
         self.view_mode_button.set_position(btn_x, self._sidebar_action_y(0))
         self.placement_button.set_position(btn_x, self._sidebar_action_y(1))
         self.placement_button_enn.set_position(btn_x, self._sidebar_action_y(2))
@@ -364,6 +379,8 @@ class UIManager:
         self.toogle_TI_button.set_position(
             self.toogle_fow_button.rect.right + _SIDE_BTN_GAP, self._sidebar_action_y(4)
         )
+
+        self.research_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
 
         # Fin du tour, bas droite
         self.next_turn_button.set_position(
@@ -386,7 +403,7 @@ class UIManager:
         Y pour les boutons d'action dans la sidebar.
         Author : Victor
         """
-        base_y = self._resource_section_end() + 20
+        base_y = self._resource_section_end() + 20 + _RESEARCH_BTN_H + 4
         return base_y + index * _SIDE_BTN_PITCH
 
     def _resource_section_end(self):
@@ -458,11 +475,15 @@ class UIManager:
         # Boutons : hover + active state changent à chaque frame
         for button in self._sidebar_buttons():
             button.draw(screen)
+        self._draw_research_status(screen)
         self.next_turn_button.draw(screen)
         self.quit_button.draw(screen)
 
         # Menu contextuel, au-dessus des boutons qu'il peut recouvrir
         self._draw_context_menu(screen)
+
+        # Arbre des technologies, par-dessus la carte et ses boutons
+        self.research_panel.draw(screen, self.game_engine.state, mouse_pos)
 
         # Notifications, en haut de la carte, à gauche de l'indicateur de tour
         self.notifications.draw(
@@ -490,6 +511,9 @@ class UIManager:
         entry = self._hovered_menu_entry(mouse_pos)
         if entry is not None:
             return ("menu", self._context_menu_tile.id, entry[0].text)
+        tech_id = self.research_panel.tech_at(mouse_pos)
+        if tech_id is not None:
+            return ("tech", tech_id)
         # Ne pas masquer le menu ouvert avec l'infobulle des tuiles voisines
         if self._context_menu_visible or self.is_mouse_over_ui(mouse_pos):
             return None
@@ -510,9 +534,13 @@ class UIManager:
                     self._context_menu_tile,
                 )
             return [cost_section(btn.text, cost, self._get_resources(), extra)]
+        state = self.game_engine.state
+        tech_id = self.research_panel.tech_at(mouse_pos)
+        if tech_id is not None:
+            kingdom = state.get_kingdom(state.current_player)
+            return [technology_section(state, kingdom, TECH_TREE[tech_id])]
         if self.hovered_tile is None:
             return []
-        state = self.game_engine.state
         sections = hover_sections(
             state,
             self.hovered_tile,
@@ -813,6 +841,37 @@ class UIManager:
         val_surf = self._fnt_big.render(val_text, True, val_color)
         screen.blit(val_surf, (panel_w - val_surf.get_width() - 12, y + 6))
 
+    def _draw_research_status(self, screen):
+        """Écrit la recherche en cours et sa progression sur le bouton de recherche."""
+        state = self.game_engine.state
+        kingdom = state.get_kingdom(state.current_player)
+        rect = self.research_button.rect
+        tech = TECH_TREE.get(kingdom.current_research)
+        if tech is not None:
+            science = Research.science_per_turn(state, kingdom.kingdom_id)
+            turns = estimated_turns(remaining_science(kingdom, tech), science)
+            texts = (turns_label(turns), tech.name, f"{int(kingdom.research_progress)}/{tech.cost}")
+            color = C_TEXT_BRIGHT
+        elif Research.available(kingdom):
+            texts, color = ("", "Aucune en cours !", ""), C_GOLD
+        else:
+            texts, color = ("", "Arbre terminé", ""), C_GREEN
+
+        # (texte, couleur, ligne, aligné à droite)
+        for text, text_color, line, to_right in (
+            ("Recherche (T)", C_TEXT, 0, False),
+            (texts[0], C_TEXT_DIM, 0, True),
+            (texts[1], color, 1, False),
+            (texts[2], C_BLUE_ACC, 1, True),
+        ):
+            surf = self._fnt_tiny.render(text, True, text_color)
+            x = rect.right - 6 - surf.get_width() if to_right else rect.x + 6
+            screen.blit(surf, (x, rect.y + 2 + line * 15))
+        if tech is not None:
+            ratio = min(1.0, kingdom.research_progress / tech.cost)
+            bar = pygame.Rect(rect.x, rect.bottom - 3, int(rect.width * ratio), 3)
+            pygame.draw.rect(screen, C_BLUE_ACC, bar)
+
     #  Barre de statut
     def _draw_status_bar(self, screen, cw, sw, sh, selected_unit_type):
         """
@@ -907,6 +966,11 @@ class UIManager:
         cw = int(self._sidebar_cur_w)
         sh = self.screen_height
 
+        # Arbre des technologies : dessiné au-dessus de tout le reste
+        if self.research_panel.contains(mouse_pos):
+            self._click_research_panel(mouse_pos)
+            return "research_panel"
+
         # Menu contextuel, en premier car il est dessiné au-dessus des boutons
         if self._context_menu_visible:
             menu_rect = self._get_context_menu_rect()
@@ -925,6 +989,10 @@ class UIManager:
             else:
                 self._context_menu_visible = False
 
+        if self.research_button.is_clicked(mouse_pos):
+            self.toggle_research_panel()
+            return "research_panel"
+
         # Bouton de point de vue Joueur / Admin
         if self.view_mode_button.is_clicked(mouse_pos):
             return "toggle_view_mode"
@@ -940,7 +1008,27 @@ class UIManager:
         if self.quit_button.is_clicked(mouse_pos):
             return "quit"
 
+        # Cliquer sur la carte autour du panneau le ferme, sans agir sur la carte
+        if self.research_panel.visible and not self._is_over_fixed_ui(mouse_pos):
+            self.research_panel.close()
+            return "research_panel"
+
         return None
+
+    def toggle_research_panel(self) -> None:
+        """Ouvre ou ferme l'arbre des technologies."""
+        self.close_construction_menu()
+        self.research_panel.toggle()
+
+    def _click_research_panel(self, mouse_pos) -> None:
+        """Lance la recherche cliquée si elle est disponible, ou ferme le panneau."""
+        if self.research_panel.is_on_close_button(mouse_pos):
+            self.research_panel.close()
+            return
+        tech_id = self.research_panel.tech_at(mouse_pos)
+        if tech_id is not None:
+            # Le moteur refuse les technologies acquises ou verrouillées
+            self.game_engine.start_research(self.game_engine.state.current_player, tech_id)
 
     def _handle_admin_click(self, mouse_pos) -> bool:
         """Traite un clic sur les boutons du mode Admin, True si l'un d'eux est touché."""
@@ -970,9 +1058,14 @@ class UIManager:
 
     def is_mouse_over_ui(self, mouse_pos):
         """
-        Retourne True si la souris est sur un élément d'interface.
+        Retourne True si la souris est sur un élément d'interface, ou si l'arbre des
+        technologies est ouvert : il bloque toute la carte.
         Author : Victor
         """
+        return self.research_panel.visible or self._is_over_fixed_ui(mouse_pos)
+
+    def _is_over_fixed_ui(self, mouse_pos):
+        """Comme is_mouse_over_ui, sans tenir compte de l'arbre des technologies."""
         cw = int(self._sidebar_cur_w)
         sh = self.screen_height
 

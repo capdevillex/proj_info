@@ -32,6 +32,7 @@ def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
         return [
             f"1-7 : type placé ({unit_name})",
             "F1 : mode Joueur",
+            "T : recherche",
             "Échap : désélectionner",
             "R : nouvelle carte",
             "F5/F9 : sauver/charger",
@@ -39,6 +40,7 @@ def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
     return [
         "Clic droit : actions",
         "Espace : fin du tour",
+        "T : recherche",
         "F1 : mode Admin",
         "Échap : désélectionner",
         "R : nouvelle carte",

@@ -194,7 +194,7 @@ def main():
                     except Exception as e:
                         print(f" --- Erreur de chargement : {e} --- ")
 
-            if event.type == pygame.MOUSEWHEEL:
+            if event.type == pygame.MOUSEWHEEL and not ui_manager.research_panel.visible:
                 camera.apply_zoom(pygame.mouse.get_pos(), event.y)
 
             # Entrées joueur verrouillées pendant le tour IA
@@ -217,8 +217,13 @@ def main():
                 if event.key in (pygame.K_7, pygame.K_KP7):
                     selected_unit_type = getattr(UnitType, "ARTILLERY", selected_unit_type)
                 if event.key == pygame.K_ESCAPE:
-                    unit_selector.deselect_unit()
-                    ui_manager.close_construction_menu()
+                    if ui_manager.research_panel.visible:
+                        ui_manager.research_panel.close()
+                    else:
+                        unit_selector.deselect_unit()
+                        ui_manager.close_construction_menu()
+                if event.key == pygame.K_t:
+                    ui_manager.toggle_research_panel()
                 if event.key == pygame.K_F1:
                     _toggle_view_mode(ui_manager, unit_selector)
 

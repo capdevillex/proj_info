@@ -387,6 +387,101 @@ def completed_research_is_announced():
     assert not game.ui.notifications.messages
 
 
+def _card_center(game, tech_id):
+    """Centre, à l'écran, de la carte d'une technologie."""
+    panel = game.ui.research_panel
+    return panel._cards[tech_id].move(panel.rect.topleft).center
+
+
+def research_panel_starts_available_research():
+    """Un clic lance une technologie disponible, et aucune autre."""
+    game = Game()
+    kingdom = game.state.kingdoms[0]
+    assert game.click(game.ui.research_button.rect.center) == "research_panel"
+    assert game.ui.research_panel.visible
+    assert game.click(_card_center(game, "armures")) == "research_panel"
+    assert kingdom.current_research is None
+    game.click(_card_center(game, "forge"))
+    assert kingdom.current_research == "forge"
+    game.draw()
+    game.hover(_card_center(game, "tactique"))
+    assert game.ui.tooltip.visible
+    game.ui.draw(game.screen, UnitType.SOLDIER, _card_center(game, "tactique"))
+
+
+def research_panel_blocks_the_map():
+    """Panneau ouvert, aucun clic n'atteint la carte ; un clic à côté le ferme."""
+    game = Game()
+    outside = (game.ui.research_panel.rect.x - 4, 300)
+    assert not game.ui.is_mouse_over_ui(outside)
+    game.ui.toggle_research_panel()
+    assert game.ui.is_mouse_over_ui(outside)
+    assert game.click(outside) == "research_panel"
+    assert not game.ui.research_panel.visible
+    game.ui.toggle_research_panel()
+    panel = game.ui.research_panel
+    assert game.click(panel._close_rect.move(panel.rect.topleft).center) == "research_panel"
+    assert not panel.visible
+    # dans une grande fenêtre, le bouton de fin de tour reste à découvert et utilisable
+    game.ui.update_positions(1920, 1080)
+    game.ui.toggle_research_panel()
+    assert game.click(game.ui.next_turn_button.rect.center) == "next_turn"
+    assert panel.visible
+
+
+def research_panel_fits_every_window():
+    """Les cartes et les boutons tiennent dans la zone de carte, sans se chevaucher."""
+    game = Game()
+    panel = game.ui.research_panel
+    for width, height in ((gc.SCREEN_WIDTH, gc.SCREEN_HEIGHT), SCREEN_SIZE, (1920, 1080)):
+        game.ui.update_positions(width, height)
+        area = pygame.Rect(gc.SIDEBAR_WIDTH, 0, width - gc.SIDEBAR_WIDTH, height - gc.STATUS_H)
+        assert area.contains(panel.rect)
+        cards = list(panel._cards.values())
+        inside = pygame.Rect((0, 0), panel.rect.size)
+        assert all(inside.contains(card) for card in cards)
+        assert all(card.collidelist(cards[:i]) == -1 for i, card in enumerate(cards))
+        # quatre lignes de texte au plus : nom, effet sur deux lignes, état
+        assert min(card.height for card in cards) >= 56
+        buttons = [game.ui.research_button, game.ui.view_mode_button, *game.ui._admin_buttons]
+        rects = [button.rect for button in buttons]
+        assert all(rect.bottom <= height - gc.STATUS_H for rect in rects)
+        assert all(rect.collidelist(rects[:i]) == -1 for i, rect in enumerate(rects))
+
+
+def research_shortcuts():
+    """T ouvre le panneau, Échap ne ferme que lui, à travers la vraie boucle de jeu."""
+    def key(code):
+        return [pygame.event.Event(pygame.KEYDOWN, key=code)]
+
+    game = Game()  # petite carte, pour ne pas en générer une grande
+    managers, seen = [], []
+    originals = main.UIManager, main._setup_game, pygame.event.get
+
+    class SpyManager(main.UIManager):
+        def __init__(self, *args):
+            super().__init__(*args)
+            managers.append(self)
+
+    frames = iter([
+        key(pygame.K_t), key(pygame.K_ESCAPE), key(pygame.K_t), key(pygame.K_t),
+        [pygame.event.Event(pygame.QUIT)],
+    ])
+
+    def scripted_events():
+        if managers:
+            seen.append(managers[0].research_panel.visible)
+        return next(frames)
+
+    main.UIManager, pygame.event.get = SpyManager, scripted_events
+    main._setup_game = lambda seed: (game.state, game.engine)
+    try:
+        main.main()
+    finally:
+        main.UIManager, main._setup_game, pygame.event.get = originals
+    assert seen == [False, True, False, True, False]
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -410,6 +505,10 @@ SCENARIOS = {
         splash_damage_is_displayed,
         attack_preview_in_the_tooltip,
         completed_research_is_announced,
+        research_panel_starts_available_research,
+        research_panel_blocks_the_map,
+        research_panel_fits_every_window,
+        research_shortcuts,
     )
 }
 
