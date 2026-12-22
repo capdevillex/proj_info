@@ -20,9 +20,10 @@ CITY_STATE_RADIUS = 2  # les cités-états ne sortent pas de chez elles
 ENGAGE_RADIUS = 9  # au-delà, aucune unité ne peut frapper ce tour-ci
 CAPTURE_RADIUS = 10  # plus long déplacement possible en un tour, route et technologies comprises
 SCOUT_SPREAD = 6  # écart entre les zones confiées à deux éclaireurs
+SPARE_SCOUTS = 2  # unités interrogées en plus, si les premières ne trouvent rien à explorer
 SCOUT_MIN_HP = 0.4  # un éclaireur trop affaibli rentre
 FIRST_SCOUT_INCOME = 4  # avant, l'entretien d'une seule unité étouffe l'économie
-MAX_ARMY = 60  # borne le temps de calcul
+MAX_ARMY = 45  # borne le temps de calcul
 MAX_FRONTS = 3  # sièges menés de front
 SIEGE_RADIUS = 6  # défenseurs comptés autour d'une ville visée
 MUSTER_DISTANCE = 3.0  # distance de la base sous laquelle une unité attend
@@ -158,6 +159,10 @@ class Military:
         empty = {c for c, memory in view.foreign_cities.items() if not memory.defended}
         if not unit.can_move() or empty.isdisjoint(view.near(unit.tile_id, CAPTURE_RADIUS)):
             return False
+        # Le champ est partagé par toute l'armée : il évite de calculer la zone d'accès de chacun
+        points = unit.max_distance + view.movement_bonus
+        if view.field(empty, unit.unit_type).get(unit.tile_id, math.inf) > points:
+            return False
         return any(view.move(unit, center) for center in sorted(view.reach(unit) & empty))
 
     def strike(self, unit, hold: bool = False) -> bool:
@@ -197,7 +202,9 @@ class Military:
 
     def _scouts(self, free: dict) -> None:
         view, left = self.view, int(self.weights["scouts"])
-        for unit in sorted(free.values(), key=lambda u: (-u.hp / u.BASE_HP, u.id)):
+        volunteers = sorted(free.values(), key=lambda u: (-u.hp / u.BASE_HP, u.id))
+        # Quand il n'y a plus rien d'accessible à découvrir, inutile d'interroger toute l'armée
+        for unit in volunteers[:left + SPARE_SCOUTS]:
             if left <= 0 or unit.hp < SCOUT_MIN_HP * unit.BASE_HP:
                 return
             if self.explore(unit):
