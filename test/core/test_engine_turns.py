@@ -74,3 +74,12 @@ def test_end_round_resets_units(engine):
     unit.has_moved = unit.has_attacked = True
     engine.end_turn()
     assert not unit.has_moved and not unit.has_attacked
+
+
+def test_player_terra_incognita_does_not_block_ai_units(engine):
+    engine.state.use_ti = True
+    enemy = engine.spawn_unit(UnitType.SOLDIER, 0, owner=1)
+    mine = engine.spawn_unit(UnitType.SOLDIER, 15, owner=0)
+    engine.state.discovered = 0
+    assert not engine.move_unit(mine, 14)
+    assert engine.move_unit(enemy, 1)

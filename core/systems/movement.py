@@ -279,7 +279,12 @@ class Movement:
                 if movement_cost == 0:
                     continue
 
-                if game_state.use_ti and not (game_state.discovered & (1 << tile_id)):
+                # La terra incognita affichée est celle du joueur : elle ne borne pas les IA
+                if (
+                    game_state.use_ti
+                    and unit.owner == game_state.current_player
+                    and not (game_state.discovered & (1 << tile_id))
+                ):
                         continue
 
                 # On ne dépasse pas le mouvement max
