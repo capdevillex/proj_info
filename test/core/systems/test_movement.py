@@ -353,3 +353,23 @@ class TestTerrainAffinity:
     def test_plane_ignores_terrain(self):
         state = make_chain(Biome.PLAIN, Biome.WATER, Biome.MOUNTAIN)
         assert Movement.get_reachable_tiles(state, Plane(tile_id=0)) == {1, 2}
+
+
+#  Tuiles occupées sur le trajet
+
+class TestOccupiedTilesOnTheWay:
+    def test_cannot_cross_enemy(self, mock_game_state):
+        mock_game_state.map.tiles[1].add_unit(Soldier(tile_id=1, owner=1))
+        u = Soldier(tile_id=0, owner=0)
+        assert Movement.get_reachable_tiles(mock_game_state, u) == set()
+        assert Movement.calculate_movement_cost_to_tile(mock_game_state.map, u, 2) == -1
+
+    def test_can_cross_ally_but_not_stop_on_it(self, mock_game_state):
+        mock_game_state.map.tiles[1].add_unit(Soldier(tile_id=1, owner=0))
+        u = Soldier(tile_id=0, owner=0)
+        assert Movement.get_reachable_tiles(mock_game_state, u) == {2, 3}
+
+    def test_plane_flies_over_enemy(self, mock_game_state):
+        mock_game_state.map.tiles[1].add_unit(Soldier(tile_id=1, owner=1))
+        u = Plane(tile_id=0, owner=0)
+        assert 2 in Movement.get_reachable_tiles(mock_game_state, u)

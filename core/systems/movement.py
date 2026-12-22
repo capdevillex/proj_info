@@ -10,6 +10,8 @@ Gère :
 
 import heapq
 from collections import deque
+from typing import Optional
+
 from world.unit import Unit, UnitType, Soldier, Cavalry, Colon, Baby, Archer, Plane, Boat
 from core.game_state import GameState
 from world.unit import Unit, UnitType
@@ -97,8 +99,14 @@ class Movement:
         return base_cost
 
     @staticmethod
+    def is_enemy_occupied(tile: Tile, owner: int) -> bool:
+        """Indique si la tuile est tenue par une unité d'un autre royaume que `owner`."""
+        return any(unit.owner != owner for unit in tile.units)
+
+    @staticmethod
     def dijkstra_reachable(
-        map_: Map, start_tile_id: int, max_movement: float, unit_type: UnitType
+        map_: Map, start_tile_id: int, max_movement: float, unit_type: UnitType,
+        owner: Optional[int] = None,
     ) -> dict:
         """
         Utilise Dijkstra pour calculer toutes les tuiles accessibles avec des coûts variables.
@@ -110,6 +118,8 @@ class Movement:
             start_tile_id: ID de la tuile de départ
             max_movement: Points de mouvement disponibles
             unit_type: Type d'unité pour calculer les coûts
+            owner: Royaume de l'unité ; s'il est donné, les tuiles tenues par un
+                ennemi sont infranchissables (celles des alliés restent traversables)
 
         Returns:
             dict: {tile_id: mouvement_consommé}
@@ -140,6 +150,9 @@ class Movement:
                     continue
 
                 neighbor_tile = map_.tiles[neighbor_tile_id]
+
+                if owner is not None and Movement.is_enemy_occupied(neighbor_tile, owner):
+                    continue
 
                 # Calcul du coût pour se déplacer vers ce voisin
                 terrain_cost = Movement.get_movement_cost(neighbor_tile.biome, unit_type)
@@ -220,7 +233,7 @@ class Movement:
             max_distance = unit.max_distance + kingdom_effect(game_state, unit.owner, "movement_bonus")
 
             distances = Movement.dijkstra_reachable(
-                map_, unit.tile_id, max_distance, unit.unit_type
+                map_, unit.tile_id, max_distance, unit.unit_type, unit.owner
             )
 
             # Retourner toutes les tuiles accessibles
@@ -312,7 +325,7 @@ class Movement:
         Author : Xavier
         """
         distances = Movement.dijkstra_reachable(
-            map_, unit.tile_id, unit.max_distance, unit.unit_type
+            map_, unit.tile_id, unit.max_distance, unit.unit_type, unit.owner
         )
 
         if target_tile_id in distances:
