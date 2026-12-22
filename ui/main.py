@@ -1,4 +1,3 @@
-import random
 import pygame
 
 from pathlib import Path
@@ -45,6 +44,15 @@ def _setup_game(
     engine.setup_city_states(settings.city_states)
     register_controllers(engine)
     return gs, engine
+
+
+def _open_game(engine: GameEngine, ui_manager: UIManager, unit_selector: UnitSelector) -> None:
+    """Affiche une partie neuve ou chargée, sans rien garder de la précédente."""
+    unit_selector.deselect_unit()
+    ui_manager.game_engine = engine
+    ui_manager.renderer.damage_numbers.clear()
+    ui_manager.mark_dirty()
+    ui_manager.renderer.clear_cache()
 
 
 def _toggle_view_mode(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
@@ -117,8 +125,8 @@ def main():
 
     save_path = Path("saves") / "autosave.json"
 
-    seed = random.randint(0, 1000)
-    gs, game_engine = _setup_game(seed)
+    settings = GameSettings()
+    gs, game_engine = _setup_game(settings.draw_seed(), settings)
 
     camera = Camera()
     renderer = RenderPipeline(font, gc.BIOME_COLORS)
@@ -152,14 +160,9 @@ def main():
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_r:
                     print(" --- Regenerating map --- ")
-                    renderer.map_dirty = True
-                    renderer.border_dirty = True
-                    seed = random.randint(0, 1000)
-                    gs, game_engine = _setup_game(seed)
+                    gs, game_engine = _setup_game(settings.draw_seed(), settings)
                     game_map = gs.map
-                    ui_manager.game_engine = game_engine
-                    ui_manager.mark_dirty()
-                    renderer.clear_cache()
+                    _open_game(game_engine, ui_manager, unit_selector)
 
                 if event.key == pygame.K_c:
                     renderer.show_centers = not renderer.show_centers
@@ -179,13 +182,8 @@ def main():
                         game_engine = GameEngine(gs)
                         register_controllers(game_engine)
                         game_map = gs.map
-                        unit_selector.deselect_unit()
-                        ui_manager.game_engine = game_engine
-                        ui_manager.mark_dirty()
-                        renderer.map_dirty = True
-                        renderer.border_dirty = True
-                        renderer.city_dirty = True
-                        renderer.clear_cache()
+                        settings = GameSettings.from_state(gs)
+                        _open_game(game_engine, ui_manager, unit_selector)
                         print(f" --- Partie chargée : {save_path} --- ")
                     except FileNotFoundError:
                         print(f" --- Aucune sauvegarde trouvée : {save_path} --- ")

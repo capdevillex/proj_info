@@ -497,37 +497,77 @@ def research_panel_fits_every_window():
         assert all(rect.collidelist(rects[:i]) == -1 for i, rect in enumerate(rects))
 
 
-def research_shortcuts():
-    """T ouvre le panneau, Échap ne ferme que lui, à travers la vraie boucle de jeu."""
-    def key(code):
-        return [pygame.event.Event(pygame.KEYDOWN, key=code)]
+def _key(code):
+    """Une image de la boucle de jeu pendant laquelle une touche est pressée."""
+    return [pygame.event.Event(pygame.KEYDOWN, key=code)]
 
-    game = Game()  # petite carte, pour ne pas en générer une grande
-    managers, seen = [], []
-    originals = main.UIManager, main._setup_game, pygame.event.get
+
+def _play(games, frames, before_frame=lambda ui: None):
+    """Joue la vraie boucle de jeu avec des événements imposés, une liste par image.
+
+    Les parties créées sont celles de `games`, dans l'ordre, pour ne pas générer de grande
+    carte. `before_frame` reçoit l'UIManager avant chaque image. Retourne cet UIManager.
+    """
+    managers = []
+    games, frames = iter(games), iter([*frames, [pygame.event.Event(pygame.QUIT)]])
+    originals = main.UIManager, main._setup_game, pygame.event.get, pygame.quit
 
     class SpyManager(main.UIManager):
         def __init__(self, *args):
             super().__init__(*args)
             managers.append(self)
 
-    frames = iter([
-        key(pygame.K_t), key(pygame.K_ESCAPE), key(pygame.K_t), key(pygame.K_t),
-        [pygame.event.Event(pygame.QUIT)],
-    ])
-
     def scripted_events():
         if managers:
-            seen.append(managers[0].research_panel.visible)
-        return next(frames)
+            before_frame(managers[0])
+        events = next(frames)
+        return events() if callable(events) else events
 
-    main.UIManager, pygame.event.get = SpyManager, scripted_events
-    main._setup_game = lambda seed: (game.state, game.engine)
+    def next_game(seed, settings):
+        game = next(games)
+        return game.state, game.engine
+
+    main.UIManager, main._setup_game, pygame.event.get = SpyManager, next_game, scripted_events
+    pygame.quit = lambda: None  # les scénarios suivants ont encore besoin de pygame
     try:
         main.main()
     finally:
-        main.UIManager, main._setup_game, pygame.event.get = originals
+        main.UIManager, main._setup_game, pygame.event.get, pygame.quit = originals
+    return managers[0]
+
+
+def research_shortcuts():
+    """T ouvre le panneau, Échap ne ferme que lui, à travers la vraie boucle de jeu."""
+    seen = []
+    keys = (pygame.K_t, pygame.K_ESCAPE, pygame.K_t, pygame.K_t)
+    _play([Game()], map(_key, keys), lambda ui: seen.append(ui.research_panel.visible))
     assert seen == [False, True, False, True, False]
+
+
+def new_game_deselects_the_unit():
+    """R abandonne la sélection de l'ancienne partie, et ses nombres de dégâts."""
+    games = [Game(), Game()]
+    selected = []
+    original = main.UnitSelector
+
+    class BusySelector(UnitSelector):
+        def __init__(self):
+            super().__init__()
+            self.select_unit(games[0].state.units[0], games[0].state)
+
+    def watch(ui):
+        selected.append(ui.selected_unit)
+        if len(selected) == 2:
+            ui.renderer.add_damage_number(games[0].state.units[0].tile_id, 5, games[0].state.map, 2)
+
+    main.UnitSelector = BusySelector
+    try:
+        ui = _play(games, [[], _key(pygame.K_r)], watch)
+    finally:
+        main.UnitSelector = original
+    assert selected == [None, games[0].state.units[0], None]
+    assert ui.game_engine is games[1].engine
+    assert not ui.renderer.damage_numbers
 
 
 SCENARIOS = {
@@ -560,6 +600,7 @@ SCENARIOS = {
         research_panel_blocks_the_map,
         research_panel_fits_every_window,
         research_shortcuts,
+        new_game_deselects_the_unit,
     )
 }
 
