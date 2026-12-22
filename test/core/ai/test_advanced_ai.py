@@ -5,6 +5,7 @@ import pytest
 
 from ai_helpers import add_city, discover_all, make_advanced_game, make_grid_map
 from core.ai.advanced_ai import AdvancedAI
+from core.ai.strategy import Phase
 from world.resources import Resource
 from world.unit import UnitType
 
@@ -24,6 +25,29 @@ def make_rich_game(**params):
     engine, ai = make_advanced_game(map_, **params)
     engine.spawn_unit(UnitType.COLON, 3 * W + 3, owner=1)
     return engine, ai
+
+
+def test_always_researching():
+    engine, ai = make_advanced_game(make_grid_map(W, H))
+    add_city(engine.state, 1, 0)
+    kingdom = engine.state.get_kingdom(1)
+    for _ in range(12):
+        play(engine, ai)
+        assert kingdom.current_research is not None
+        engine._end_round()
+    assert kingdom.researched
+
+
+def test_phase_and_params_follow_the_game():
+    engine, ai = make_advanced_game(make_grid_map(W, H), aggression=0.5)
+    city = add_city(engine.state, 1, 0)
+    play(engine, ai)
+    assert ai.phase is Phase.EARLY
+    city.production["gold"] = 200
+    play(engine, ai)
+    assert ai.phase is Phase.LATE
+    assert ai.params["aggression"] > 0.5
+    assert ai.base_params["aggression"] == 0.5  # le caractère du royaume, lui, ne change pas
 
 
 def test_sees_exactly_what_its_kingdom_sees():
@@ -48,6 +72,17 @@ def test_ignores_unseen_enemies():
     assert ai.enemy_city_centers() == []
 
 
+def test_remembers_recent_enemies():
+    engine, ai = make_advanced_game(make_grid_map(W, H))
+    add_city(engine.state, 1, 0)
+    enemy = engine.spawn_unit(UnitType.SOLDIER, 1, owner=0)
+    play(engine, ai)
+    assert ai._strongest_enemy_power() > 0
+    engine.remove_unit(enemy)
+    play(engine, ai)
+    assert ai._strongest_enemy_power() == 0  # la tuile est vue, et vide
+
+
 def test_lost_memory_is_rebuilt():
     """Au chargement d'une partie, un contrôleur neuf reprend un royaume en cours."""
     engine, _ = make_rich_game()
@@ -68,6 +103,16 @@ def test_notices_the_loss_of_its_own_city():
     engine.capture_city(lost, 0)
     play(engine, ai)
     assert W * H - 1 in ai.enemy_city_centers()
+
+
+def test_grows_from_a_single_colon():
+    engine, _ = make_rich_game(expansion=1.0)
+    random.seed(0)
+    for _ in range(60):
+        engine.end_turn()
+    assert len(engine.state.get_cities_by_owner(1)) >= 2
+    assert len(engine.state.get_kingdom(1).researched) >= 3
+    assert any(u.BASE_ATTACK > 0 for u in engine.state.units)
 
 
 @pytest.mark.parametrize("owner_has_city", [True, False])

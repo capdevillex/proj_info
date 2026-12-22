@@ -1,35 +1,48 @@
 """
-IA complète d'un royaume, bâtie sur BasicAI.
+IA complète d'un royaume : elle adapte sa stratégie à l'état de la partie.
 
-Les routes et le ravitaillement sont dans march_planning.py ; ce module tient le déroulé
-du tour et la connaissance du monde.
+Elle suit un cycle de vie (voir strategy.py) : expansion, puis économie, puis conquête.
+Les poids de décision du royaume sont réévalués à chaque tour selon la phase, le rapport de
+force et les menaces ; les méthodes héritées de BasicAI lisent ces poids adaptés.
+
+Les décisions sont réparties entre economy_planning.py et march_planning.py ;
+ce module tient le déroulé du tour, le bilan du royaume et sa connaissance du monde.
 
 Comme BasicAI, elle n'agit que par le moteur et ne raisonne que sur ce que son royaume voit
-ou a découvert. Sa mémoire peut être perdue au chargement d'une
-partie : elle se reconstitue en jouant.
+ou a découvert. Sa mémoire (villes et ennemis aperçus, assaut en cours) peut être perdue au
+chargement d'une partie : elle se reconstitue en jouant.
 """
 
 import random
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 
 from core.ai.basic_ai import THREAT_RADIUS, BasicAI, is_military
+from core.ai.economy_planning import EconomyMixin
 from core.ai.march_planning import MarchMixin
-from core.ai.tactics import Tactics
+from core.ai.strategy import Phase, Situation, adapt_params, choose_technology, phase_of
+from core.ai.tactics import Tactics, power
 from core.placement import hop_distances
 from core.systems.logistics import Logistics
 from world.technology import kingdom_effect
 from world.unit import UnitType
 
 NEAR_RADIUS = 6  # rayon des voisinages gardés en mémoire (déplacement et portée d'une unité)
+FRONTIER_RADIUS = 9  # une ville plus proche d'une ville étrangère est à la frontière
+ENEMY_MEMORY_TURNS = 15  # durée pendant laquelle un ennemi perdu de vue reste compté
 
 
-class AdvancedAI(MarchMixin, BasicAI):
-    """IA de royaume qui ménage son ravitaillement."""
+class AdvancedAI(EconomyMixin, MarchMixin, BasicAI):
+    """IA de royaume adaptative : expansion, économie, puis conquête."""
 
     def __init__(self, kingdom_id: int, params: dict, rng: Optional[random.Random] = None):
         super().__init__(kingdom_id, params, rng)
+        self.base_params = dict(self.params)  # caractère du royaume ; params en est dérivé
+        self.phase = Phase.EARLY
         self.objective: Optional[int] = None  # centre de la ville visée
         self._approach: List[int] = []  # où marcher pour l'atteindre
+
+        # Mémoire entre les tours, reconstituée en jouant si elle est perdue
+        self._sightings: Dict[int, Tuple[int, float, int]] = {}  # unité -> tour, puissance, tuile
 
         self._zones: Dict[tuple, Dict[int, int]] = {}  # abords surveillés de chaque ville
         self._near_cache: Dict[int, Dict[int, int]] = {}  # voisinages, fixes toute la partie
@@ -43,6 +56,13 @@ class AdvancedAI(MarchMixin, BasicAI):
         self._viewed_cities: Dict[int, int] = {}
         self._costs: Dict[UnitType, Dict[int, float]] = {}
         self._returns: Dict[UnitType, Dict[int, int]] = {}
+        self._claimed_sites: Dict[int, int] = {}  # colon -> site qui lui est promis
+        self._playing_colon: Optional[int] = None
+        self._yields: Dict[int, float] = {}
+        self._site_known = False  # _site est à jour
+        self._best_yield = 0.0  # rendement de la tuile proposée par tile_option
+        self._site: Optional[int] = None  # prochain site de colonisation
+        self._frontier: Optional[Set[int]] = None  # tuiles proches d'une ville étrangère
 
     # ---------- Déroulé du tour ----------
 
@@ -50,18 +70,50 @@ class AdvancedAI(MarchMixin, BasicAI):
         self.state, self.engine = state, engine
         self._begin_turn()
         self.observe()
+        self.assess()
+        self.manage_research()
         self.manage_roads()
-        self.manage_constructions()
         self.manage_purchases()
+        self.manage_constructions()
         self.manage_units()
 
     def _begin_turn(self) -> None:
         """Oublie les calculs du tour précédent."""
-        for cache in (self._fields, self._wealth, self._costs, self._returns):
+        for cache in (self._fields, self._wealth, self._costs, self._returns, self._yields):
             cache.clear()
+        alive = {u.id for u in self.get_own_units(self.state) if u.unit_type == UnitType.COLON}
+        self._claimed_sites = {u: s for u, s in self._claimed_sites.items() if u in alive}
         self._turn_open = False
+        self._frontier = None
+        self._site_known = False
         self.tactics = Tactics(self.state, self._near)
         self.supplied = Logistics.get_supplied_tiles(self.state, self.kingdom_id)
+
+    def assess(self) -> None:
+        """Fait le bilan du royaume : objectif de guerre, phase et poids de décision."""
+        self._remember_enemies()
+        cities = self.get_own_cities(self.state)
+        self.params = dict(self.base_params)
+        situation = Situation(
+            cities=len(cities),
+            city_target=self.city_target(),
+            can_expand=self._has_colon() or self._next_site() is not None,
+            gold_income=self.gold_income(),
+            techs=len(self.state.get_kingdom(self.kingdom_id).researched),
+            army_power=sum(power(u) for u in self.own_military()),
+            enemy_power=self._strongest_enemy_power(),
+            threatened=sum(bool(self.threats_to(c)) for c in cities) / max(1, len(cities)),
+        )
+        self.phase = phase_of(situation)
+        self.params = adapt_params(self.base_params, situation, self.phase)
+
+    def manage_research(self) -> None:
+        """Garde toujours une recherche en cours : la science d'un tour sans recherche est perdue."""
+        kingdom = self.state.get_kingdom(self.kingdom_id)
+        if kingdom.current_research is None:
+            tech_id = choose_technology(kingdom, self.phase, self.params)
+            if tech_id is not None:
+                self.engine.start_research(self.kingdom_id, tech_id)
 
     # ---------- Connaissance du monde ----------
 
@@ -131,6 +183,22 @@ class AdvancedAI(MarchMixin, BasicAI):
             if self.known_cities.get(center) == self.kingdom_id or (amnesia and discovered >> center & 1):
                 self.known_cities[center] = city.owner
 
+    def _remember_enemies(self) -> None:
+        """Retient les ennemis armés aperçus ces derniers tours."""
+        turn = self.state.turn
+        self._sightings = {
+            unit_id: sighting
+            for unit_id, sighting in self._sightings.items()
+            if turn - sighting[0] <= ENEMY_MEMORY_TURNS and not self._sees(sighting[2])
+        }
+        for unit in self.visible_enemies():
+            if is_military(unit):
+                self._sightings[unit.id] = (turn, power(unit), unit.tile_id)
+
+    def _strongest_enemy_power(self) -> float:
+        """Puissance cumulée des armées étrangères aperçues récemment."""
+        return sum(sighting[1] for sighting in self._sightings.values())
+
     def visible_enemies(self) -> list:
         return self._until_observation("enemies", super().visible_enemies)
 
@@ -162,3 +230,11 @@ class AdvancedAI(MarchMixin, BasicAI):
 
     def _stock(self, resource: str) -> float:
         return self.state.player_resources[self.kingdom_id][resource]
+
+    def _is_frontier(self, city) -> bool:
+        """Ville assez proche d'une ville étrangère connue pour en craindre un assaut."""
+        if self._frontier is None:
+            self._frontier = set(
+                hop_distances(self.state.map, self.enemy_city_centers(), FRONTIER_RADIUS, self._is_land)
+            )
+        return city.center_tile_id in self._frontier
