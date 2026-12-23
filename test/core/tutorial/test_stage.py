@@ -37,7 +37,7 @@ def test_neighbours_sleep_and_nothing_happens_until_woken(engine):
     assert not state.active_events
     assert not engine.game_over_pending
     stage.wake_up(engine)
-    assert engine.events.rng is random
+    assert engine.events.rng is engine.state.rng
     for _ in range(12):
         engine.end_turn()
     assert [u for u in _summary(state)[1] if u[1] != PLAYER] != others  # ils jouent

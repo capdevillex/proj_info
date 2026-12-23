@@ -1,6 +1,5 @@
 """Author : Victor (whole file)"""
 
-import random
 from typing import TYPE_CHECKING, Optional, Set, Dict
 
 
@@ -139,9 +138,9 @@ class City:
             return  # pas de tuiles candidates, on ne peut pas étendre
         # on choisit une tuile aléatoire parmi les tuiles selon une loi de probabilité décroissante avec la distance
         total_weight = sum(1 / (distance + 1) for _, distance in candidate_tiles)
-        pick = random.uniform(0, total_weight)
+        pick = game_state.rng.uniform(0, total_weight)
         current = 0
-        for tile_id, distance in candidate_tiles:
+        for tile_id, distance in sorted(candidate_tiles):
             weight = 1 / (distance + 1)
             current += weight
             if current > pick:

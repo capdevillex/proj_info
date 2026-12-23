@@ -1,3 +1,4 @@
+from random import Random
 from typing import Callable, Dict, Iterable, List, Optional
 
 from core.actions import (
@@ -29,7 +30,6 @@ from world.city import City, extension_radius
 from world.biome import Biome
 from world.kingdom import Kingdom
 from config import GameConfig as gc
-import random
 import traceback
 
 
@@ -75,10 +75,10 @@ class GameEngine:
     des marches à moitié faites (ui/save_session.py).
     """
 
-    def __init__(self, game_state: GameState, event_rng: Optional[random.Random] = None):
+    def __init__(self, game_state: GameState, event_rng: Optional[Random] = None):
         """
         Args:
-            event_rng: générateur des événements aléatoires, pour des tirages reproductibles
+            event_rng: générateur des événements aléatoires, celui de la partie par défaut
 
         Author : Victor
         """
@@ -90,7 +90,7 @@ class GameEngine:
         self.economy = Economy()
         self.visibility = Visibility(self.state)
         self.research = Research()
-        self.events = Events(event_rng)
+        self.events = Events(event_rng or getattr(game_state, "rng", None))
         self.diplomacy = Diplomacy(self)  # guerre, paix, commerce et cités-états
         self.orders = Orders(self)  # marches de plusieurs tours
 
@@ -968,7 +968,7 @@ class GameEngine:
         available_names = [name for name in city_names if name not in used_names]
 
         if available_names:                # Piocher un nom aléatoire parmi les disponibles
-            return random.choice(available_names)
+            return self.state.rng.choice(available_names)
 
         # Si tous les noms sont pris, ajouter un numéro
         base_name = city_names[0]

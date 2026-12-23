@@ -37,6 +37,7 @@ def register_controllers(engine, rng: Optional[random.Random] = None) -> None:
     À appeler sur tout GameEngine neuf, à la création comme au chargement d'une partie :
     les contrôleurs ne sont pas sauvegardés, ils se déduisent des royaumes.
     """
+    rng = rng or getattr(engine.state, "rng", None)  # les IA tirent dans le hasard de la partie
     for kingdom in engine.state.kingdoms:
         if kingdom.is_ai:
             engine.register_ai(create_ai(kingdom, rng))

@@ -108,6 +108,7 @@ Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, c
 
 - Les sauvegardes sont dans le dossier `saves/`, une par fichier, ignoré par git. La liste montre royaume, tour, carte, joueurs et date, de la plus récente à la plus ancienne. Un fichier abîmé ou d'une version inconnue y reste, avec la raison.
 - **F5** écrit la sauvegarde rapide (`saves/autosave.json`), **F9** la recharge.
+- Une sauvegarde garde l'état du hasard (événements, extension et noms des villes) : recharger n'en rejoue pas les premiers tirages.
 - La sauvegarde automatique a lieu à chaque fin de tour, tous les 5 tours ou jamais, au choix dans les paramètres. Les trois dernières sont gardées, à part des vôtres (`saves/auto-1.json`...). Fermer la fenêtre sauvegarde aussi le tour en cours, sauf si elle est sur « Jamais ».
 - À l'accueil, **C** ou « Continuer » reprend la plus récente de toutes, **L** ou « Charger » permet de choisir.
 - Quitter, charger, **R** et **F9** ne demandent confirmation que si quelque chose de joué n'est pas sauvegardé.

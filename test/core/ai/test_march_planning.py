@@ -60,13 +60,11 @@ def test_unit_without_way_back_is_not_paralysed():
 @pytest.mark.parametrize("seed", [0, 1, 2, 3, 6, 8, 11, 12, 16, 26, 51, 99])
 def test_nobody_dies_of_attrition(monkeypatch, seed):
     # Extension et nom des villes sont tirés au sort : ce hasard-là est propre au test
-    chance = random.Random(seed)
-    monkeypatch.setattr("world.city.random", chance)
-    monkeypatch.setattr("core.game_engine.random", chance)
     # Une tempête ou une solde impayée blesseraient aussi les soldats
     monkeypatch.setattr(gc, "EVENT_CHANCE", 0)
     monkeypatch.setattr("core.systems.economy.UNPAID_DAMAGE_RATIO", 0)
     engine, ai = make_advanced_game(make_grid_map(W, H), exploration=1.0)
+    engine.state.rng = random.Random(seed)
     add_city(engine.state, 1, 0, tiles=[1, W, W + 1])
     soldiers = [engine.spawn_unit(UnitType.SOLDIER, t, owner=1) for t in (0, 1, W)]
     engine.state.player_resources[1]["gold"] = 10_000

@@ -1,5 +1,6 @@
 """Helpers partagés entre tous les fichiers de test."""
 import os
+import random
 import sys
 
 # S'assurer que le projet racine est dans sys.path
@@ -67,6 +68,7 @@ class MockGameState(TreasuryHolder):
         self.use_fow = False
         self.blockades = {}
         self.orders = {}
+        self.rng = random.Random(0)
 
     def get_kingdom_visibility(self, kingdom_id):
         """Sans brouillard, chacun voit tout."""

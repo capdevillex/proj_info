@@ -20,9 +20,12 @@ Le fichier de sauvegarde reste ainsi très léger (quelques Ko).
 Author : Victor
 """
 
+import base64
 import json
 import math
 import os
+import random
+import struct
 from dataclasses import asdict
 from pathlib import Path
 
@@ -76,6 +79,27 @@ def save_game(state: GameState, path: str, **label) -> dict:
     return data
 
 
+def _save_rng(rng: random.Random) -> list:
+    """État du hasard : sa version, ses 625 mots de 32 bits en un seul texte et son reste gaussien."""
+    version, words, gauss = rng.getstate()
+    packed = struct.pack(f"<{len(words)}I", *words)
+    return [version, base64.b85encode(packed).decode("ascii"), gauss]
+
+
+def _load_rng(saved, seed, turn: int) -> random.Random:
+    """Hasard de la partie tel qu'il a été sauvegardé.
+
+    Les anciennes parties n'en ont pas : le leur part de la graine de la carte et du tour, si
+    bien qu'il ne recommence pas au premier tour et reste le même à chaque chargement.
+    """
+    rng = random.Random(f"partie/{seed}/{turn}")
+    if saved is not None:
+        version, text, gauss = saved
+        packed = base64.b85decode(text)
+        rng.setstate((version, struct.unpack(f"<{len(packed) // 4}I", packed), gauss))
+    return rng
+
+
 def serialize(state: GameState) -> dict:
     """État complet d'une partie, fait de valeurs que le JSON sait écrire.
 
@@ -92,6 +116,7 @@ def serialize(state: GameState) -> dict:
         },
         # État global du tour
         "turn": state.turn,
+        "rng": _save_rng(state.rng),
         "current_player": state.current_player,
         "current_kingdom_idx": state.current_kingdom_idx,
         "phase": state.phase.name,
@@ -223,6 +248,7 @@ def load_game(path: str) -> GameState:
 
     # État global du tour.
     state.turn = data["turn"]
+    state.rng = _load_rng(data.get("rng"), m["seed"], state.turn)
     state.current_player = data["current_player"]
     state.current_kingdom_idx = data["current_kingdom_idx"]
     state.phase = TurnPhase[data["phase"]]

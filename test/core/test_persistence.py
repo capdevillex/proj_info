@@ -1,9 +1,12 @@
 """Tests d'aller-retour de la sauvegarde sur une vraie petite carte."""
 import json
+import random
 from pathlib import Path
 
 import pytest
 
+from config import GameConfig as gc
+from core.ai.factory import register_controllers
 from core.game_engine import GameEngine
 from core.game_state import GameState, TurnPhase
 from core.persistence import load_game, save_game, serialize
@@ -308,3 +311,40 @@ class TestInterruptedSave:
         assert json.loads(Path(path).read_text(encoding="utf-8"))["name"] == "Été à Rome"
         assert {key: value for key, value in data.items() if key != "name"} == serialize(game.state)
         assert load_game(path).turn == game.state.turn
+
+
+class TestRandomness:
+    """Le hasard de la partie reprend où il en était."""
+
+    def play(self, engine, turns=20):
+        register_controllers(engine)  # des IA neuves des deux côtés : leur mémoire n'est pas sauvegardée
+        Unit._unit_counter = max(u.id for u in engine.state.units)  # compteur commun à toutes les parties
+        City._next_id = max(c.id for c in engine.state.cities) + 1
+        for _ in range(turns):
+            engine.end_turn()
+        return serialize(engine.state)
+
+    def test_a_loaded_game_goes_on_like_the_original(self, game, path, monkeypatch):
+        monkeypatch.setattr(gc, "EVENT_GRACE_TURNS", 0)
+        monkeypatch.setattr(gc, "EVENT_CHANCE", 1.0)
+        save_game(game.state, path)
+        assert self.play(GameEngine(load_game(path))) == self.play(game)
+
+    def test_the_draws_do_not_start_over(self, game, path):
+        game.state.rng.random()
+        save_game(game.state, path)
+        loaded = load_game(path).rng
+        assert loaded.getstate() == game.state.rng.getstate()
+        assert loaded.getstate() != random.Random(f"partie/{game.state.map.seed}").getstate()
+
+    def test_the_map_generation_leaves_the_draws_alone(self, game):
+        state = game.state.rng.getstate()
+        GameState(60, 40, 7, tile_area=35, log=False)
+        assert game.state.rng.getstate() == state
+
+    def test_old_save_without_random_state(self, game, path):
+        save_game(game.state, path)
+        edit_save(path, lambda data: data.pop("rng"))
+        first, again = load_game(path), load_game(path)
+        assert first.rng.getstate() == again.rng.getstate()
+        assert first.rng.getstate() == random.Random(f"partie/{first.map.seed}/{first.turn}").getstate()

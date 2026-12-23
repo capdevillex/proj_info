@@ -3,7 +3,6 @@
 Lancés par test_guide_scenarios.py. Usage manuel, depuis la racine :
     python test/ui/guide_scenarios.py [nom_du_scenario]
 """
-import random
 import sys
 import traceback
 from collections import defaultdict
@@ -442,7 +441,7 @@ def ordinary_games_know_nothing_of_the_tutorial():
         assert pupil.guide.message_bounds(bounds) == bounds
 
     _play([game], frames(), pupil.watch)
-    assert game.engine.events.rng is random
+    assert game.engine.events.rng is game.engine.state.rng
 
 
 SCENARIOS = {

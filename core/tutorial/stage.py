@@ -7,7 +7,6 @@ soit allé et quoi qu'il ait déjà fait : il offre la ressource, la ville ou l'
 manque. C'est ce qui garantit qu'aucune étape ne bloque.
 """
 
-import random
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from config import GameConfig as gc
@@ -62,7 +61,7 @@ def create_game() -> GameEngine:
 def wake_up(engine: GameEngine) -> None:
     """Rend la partie ordinaire : les IA jouent et les événements reprennent."""
     register_controllers(engine)
-    engine.events.rng = random
+    engine.events.rng = engine.state.rng
 
 
 # ---------- Lecture de la partie ----------

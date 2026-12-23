@@ -1,3 +1,4 @@
+import random
 from enum import Enum, auto
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -33,6 +34,10 @@ class GameState(TreasuryHolder):
         self.current_player = 0
 
         self.turn = 0
+
+        # Hasard de la partie (événements, extension et noms des villes, IA), à part de celui
+        # de la génération de la carte et sauvegardé : recharger ne le remet pas au début
+        self.rng = random.Random(f"partie/{seed}")
 
         # Tuiles modifiées depuis la génération : {tile_id: (biome, ressource)}. La carte
         # étant régénérée depuis la seed au chargement, ces écarts doivent être sauvegardés.

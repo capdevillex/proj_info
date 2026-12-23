@@ -54,7 +54,10 @@ class GameSettings:
 
     def draw_seed(self) -> int:
         """Seed de la prochaine partie."""
-        return random.randint(0, MAX_RANDOM_SEED) if self.seed is None else self.seed
+        if self.seed is not None:
+            return self.seed
+        # Jamais le générateur global : la génération de la dernière carte l'a semé
+        return random.SystemRandom().randint(0, MAX_RANDOM_SEED)
 
     @classmethod
     def from_state(cls, state: GameState) -> "GameSettings":
