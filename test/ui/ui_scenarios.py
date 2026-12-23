@@ -7,11 +7,13 @@ dans un processus séparé par test_ui_scenarios.py. Usage manuel, depuis la rac
 import io
 import math
 import os
+import shutil
 import sys
 import tempfile
 import traceback
 from enum import Enum
 from itertools import chain
+from pathlib import Path
 from types import SimpleNamespace
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -33,6 +35,7 @@ from core.game_state import GameState
 from core.map_size import MapSize
 from core.new_game import LIMITS, GameSettings
 from core.persistence import load_game, save_game
+from core.saves import QUICK_FILE
 from core.relations import Proposal, Status, are_hostile
 from core.systems.events import GameEvent
 from core.systems.logistics import Logistics
@@ -67,6 +70,7 @@ from world.technology import TECH_TREE
 from world.unit import UnitType
 
 SCREEN_SIZE = (1280, 720)
+main.SAVES = Path(_CONFIG.name) / "saves"  # jamais les vraies sauvegardes
 
 
 class Game:
@@ -2171,11 +2175,17 @@ def start_screen_fits_in_the_default_window():
     assert not start._row_rect(len(ROWS) - 1).colliderect(start.start_button.rect)
 
 
+def _set_quick_save(path):
+    """Met ce fichier à la place de la sauvegarde rapide, que F9 charge."""
+    main.SAVES.mkdir(exist_ok=True)
+    shutil.copyfile(path, main.SAVES / QUICK_FILE)
+
+
 def map_size_survives_new_games_and_reloads():
     """R, l'écran de fin et F9 gardent la taille de la partie, ou prennent celle de la sauvegarde."""
     small = {"WIDTH": 80, "HEIGHT": 60, "MEDIUM_WIDTH": 60, "MEDIUM_HEIGHT": 40}
     usual = {name: getattr(gc, name) for name in small}
-    originals = main.StartScreen, main.load_game
+    original = main.StartScreen
     medium = GameSettings(map_size=MapSize.MEDIUM, ai_kingdoms=1)
     seen, managers = [], []
 
@@ -2190,7 +2200,7 @@ def map_size_survives_new_games_and_reloads():
 
     def load(path):
         managers[-1].camera.center_on(100, 100, *SCREEN_SIZE, 5)
-        main.load_game = lambda _: originals[1](path)
+        _set_quick_save(path)
         return _key(pygame.K_F9)
 
     def new_game_after_loading():
@@ -2210,7 +2220,7 @@ def map_size_survives_new_games_and_reloads():
                 lambda: load(medium_path), new_game_after_loading, [],
             ], watch)
         finally:
-            main.StartScreen, main.load_game = originals
+            main.StartScreen = original
             for name, value in usual.items():
                 setattr(gc, name, value)
     medium_map, large_map = (60, 40, 2), (80, 60, 3)
@@ -2226,13 +2236,9 @@ def old_save_with_merchants_goes_on():
         state = ui.game_engine.state
         seen.append((state.turn, [unit.unit_type for unit in state.units]))
 
-    original = main.load_game
-    main.load_game = lambda _: original(path)
-    try:
-        # Deux fois Espace : la première signale qu'aucune recherche n'est en cours
-        _play([Game()], [_key(pygame.K_F9), _key(pygame.K_SPACE), _key(pygame.K_SPACE)], watch)
-    finally:
-        main.load_game = original
+    _set_quick_save(path)
+    # Deux fois Espace : la première signale qu'aucune recherche n'est en cours
+    _play([Game()], [_key(pygame.K_F9), _key(pygame.K_SPACE), _key(pygame.K_SPACE)], watch)
     assert seen[1] == (0, [UnitType.SOLDIER]) and seen[-1] == (1, [UnitType.SOLDIER]), seen
 
 
@@ -2787,7 +2793,8 @@ def right_click_never_declares_war():
     def click(button, tile_id):
         return lambda: _mouse_event(managers[0], button, _tile_pos(managers[0], tiles[tile_id]))
 
-    _play([game], [[], click(1, near), click(3, site.id), _key(pygame.K_ESCAPE), click(1, near),
+    # Échap ne ferme que le menu : l'unité reste sélectionnée
+    _play([game], [[], click(1, near), click(3, site.id), _key(pygame.K_ESCAPE),
                    click(1, site.id), click(3, site.id), []], watch)
     assert (True, False) in seen and seen[-1] == (False, True), seen
     assert not are_hostile(state, 0, 1) and guest.hp == guest.BASE_HP and mine.tile_id == near

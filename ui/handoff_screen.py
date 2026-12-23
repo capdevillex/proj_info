@@ -79,5 +79,6 @@ class HandoffScreen:
         draw_text(screen, f"Tour {self._turn}", C_TEXT, center=(panel.centerx, panel.y + 138))
         draw_text(screen, "Aux autres joueurs de détourner le regard.", C_TEXT_DIM,
                   center=(panel.centerx, panel.y + 166))
+        draw_text(screen, "Échap : menu", C_TEXT_DIM, center=(panel.centerx, panel.bottom - 14))
         self.button.update(mouse_pos or pygame.mouse.get_pos(), dt)
         self.button.draw(screen)

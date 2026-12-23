@@ -7,16 +7,19 @@ from core.game_state import GameState
 from core.game_engine import GameEngine
 from core.new_game import GameSettings, add_kingdoms
 from core.ai.factory import register_controllers
-from core.persistence import save_game, load_game
+from core.saves import SaveError, SaveFolder
 from core.tutorial import stage
-from ui.animation import read_enabled, write_enabled
+from ui.animation import read_enabled
 from ui.audio import Audio
 from ui.camera import Camera
 from ui.end_screen import INPUT_EVENTS, EndScreen, end_summary
 from ui.labels import unit_label
+from ui.pause_menu import HOME, NEW, QUIT, PauseMenu
 from ui.renderer import RenderPipeline
 from ui import fonts
-from ui.start_screen import TUTORIAL, StartScreen
+from ui.save_session import SaveSession
+from ui.settings_panel import SettingsPanel, set_animations
+from ui.start_screen import LOADING, TUTORIAL, StartScreen
 from ui.scale import Display, preference_path
 from ui.sound_panel import SoundPanel
 from ui.ui_manager import UIManager
@@ -34,6 +37,7 @@ font = fonts.font()
 button_font = font
 
 img_path = Path(".") / "img"
+SAVES = Path("saves")  # dossier des sauvegardes
 
 
 def _setup_game(
@@ -58,12 +62,16 @@ def _setup_game(
     return gs, engine
 
 
-def _new_game(settings: GameSettings | str) -> tuple[GameState, GameEngine]:
-    """Crée la partie choisie sur l'écran de départ : une partie ordinaire, ou TUTORIAL."""
-    if settings == TUTORIAL:
-        engine = stage.create_game()
-        return engine.state, engine
-    return _setup_game(settings.draw_seed(), settings)
+def _begin(choice: GameSettings | GameEngine | str) -> tuple[GameSettings | str, GameEngine]:
+    """Partie choisie : neuve (GameSettings), déjà chargée (GameEngine) ou TUTORIAL.
+
+    Rend aussi les réglages de la prochaine partie.
+    """
+    if isinstance(choice, GameEngine):
+        return GameSettings.from_state(choice.state), choice
+    if choice == TUTORIAL:
+        return choice, stage.create_game()
+    return choice, _setup_game(choice.draw_seed(), choice)[1]
 
 
 def _start_tutorial(ui_manager: UIManager, window_w: int, window_h: int) -> None:
@@ -105,8 +113,7 @@ def _toggle_view_mode(ui_manager: UIManager, unit_selector: UnitSelector) -> Non
 def _toggle_animations(ui_manager: UIManager) -> None:
     """Coupe ou rétablit les animations des unités, et mémorise ce choix."""
     animator = ui_manager.renderer.animator
-    animator.set_enabled(not animator.enabled)
-    write_enabled(preference_path("animations"), animator.enabled)
+    set_animations(animator, not animator.enabled)
     ui_manager.notifications.push(
         "Animations activées" if animator.enabled else "Animations coupées", "info"
     )
@@ -227,6 +234,25 @@ def _found_city(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector) 
         ui_manager.mark_dirty()
 
 
+def _escape(ui_manager: UIManager, unit_selector: UnitSelector, pause: PauseMenu) -> None:
+    """Échap, un seul pas par appui : fermer, puis annuler, et enfin ouvrir le menu pause.
+
+    Le son, les demandes de confirmation, l'écran de fin et le tutoriel ont déjà pu s'en servir.
+    Pour ajouter une étape, l'insérer ici à sa place, suivie d'un `return`.
+    """
+    warned = ui_manager.cancel_end_turn_confirmation()
+    if ui_manager.close_panel():
+        return
+    if ui_manager.menu_rect() is not None:
+        ui_manager.close_construction_menu()
+        return
+    if unit_selector.is_unit_selected():
+        unit_selector.deselect_unit()
+        return
+    if not warned:
+        pause.open()
+
+
 def main():
     """
     Author : Victor and Xavier (modified back and forth at different places)
@@ -243,27 +269,31 @@ def main():
 
     clock = pygame.time.Clock()
 
-    save_path = Path("saves") / "autosave.json"
-
     audio = Audio(preference_path("audio"))
     sound_panel = SoundPanel(audio)
-    start_screen = StartScreen()
-    # Réglages des prochaines parties, ou TUTORIAL
-    settings = start_screen.run(display.screen, clock, display, sound_panel)
-    if settings is None:
-        pygame.quit()
-        return
-    gs, game_engine = _new_game(settings)
-
-    camera = Camera()
     renderer = RenderPipeline(font, gc.BIOME_COLORS)
     renderer.animator.set_enabled(read_enabled(preference_path("animations")))
+    session = SaveSession(SaveFolder(SAVES), preference_path("autosave"))
+    settings_panel = SettingsPanel(audio, display, renderer.animator, session)
+    start_screen = StartScreen()
+
+    choice = start_screen.run(display.screen, clock, display, sound_panel)
+    if choice is None:
+        pygame.quit()
+        return
+    # `settings` : réglages des prochaines parties, ou TUTORIAL
+    settings, game_engine = _begin(choice)
+    gs = game_engine.state
+
+    camera = Camera()
     ui_manager = UIManager(game_engine, renderer, button_font, camera, audio)
     unit_selector = UnitSelector()
     end_screen = EndScreen()
+    pause = PauseMenu(ui_manager, session, settings_panel)
     _open_game(game_engine, ui_manager, unit_selector)
     if settings == TUTORIAL:
         _start_tutorial(ui_manager, *display.screen.get_size())
+    session.start(gs)
 
     # Type d'unité à placer par défaut
     selected_unit_type = UnitType.SOLDIER
@@ -292,11 +322,20 @@ def main():
             if event.type == pygame.QUIT:
                 running = False
 
+            # En premier : rien ne bouge derrière le menu pause
+            if pause.handle_event(event):
+                continue
+
             if sound_panel.handle_event(event):
                 ui_manager.cancel_end_turn_confirmation()
                 continue
 
             if game_engine.game_over_pending and end_screen.handle_event(event, game_engine):
+                continue
+
+            if (ui_manager.handoff.visible and event.type == pygame.KEYDOWN
+                    and event.key == pygame.K_ESCAPE):
+                pause.open()
                 continue
 
             if ui_manager.handoff.visible and ui_manager.handoff.handle_event(event):
@@ -313,18 +352,13 @@ def main():
 
             # Touches non-verrouillées (toujours actives)
             if event.type == pygame.KEYDOWN:
-                if event.key != pygame.K_SPACE:
+                if event.key not in (pygame.K_SPACE, pygame.K_ESCAPE):
                     ui_manager.cancel_end_turn_confirmation()
                 if event.key == pygame.K_r:
-                    print(" --- Regenerating map --- ")
-                    if settings == TUTORIAL and not ui_manager.tutorial.active:
-                        settings = GameSettings.from_state(gs)  # il est fini, on joue pour de bon
-                    gs, game_engine = _new_game(settings)
-                    game_map = gs.map
-                    tile_size = compute_tile_size(window_w, window_h, game_map)
-                    _open_game(game_engine, ui_manager, unit_selector)
-                    if settings == TUTORIAL:
-                        _start_tutorial(ui_manager, window_w, window_h)
+                    if ui_manager.tutorial.active:
+                        pause.restart()
+                    else:
+                        pause.ask(NEW)
 
                 if event.key == pygame.K_c:
                     renderer.show_centers = not renderer.show_centers
@@ -332,34 +366,11 @@ def main():
                 if event.key == pygame.K_F6:
                     _toggle_animations(ui_manager)
 
-                if event.key == pygame.K_F5 and ui_manager.tutorial.active:
-                    # Une sauvegarde ne retient pas les étapes, et l'ancienne vaut mieux
-                    ui_manager.tutorial.refuse("Le tutoriel ne se sauvegarde pas")
-                elif event.key == pygame.K_F5:
-                    try:
-                        save_path.parent.mkdir(parents=True, exist_ok=True)
-                        save_game(gs, str(save_path))
-                        print(f" --- Partie sauvegardée : {save_path} --- ")
-                    except Exception as e:
-                        print(f" --- Erreur de sauvegarde : {e} --- ")
+                if event.key == pygame.K_F5:
+                    pause.quick_save()
 
                 if event.key == pygame.K_F9:
-                    try:
-                        loaded_gs = load_game(str(save_path))
-                        gs = loaded_gs
-                        game_engine = GameEngine(gs)
-                        register_controllers(game_engine)
-                        game_map = gs.map
-                        tile_size = compute_tile_size(window_w, window_h, game_map)
-                        settings = GameSettings.from_state(gs)
-                        _open_game(game_engine, ui_manager, unit_selector)
-                        print(f" --- Partie chargée : {save_path} --- ")
-                    except FileNotFoundError:
-                        print(f" --- Aucune sauvegarde trouvée : {save_path} --- ")
-                        if ui_manager.tutorial.active:
-                            ui_manager.tutorial.refuse("Aucune sauvegarde à charger")
-                    except Exception as e:
-                        print(f" --- Erreur de chargement : {e} --- ")
+                    pause.quick_load()
 
             if event.type == pygame.MOUSEWHEEL:
                 ui_manager.cancel_end_turn_confirmation()
@@ -386,9 +397,7 @@ def main():
                 if event.key in (pygame.K_7, pygame.K_KP7):
                     selected_unit_type = getattr(UnitType, "ARTILLERY", selected_unit_type)
                 if event.key == pygame.K_ESCAPE:
-                    if not ui_manager.close_panel():
-                        unit_selector.deselect_unit()
-                        ui_manager.close_construction_menu()
+                    _escape(ui_manager, unit_selector, pause)
                 if event.key == pygame.K_t:
                     ui_manager.toggle_research_panel()
                 if event.key == pygame.K_i:
@@ -422,8 +431,8 @@ def main():
                             _end_turn(ui_manager, unit_selector)
                         elif action == "toggle_view_mode":
                             _toggle_view_mode(ui_manager, unit_selector)
-                        elif action == "quit":
-                            running = False
+                        elif action == "pause":
+                            pause.open()
                         elif isinstance(action, tuple) and action[0] == "build":
                             _, name, tile = action
                             if game_engine.build_construction(tile, name, gs.current_player):
@@ -508,19 +517,53 @@ def main():
                     if hovered_tile:
                         ui_manager.open_construction_menu(hovered_tile)
 
+        pause.autosave()
+        request = pause.pop_request()
         if ui_manager.tutorial.pop_home():
-            ui_manager.tutorial.stop()
-            settings = start_screen.run(display.screen, clock, display, sound_panel)
-            if settings is None:
-                break
-            gs, game_engine = _new_game(settings)
-            game_map = gs.map
-            camera.reset()
+            request = HOME
+        if request == QUIT:
+            break
+        if request is not None:  # une autre partie remplace celle-ci
+            sound_panel.visible = False
+            if request == HOME:
+                ui_manager.tutorial.stop()
+                choice = start_screen.run(display.screen, clock, display, sound_panel)
+                if choice is None:
+                    break
+                camera.reset()
+            elif request == NEW:
+                if settings == TUTORIAL and not ui_manager.tutorial.active:
+                    settings = GameSettings.from_state(gs)  # il est fini, on joue pour de bon
+                choice = settings
+                start_screen.draw_loading(screen)
+                display.flip()
+            else:
+                start_screen.draw_loading(screen, LOADING)
+                display.flip()
+                try:
+                    choice = session.folder.load(request)
+                except SaveError as error:
+                    pause.load_failed(request, str(error))
+                    continue
+            settings, game_engine = _begin(choice)
+            gs, game_map = game_engine.state, game_engine.state.map
+            pause.close()
             _open_game(game_engine, ui_manager, unit_selector)
-            window_w, window_h = display.screen.get_size()
             if settings == TUTORIAL:
-                _start_tutorial(ui_manager, window_w, window_h)
-            continue
+                _start_tutorial(ui_manager, *display.screen.get_size())
+            session.start(gs)
+            screen = display.screen  # l'accueil a pu changer la fenêtre
+            window_w, window_h = screen.get_size()
+            tile_size = compute_tile_size(window_w, window_h, game_map)
+
+        # Le menu pause fige la partie : elle n'est redessinée que si la fenêtre change
+        if pause.active:
+            sound_panel.visible = False
+            if pause.has_picture((window_w, window_h)):
+                pause.draw(screen, display.mouse(), dt)
+                display.flip()
+                continue
+            dt = 0
 
         ui_manager.update_positions(window_w, window_h)
         quit_rect = ui_manager.quit_button.rect
@@ -534,7 +577,11 @@ def main():
             ui_manager.handoff.draw(screen, display.mouse(), dt)
             if game_engine.game_over_pending:
                 end_screen.draw(screen, gs, display.mouse(), dt)
-            sound_panel.draw(screen, display.mouse(), dt)
+            if pause.active:
+                pause.take_picture(screen)
+                pause.draw(screen, display.mouse())
+            else:
+                sound_panel.draw(screen, display.mouse(), dt)
             display.flip()
             continue
 
@@ -542,7 +589,7 @@ def main():
         if ui_manager.diplomacy.pop_change():
             _refresh_selection(ui_manager, unit_selector)
         camera.update(dt, gs.map, tile_size, window_w, window_h)
-        real_mouse = display.mouse()
+        real_mouse = (-1, -1) if pause.active else display.mouse()
         # Ce que le réglage du son recouvre ne réagit pas à la souris
         mouse_pos = (-1, -1) if sound_panel.contains(real_mouse) else real_mouse
         hovered_tile = None
@@ -562,7 +609,8 @@ def main():
         ui_manager.selected_unit = unit_selector.selected_unit
         ui_manager.attackable_tiles = unit_selector.get_attackable_tiles()
         ui_manager.update(mouse_pos, dt)
-        fps_smooth = fps_smooth * 0.9 + (1.0 / max(dt, 0.001)) * 0.1
+        if dt:
+            fps_smooth = fps_smooth * 0.9 + (1.0 / max(dt, 0.001)) * 0.1
         ui_manager.fps_value = fps_smooth
 
         # RENDER
@@ -574,10 +622,16 @@ def main():
 
         if game_engine.game_over_pending:
             end_screen.draw(screen, gs, mouse_pos, dt)
-        sound_panel.draw(screen, real_mouse, dt)
+        if pause.active:
+            pause.take_picture(screen)
+            pause.draw(screen, display.mouse())
+        else:
+            sound_panel.draw(screen, real_mouse, dt)
 
         display.flip()
 
+    if not running:  # fenêtre fermée d'un coup, sans passer par le menu
+        pause.save_on_exit()
     pygame.quit()
 
 

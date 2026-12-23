@@ -209,13 +209,13 @@ class UIManager:
         #  Bouton de la diplomatie, sous l'indicateur de tour
         self.diplomacy_button = Button(x=0, y=0, width=200, height=26, text="Diplomatie (P)")
 
-        #  Bouton Quitter
+        #  Bouton du menu pause, d'où l'on quitte la partie
         self.quit_button = Button(
             x=0,
             y=0,
-            width=90,
+            width=104,
             height=26,
-            text="Quitter",
+            text="Menu (Échap)",
             is_toggleable=False,
         )
 
@@ -425,11 +425,13 @@ class UIManager:
                 x * size, y * size, self.screen_width, self.screen_height, camera.zoom
             )
 
-    def cancel_end_turn_confirmation(self) -> None:
-        """Oublie une demande de confirmation quand le joueur agit autrement."""
-        if self._end_turn_warning:
+    def cancel_end_turn_confirmation(self) -> bool:
+        """Oublie une demande de confirmation quand le joueur agit autrement. False sans demande."""
+        warned = bool(self._end_turn_warning)
+        if warned:
             self._end_turn_warning = ""
             self.next_turn_button.set_text("Fin du tour")
+        return warned
 
     def notify_eliminations(self) -> None:
         """Annonce les joueurs humains éliminés, dont le tour est désormais sauté."""
@@ -549,7 +551,7 @@ class UIManager:
             sh - self.next_turn_button.rect.height - 12 - gc.STATUS_H,
         )
 
-        # Quitter, bas droite, au-dessus
+        # Menu pause, bas droite, au-dessus
         self.quit_button.set_position(
             sw - self.quit_button.rect.width - 12,
             sh
@@ -1308,9 +1310,9 @@ class UIManager:
         if self.next_turn_button.is_clicked(mouse_pos):
             return "next_turn"
 
-        # Quitter
+        # Menu pause
         if self.quit_button.is_clicked(mouse_pos):
-            return "quit"
+            return "pause"
 
         # Cliquer sur la carte autour du panneau le ferme, sans agir sur la carte
         if self.research_panel.visible and not self._is_over_fixed_ui(mouse_pos):

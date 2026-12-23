@@ -16,6 +16,8 @@ from ui_scenarios import Game, _key, _mouse_event, _play, _tile_pos
 import pygame
 
 from config import GameConfig as gc
+from core.persistence import load_game, save_game
+from core.saves import QUICK_FILE
 from core.tutorial.stage import PLAYER, SETTINGS, capital
 from core.tutorial.steps import STEPS
 from ui import main
@@ -359,10 +361,7 @@ def function_keys_during_the_tutorial():
     """F1 et F5 sont refusées, R recommence, F9 quitte pour la sauvegarde, F6 fige les flèches."""
     pupil, next_game = Pupil(), Game()
     hotseat = main._setup_game(5, replace(SETTINGS, humans=2))[0]
-    originals, saves = (main.save_game, main.load_game), []
-
-    def missing(path):
-        raise FileNotFoundError(path)
+    quick = main.SAVES / QUICK_FILE
 
     def news():
         return [text for text, _ in pupil.ui.notifications.messages]
@@ -372,7 +371,7 @@ def function_keys_during_the_tutorial():
         engine = pupil.ui.game_engine
         yield from pupil.press(pygame.K_RETURN)
         yield from pupil.press(pygame.K_F5)
-        assert not saves and any("sauvegarde" in text for text in news())
+        assert not quick.exists() and any("sauvegarde" in text for text in news())
         yield from pupil.press(pygame.K_F1)
         assert pupil.ui.view_mode is ViewMode.PLAYER
         yield from pupil.press(pygame.K_F9)  # aucune sauvegarde : rien ne change
@@ -392,25 +391,22 @@ def function_keys_during_the_tutorial():
         yield from pupil.press(pygame.K_RETURN)
         assert not pupil.guide.active
         yield from pupil.press(pygame.K_F5)
-        assert saves == [pupil.state]
+        assert load_game(quick).turn == pupil.state.turn
+        # Le voisin réveillé n'a encore rien fait : il n'y a rien à perdre, R ne demande rien
         yield from pupil.press(pygame.K_r)
         assert pupil.ui.game_engine is next_game.engine and not pupil.guide.active
 
     def loading():
         yield from pupil.wait()
-        main.load_game = lambda _: hotseat
+        save_game(hotseat, quick)
         yield from pupil.press(pygame.K_F9)
-        assert not pupil.guide.active and pupil.state is hotseat
+        assert not pupil.guide.active and pupil.state.human_ids == hotseat.human_ids
         assert pupil.ui.handoff.visible  # partie à deux : elle demande qui joue
 
-    try:
-        main.save_game = lambda state, path: saves.append(state)
-        main.load_game = missing
-        with _window():
-            _play([next_game], frames(), pupil.watch, start=pygame.K_t)
-        _tutorial(loading(), pupil)
-    finally:
-        main.save_game, main.load_game = originals
+    quick.unlink(missing_ok=True)
+    with _window():
+        _play([next_game], frames(), pupil.watch, start=pygame.K_t)
+    _tutorial(loading(), pupil)
 
 
 def tutorial_fits_every_window():

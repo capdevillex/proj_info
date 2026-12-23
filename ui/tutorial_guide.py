@@ -45,7 +45,7 @@ _BUTTON_H = 26
 _BIG_BUTTON_H = 32
 _BOX = 11  # case à cocher d'un objectif
 _NEXT_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER)
-_LEAVE = "Quitter le tutoriel"  # à ne pas confondre avec « Quitter », qui ferme le jeu
+_LEAVE = "Quitter le tutoriel"  # à ne pas confondre avec « Quitter le jeu » du menu pause
 _LEAVE_TITLE = "Quitter le tutoriel ?"
 _LEAVE_TEXT = (
     "Vous pouvez garder cette partie, sans guide mais avec des voisins bien réveillés, ou revenir "

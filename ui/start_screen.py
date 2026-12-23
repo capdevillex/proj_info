@@ -28,6 +28,8 @@ from ui.widgets import heading, pennant
 
 START, TUTORIAL, QUIT = "start", "tutorial", "quit"
 
+GENERATING, LOADING = "Génération de la carte…", "Chargement de la partie…"
+
 SEED_ROW = "seed"
 DIFFICULTY_ROW = "difficulty"
 DIFFICULTY_LABELS = {
@@ -290,13 +292,13 @@ class StartScreen:
             pennant(screen, swatch, color)
             x += _SWATCH + 8
 
-    def draw_loading(self, screen) -> None:
+    def draw_loading(self, screen, text: str = GENERATING) -> None:
         """Message affiché pendant la génération de la carte, qui prend quelques secondes."""
         draw_backdrop(screen)
         box = pygame.Rect(0, 0, 320, 64)
         box.center = screen.get_rect().center
         draw_panel(screen, box)
-        draw_text(screen, "Génération de la carte…", C_TEXT_BRIGHT, HEADING, center=box.center)
+        draw_text(screen, text, C_TEXT_BRIGHT, HEADING, center=box.center)
 
     def run(self, screen, clock, display=None, sound=None) -> Union[GameSettings, str, None]:
         """Affiche l'écran jusqu'au choix. Retourne les réglages, TUTORIAL, ou None si l'on quitte.
