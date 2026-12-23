@@ -241,3 +241,87 @@ Les joueurs citent les peuples dont le style dépend du terrain et les histoires
 34. **Défi de trente tours.** Commencer avec deux villes isolées et une réserve limitée. Fonder une troisième ville puis maintenir les trois dans un même réseau pendant cinq tours consécutifs avant l’échéance.
 35. **Coopération locale.** Deux joueurs humains conservent chacun leur royaume au passage de main. Ils remportent ensemble la partie si chacun protège une cité-État et si les deux cités survivent à une campagne commune.
 36. **Défi de la ville unique.** Limiter le joueur à une ville et lui donner pour objectif de nouer des accords durables avec plusieurs voisins tout en atteignant un palier scientifique. Les conquêtes doivent être libérées ou cédées.
+
+## 14. Gouverneurs et généraux
+
+Des **semi-IA** capables de gérer une ville, une armée ou une exploration. Le joueur les nomme, règle leur conduite et leur laisse le travail répétitif. Il garde les grandes décisions. Les valeurs et les règles ci-dessous sont des propositions, à tester.
+
+Chaque personnage a **un nom** et **un portrait**, propres à lui. On les voit à la nomination, sur la ville ou le groupe qu’il dirige et dans ses comptes rendus.
+
+### Les trois rôles
+
+* **Gouverneur (ville).** Nommé à la tête d’une ville, il gère :
+    * la **création de routes** ;
+    * le **développement** de la ville : nourriture et croissance, production, or, science, entrepôt ;
+    * l’**achat de terres** alentour ;
+    * la **construction de bâtiments** ;
+    * le **recrutement d’unités** pour protéger la ville.
+* **Général (armée).** Nommé à la tête d’un groupement d’unités, il le dirige selon sa mission :
+    * **Combat :** attaquer une cible désignée ou les ennemis d’une zone. Pour prendre une ville, il doit l’occuper pendant un tour.
+    * **Défense :** tenir une ville, un col ou une frontière.
+    * **Patrouille :** parcourir une boucle de points et réagir à ce qui approche.
+    * D’autres missions pourront suivre : escorte d’un colon, garde d’une route…
+* **Explorateur (exploration).** À la tête d’un groupement d’unités, il découvre la carte, visite les ruines et revient se ravitailler.
+
+On change la mission d’un groupe à tout moment, sans changer de chef.
+
+### Réglages
+
+Chaque paramètre et chaque comportement s’ajuste à la volonté du joueur : **rien de ce que fait un personnage n’échappe à ses réglages**. Des préréglages (prudent, équilibré, offensif) évitent de tout régler à la main.
+
+| Qui | Réglage | Choix possibles |
+|---|---|---|
+| Tous | Activité | Agit, propose seulement, en pause |
+| Tous | Budget | Or et matériaux au plus par tour |
+| Tous | Réserves protégées | Or, nourriture, bois, pierre et fer à ne jamais entamer |
+| Gouverneur | Priorité de développement | Croissance, production, or, science, équilibre |
+| Gouverneur | Routes | Aucune, vers les ressources, vers les villes voisines |
+| Gouverneur | Achat de terres | Jamais, ou selon une ressource préférée, avec un prix total à ne pas dépasser |
+| Gouverneur | Bâtiments | Chaque type autorisé ou interdit, ordre de préférence |
+| Gouverneur | Garnison | Effectif voulu, types d’unités, rayon de défense |
+| Général, explorateur | Mission et zone | Combat, défense, patrouille, exploration ; cible, secteur ou parcours |
+| Général, explorateur | Posture | Fuir, se défendre, attaquer si l’avantage suffit (seuil réglable) |
+| Général, explorateur | Pertes et soins | PV sous lesquels une unité se replie pour se soigner |
+| Général, explorateur | Ravitaillement | Ne pas en sortir, ou s’en écarter d’un nombre de tours donné |
+| Général, explorateur | Recrutement | **Selon ses besoins**, **avec des limites** (effectif, types, coût, entretien) ou **interdit** |
+
+Le gouverneur a les mêmes trois modes pour sa garnison. « Selon ses besoins » respecte aussi le budget et les réserves.
+
+### Règles de sécurité
+
+* **Reprendre la main à tout moment.** Déplacer une unité à la main la retire des consignes pour ce tour. Congédier ou suspendre un personnage est immédiat et gratuit.
+* **Agir en fin de tour**, comme les ordres de marche. Le joueur voit d’abord ce qui a changé et peut intervenir.
+* **Budget et réserves respectés**, même en cas d’urgence. S’ils bloquent une action, le personnage le signale.
+* **Aucune guerre déclarée ni alliance rompue** sans l’accord du joueur. Il demande, puis attend.
+* **Aucune triche avec le brouillard.** Il ne sait que ce que sait son royaume.
+* **Compte rendu** à chaque tour où il agit : ce qu’il a fait, ce que cela a coûté, ce qui l’a bloqué. Un clic montre l’endroit sur la carte.
+* **Pas de conflit.** Une unité, une ville ou une tuile n’obéit qu’à un seul personnage.
+
+### Ce qui peut déjà servir
+
+* **IA par utilité** (`core/ai/utility/`) : bâtiments, achat de tuiles et recrutement (`economy.py`), garnisons, exploration et sièges (`military.py`), poids réglables et profils (`weights.py`, `profiles.json`).
+* **Aides communes** (`core/ai/`) : liaison des villes (`local_economy.py`), choix des attaques (`tactics.py`), retour au ravitaillement (`march_planning.py`), navires (`navy.py`).
+* **Ordres et groupes** (`orders.py`, `convoy.py`, `deployment.py`, `routes.py` dans `core/systems/`) : marche en plusieurs tours, haltes face au danger, placement d’un groupe.
+* **Soins et démobilisation** (`healing.py`, `disband.py`) : repli des blessés ; renvoi d’unités, à laisser au joueur.
+* **Interface** (`ui/`) : l’écran des inventaires règle déjà les minimums à garder ; le panneau de ville peut accueillir la nomination.
+
+Le travail principal n’est pas d’écrire une nouvelle IA, mais de **la limiter à un périmètre**. Elle joue aujourd’hui tout un royaume et dépense tant qu’elle peut payer. Il faudra ajouter le budget, une réserve d’or (les minimums actuels ne portent que sur les matériaux) et des groupes durables : un groupe de marche n’est aujourd’hui que l’ensemble des unités qui vont au même endroit.
+
+### Sauvegarde
+
+Enregistrer pour chaque personnage son nom, son portrait, son rôle, sa ville ou ses unités, sa mission, ses réglages, ses dépenses et les demandes en attente. La mémoire des villes étrangères aperçues, que l’IA ne sauvegarde pas aujourd’hui, devra l’être aussi. Les parties existantes se chargent sans personnage. Une partie rechargée doit donner les mêmes décisions (voir la partie 12, piste 20).
+
+### Ordre de réalisation
+
+1. **Gouverneur bâtisseur.** Nomination, nom et portrait, bâtiments seuls, budget, réserves, compte rendu et sauvegarde.
+2. **Gouverneur complet.** Développement, routes, achat de terres, puis recrutement de la garnison selon les trois modes.
+3. **Général en garde.** Groupes durables, défense et patrouille, sans initiative d’attaque.
+4. **Explorateur.** Découverte d’une zone, ruines, ravitaillement et fuite devant le danger.
+5. **Général au combat.** Attaques et sièges, avec l’occupation des villes et les demandes d’accord.
+
+### Liens avec les autres pistes
+
+* **Partie 13, piste 11 (budget de construction délégué) :** englobée. Elle devient le réglage le plus simple du gouverneur, avec sa règle de réserve protégée. Elle peut servir de premier essai.
+* **Partie 13, piste 32 (gouverneurs itinérants) :** idée différente, qui donne un bonus sans rien décider. Ses deux spécialités pourraient devenir des traits de personnages. Sinon, lui trouver un autre nom pour éviter la confusion.
+* **Partie 13, piste 33 (conseil issu des décisions passées) :** non remplacée. Ses conseillers pourraient devenir une façon d’obtenir des gouverneurs ou des généraux.
+* **Partie 12, piste 12 (prochaine extension de ville) :** complémentaire. Elle vise l’expansion gratuite, le gouverneur achète des terres. La tuile désignée par le joueur reste prioritaire et le gouverneur ne l’achète pas sans son accord.
