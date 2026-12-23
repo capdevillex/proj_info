@@ -93,7 +93,8 @@ _TEXTS = {
     ),
     "Villes": (
         "Un colon fonde une ville par le clic droit, à {city_spacing} au moins de toute autre par "
-        "la terre. Avec un colon sélectionné, les terres interdites sont hachurées.",
+        "la terre. Avec un colon sélectionné, les terres interdites sont hachurées. Il ne coûte aucun "
+        "entretien.",
         "Une ville récolte les ressources de ses tuiles. Chacune fournit aussi {city_gold} or par "
         "tour, et au moins 1 de chaque : {crafted}.",
         "Son territoire grandit seul avec l'âge. Annexer une tuile voisine coûte {tile_cost}, à "

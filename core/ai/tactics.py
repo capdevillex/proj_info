@@ -9,10 +9,12 @@ import copy
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set
 
 from core.systems.combat import Combat
-from world.unit import UNIT_CLASS_MAP
+from world.unit import UNIT_CLASS_MAP, UnitType
 
 # Valeur d'une unité : son prix et quelques tours de son entretien
 WORTH_UPKEEP_TURNS = 20
+# Un colon est une ville à venir : il vaut bien plus que son prix, même sans entretien
+COLON_WORTH = 225
 # Part de la valeur de la cible gagnée en plus des dégâts quand elle est tuée
 KILL_BONUS = 0.5
 # Intérêt de concentrer les tirs sur une cible déjà blessée
@@ -34,6 +36,8 @@ class Attack(NamedTuple):
 
 def worth(unit) -> float:
     """Valeur d'une unité, en or."""
+    if unit.unit_type is UnitType.COLON:
+        return COLON_WORTH
     cls = UNIT_CLASS_MAP[unit.unit_type]
     return cls.BASE_COST + WORTH_UPKEEP_TURNS * cls.UPKEEP_COST
 

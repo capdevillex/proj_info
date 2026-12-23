@@ -290,7 +290,8 @@ def load_game(path: str) -> GameState:
         u.has_moved = ud["has_moved"]
         u.has_attacked = ud["has_attacked"]
         u.has_fought = ud.get("has_fought", u.has_attacked)
-        u.upkeep_cost = ud.get("upkeep_cost", u.upkeep_cost)
+        if u.UPKEEP_COST:  # les anciennes parties faisaient payer les colons, gratuits désormais
+            u.upkeep_cost = ud.get("upkeep_cost", u.upkeep_cost)
         if not u.SELF_SUPPLIED:  # Les anciennes sauvegardes pouvaient compter les tours des colons.
             u.turns_without_supply = ud.get("turns_without_supply", 0)
         u.unit_type = UnitType[ud["type"]]

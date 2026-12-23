@@ -190,6 +190,7 @@ Un écran plein donne le résultat, le type de victoire, le classement des royau
 
 ## Entretien et démobilisation
 
+- Les colons ne coûtent aucun entretien : seul leur prix d'achat compte, y compris pour ceux des anciennes parties.
 - **Suppr** renvoie l'unité ou le groupe sélectionné, comme « Démobiliser » dans le menu du clic droit. Une confirmation annonce l'or économisé par tour, ce qui est rendu et la ville laissée sans garnison.
 - Sur votre territoire, une unité indemne rend la moitié de ses matériaux, une blessée moins ; ailleurs, rien. L'or du recrutement est toujours perdu.
 - Une unité qui a déjà agi ce tour-ci, ou qui touche un ennemi, ne peut pas être renvoyée. Sans ville, le dernier colon non plus.

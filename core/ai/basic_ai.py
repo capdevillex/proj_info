@@ -43,7 +43,6 @@ SITE_MAX_TRAVEL = 14  # trajet maximal d'un colon, en points de mouvement
 SITE_TRAVEL_PENALTY = 0.15  # perte d'intérêt d'un site par point de trajet
 SITE_UNKNOWN_VALUE = 0.8  # richesse supposée d'une tuile non découverte
 COLON_PATIENCE = 8  # nombre de tours après lequel un colon se contente du site le plus proche
-COLON_TRAVEL_RESERVE = 1  # tours d'entretien à avoir en caisse avant d'acheter un colon
 BASE_CITIES = 2  # villes visées sans aucun goût pour l'expansion
 EXTRA_CITIES = 6  # villes visées en plus quand expansion vaut 1
 
@@ -322,7 +321,6 @@ class BasicAI(BaseAI):
         distances = self._field([site], UnitType.COLON)
         start = min(free, key=lambda t: (distances.get(t, math.inf), t))
         gold = self.engine.unit_cost(UnitType.COLON)["gold"]
-        gold += COLON_TRAVEL_RESERVE * UNIT_CLASS_MAP[UnitType.COLON].UPKEEP_COST
         return PurchaseOption(
             self.params["expansion"], {"gold": gold}, lambda: self._buy_unit(UnitType.COLON, start)
         )

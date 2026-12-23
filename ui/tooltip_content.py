@@ -390,7 +390,8 @@ def unit_class_lines(unit_class) -> tuple[Line, ...]:
             f"   Mouvement : {unit_class.MAX_DISTANCE}",
             C_TEXT,
         ),
-        (f"Entretien : {unit_class.UPKEEP_COST} or par tour", C_TEXT_DIM),
+        (f"Entretien : {unit_class.UPKEEP_COST} or par tour" if unit_class.UPKEEP_COST
+         else "Aucun entretien", C_TEXT_DIM),
     )
 
 

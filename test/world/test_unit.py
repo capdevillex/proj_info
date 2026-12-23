@@ -100,8 +100,8 @@ class TestColonStats:
     def test_water_affinity(self):
         assert Colon.WATER_AFFINITY is True
 
-    def test_high_upkeep(self):
-        assert Colon.UPKEEP_COST == 10
+    def test_no_upkeep(self):
+        assert Colon.UPKEEP_COST == 0
 
 
 class TestPlaneStats:

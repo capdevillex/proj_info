@@ -184,7 +184,8 @@ class TestPorts:
 
     @pytest.mark.parametrize("strategy", ["basic", "advanced", "utility"])
     def test_every_ai_links_its_islands(self, strategy):
-        engine = make_engine(water=sea(3, 5))
+        # Aucune place pour une troisième ville : les colons, sans entretien, prendraient le bois des ports
+        engine = make_engine(water=sea(3, 5) | sea(9, W - 1))
         cities = [add_rich_city(engine, 1, [0, 2]), add_rich_city(engine, 7, [6, 8])]
         for city in cities:  # de quoi payer l'entretien
             engine.state.map.tiles[city.center_tile_id].resource = Resource.GOLD3

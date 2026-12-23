@@ -9,7 +9,7 @@ import math
 from typing import List, Optional, Set
 
 from config import GameConfig as gc
-from core.ai.basic_ai import COLON_TRAVEL_RESERVE, PurchaseOption, is_military
+from core.ai.basic_ai import PurchaseOption, is_military
 from core.ai.formation import headcount
 from core.ai.local_economy import recruit
 from core.ai.strategy import Phase, choose_technology
@@ -47,7 +47,6 @@ BASE_CITIES = 5
 EXTRA_CITIES = 12  # villes visées en plus quand expansion vaut 1
 CITIES_PER_COLON = 3  # une colonie en cours de plus par tranche de villes
 COLON_BASE_SCORE = 0.4
-EXPEDITION_TURNS = 5  # tours d'entretien à avoir en caisse pour chercher un site au loin
 EXPEDITION_FACTOR = 0.8  # intérêt d'une expédition, relativement à un colon dont le site est connu
 MAX_WEALTH_CITIES = 10
 GOLD_PER_EXTRA_CITY = 100  # un trésor inemployé finance des villes au-delà du nombre visé
@@ -334,17 +333,14 @@ class EconomyMixin:
             return None
         site = self._next_site()
         score = COLON_BASE_SCORE + self.params["expansion"]
-        cls = UNIT_CLASS_MAP[UnitType.COLON]
-        shortfall = max(0, cls.UPKEEP_COST + self.upkeep() - self.gold_income())
+        cost = {"gold": UNIT_CLASS_MAP[UnitType.COLON].BASE_COST}
         if site is None:
             if colons or self.phase == Phase.EARLY:
                 return None
-            cost = {"gold": cls.BASE_COST + EXPEDITION_TURNS * cls.UPKEEP_COST}
             start = min(starts, key=lambda t: (len(self._near(t)), t))  # au plus près de la mer
             return PurchaseOption(EXPEDITION_FACTOR * score, cost, lambda: self._buy_colon(start, None))
         distances = self._field([site], UnitType.COLON)
         start = min(starts, key=lambda t: (distances.get(t, math.inf), t))
-        cost = {"gold": cls.BASE_COST + COLON_TRAVEL_RESERVE * shortfall}
         return PurchaseOption(score, cost, lambda: self._buy_colon(start, site))
 
     def _buy_colon(self, start: int, site: Optional[int]) -> bool:

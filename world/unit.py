@@ -218,7 +218,7 @@ class Colon(Unit):
     WATER_AFFINITY = True
     SIZE           = 4
     BASE_COST      = 25
-    UPKEEP_COST    = 10
+    UPKEEP_COST    = 0  # seul son prix compte : il ne coûte rien ensuite
 
 class Plane(Unit):
     UNIT_TYPE      = UnitType.PLANE

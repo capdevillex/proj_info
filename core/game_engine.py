@@ -1032,8 +1032,6 @@ class GameEngine:
                 unit = self.spawn_unit(UnitType.COLON, tile_id, owner=kingdom_id)
                 starts.append(tile_id)
                 self.state.player_resources[kingdom_id].update(gc.START_RESOURCES)
-                if unit:
-                    unit.upkeep_cost = 0  # colon de départ : entretien offert
             else:
                 print(f"⚠️ Impossible de trouver une tuile de départ pour le royaume {kingdom_id}")
 

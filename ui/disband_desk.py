@@ -35,7 +35,8 @@ def plan_lines(state, plan) -> list:
         kinds = Counter(unit_label(unit.unit_type) for unit in plan.units)
         lines.append((", ".join(f"{n} × {name}" for name, n in kinds.most_common()), C_TEXT))
     lines += [
-        (f"Entretien : {plan.upkeep:g} or de moins par tour", C_GREEN if plan.upkeep else C_TEXT_DIM),
+        (f"Entretien : {plan.upkeep:g} or de moins par tour", C_GREEN)
+        if plan.upkeep else ("Aucun entretien à économiser", C_TEXT_DIM),
         _materials_line(plan),
         ("L'or du recrutement est perdu", C_TEXT),
     ]
@@ -97,8 +98,7 @@ class DisbandDesk:
         if not done.units:
             return
         ended = "e" * (len(done.units) > 1) + "s" * (len(done.units) > 1)
-        ui.notifications.push(
-            f"{_named(done.units)} démobilisé{ended} : {done.upkeep:g} or économisé par tour", "info"
-        )
+        saved = f" : {done.upkeep:g} or économisé par tour" if done.upkeep else ""
+        ui.notifications.push(f"{_named(done.units)} démobilisé{ended}{saved}", "info")
         ui.diplomacy.mark_changed()
         ui.mark_dirty()

@@ -197,6 +197,13 @@ class TestCompatibility:
         edit_save(path, lambda data: [u.pop("upkeep_cost") for u in data["units"]])
         assert all(u.upkeep_cost == u.UPKEEP_COST for u in load_game(path).units)
 
+    def test_old_save_no_longer_charges_colons(self, game, path):
+        game.spawn_unit(UnitType.COLON, game.state.cities[0].center_tile_id, 0)
+        save_game(game.state, path)
+        edit_save(path, lambda data: [u.update(upkeep_cost=10) for u in data["units"] if u["type"] == "COLON"])
+        colons = [u for u in load_game(path).units if u.unit_type is UnitType.COLON]
+        assert colons and all(u.upkeep_cost == 0 for u in colons)
+
 
 class TestRelations:
     def test_relations_and_control_zones(self, game, path):

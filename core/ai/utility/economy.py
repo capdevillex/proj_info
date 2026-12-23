@@ -22,7 +22,7 @@ from world.city import extension_radius
 from world.construction import University
 from world.resources import Resource
 from world.technology import TECH_TREE, Technology
-from world.unit import Colon, UnitType
+from world.unit import UnitType
 
 # Équivalents en or par tour
 # Impôt des habitants qu'une nourriture de plus par tour fera naître
@@ -109,9 +109,9 @@ class Economy:
         return MATERIAL_VALUE * self.weights["material_bias"] * self.shortage[name] * amount
 
     def upkeep(self) -> float:
-        """Entretien par tour, hors colons qui ne font que passer."""
+        """Entretien par tour des unités et des bâtiments."""
         view = self.view
-        units = sum(u.upkeep_cost for u in view.units if u.unit_type != UnitType.COLON)
+        units = sum(u.upkeep_cost for u in view.units)
         return units + sum(c.get_constructions_upkeep(view.state.map) for c in view.cities)
 
     def _wealth_in_sight(self) -> bool:
@@ -393,11 +393,8 @@ class Economy:
         site = self.best_site(origins) if origins else None
         if site is None:
             return None
-        # L'entretien du colon court à partir du deuxième tour de trajet
-        travel = max(0, view.turns(site.distance, UnitType.COLON) - 1)
         price = view.engine.unit_cost(UnitType.COLON)["gold"]
-        cost = price + travel * min(Colon.UPKEEP_COST, max(1, self.income))
-        return Purchase(self.weights["colon_bias"] * site.value / cost, price, lambda: self._send_colon(site, origins))
+        return Purchase(self.weights["colon_bias"] * site.value / price, price, lambda: self._send_colon(site, origins))
 
     def _send_colon(self, site: Site, origins: List[int]) -> bool:
         view = self.view

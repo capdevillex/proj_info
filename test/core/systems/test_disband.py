@@ -103,4 +103,5 @@ def test_is_announced_before_the_unit_leaves(engine):
 
 
 def test_every_recruit_has_an_upkeep_to_save():
-    assert all(cls.UPKEEP_COST > 0 for cls in UNIT_CLASS_MAP.values())
+    free = [cls for cls in UNIT_CLASS_MAP.values() if not cls.UPKEEP_COST]
+    assert free == [UNIT_CLASS_MAP[UnitType.COLON]]

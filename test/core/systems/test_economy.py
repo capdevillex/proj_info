@@ -109,7 +109,6 @@ class TestEconomyUpdate:
         state = make_state_with_cities(units=[u1, u2], player=0)
         state.player_resources[0]["gold"] = 50
         econ.update(state)
-        # Soldier upkeep=1, Colon upkeep=10
         expected = 50 - Soldier.UPKEEP_COST - Colon.UPKEEP_COST
         assert state.player_resources[0]["gold"] == expected
 
@@ -143,8 +142,8 @@ class TestEconomyUpdate:
     def test_gold_never_goes_negative(self):
         """Un royaume insolvable vide son trésor, sans dette."""
         econ = Economy()
-        u = Colon(tile_id=0, owner=0)  # upkeep=10
-        state = make_state_with_cities(units=[u], player=0)
+        units = [Soldier(tile_id=0, owner=0) for _ in range(8)]
+        state = make_state_with_cities(units=units, player=0)
         state.player_resources[0]["gold"] = 5
         econ.update(state)
         assert state.player_resources[0]["gold"] == 0
