@@ -50,6 +50,8 @@ class City:
 
     _next_id = 0
 
+    center_seen = True  # pour les villes réelles ; celles d'un souvenir le précisent (core/memory.py)
+
     def __init__(self, name: str, owner: int, center_tile_id: int, state: "GameState"):
         self.id = City._next_id
         City._next_id += 1

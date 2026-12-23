@@ -7,6 +7,7 @@ le sens des traits suffit à les distinguer. La règle est celle de core/placeme
 
 import numpy as np
 
+from core.memory import known_state
 from core.placement import forbidden_city_sites
 from ui.tile_pattern import TilePattern
 from ui.view_mode import is_tile_known
@@ -45,6 +46,7 @@ class CitySites(TilePattern):
     COLORS = _COLORS
 
     def find(self, state, owner: int) -> tuple:
+        state = known_state(state)
         return forbidden_city_sites(
             state.map, state.cities, owner, lambda tile_id: is_tile_known(state, tile_id)
         )

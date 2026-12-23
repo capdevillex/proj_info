@@ -77,6 +77,8 @@ class Pathfinder:
         self.zone = zone = ControlZone(state, self.owner)
         before, known_before = self._obstacles, self.known
         known = zone.known
+        # Hors de vue, une route qu'on n'y a jamais vue n'existe pas
+        self.tiles = {**state.map.tiles, **zone.stale} if zone.stale else state.map.tiles
         self.all_known = known == EVERYTHING
         self.known = (
             set(self.tiles) if self.all_known else {t for t in self.tiles if known >> t & 1}
@@ -89,10 +91,7 @@ class Pathfinder:
         self.by_forts = zone.tiles_held_by_forts()
         self.controlled = zone.tiles_held_by_units() | self.by_forts
         # Un centre étranger ne se traverse qu'en passant : s'y arrêter le prendrait
-        self.foreign = {
-            c.center_tile_id for c in state.cities
-            if c.owner != self.owner and c.center_tile_id in self.known
-        }
+        self.foreign = zone.city_centers(lambda owner: owner != self.owner) & self.known
         self._obstacles = self.blocked, self.controlled, self.by_forts, zone.closed
         changed = {t for old, new in zip(before, self._obstacles) for t in old ^ new}
         if changed or self.known != known_before:

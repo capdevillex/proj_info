@@ -77,9 +77,9 @@ class MarchMixin:
         if unit_type not in self._costs:
             tiles = self.state.map.tiles
             terrain = {biome: Movement.get_movement_cost(biome, unit_type) for biome in Biome}
-            costs = {}
+            costs, stale = {}, self.control_zone().stale
             for tile_id in self.known:
-                tile = tiles[tile_id]
+                tile = stale.get(tile_id) or tiles[tile_id]
                 if self._can_enter(unit_type, tile):
                     # Seule une construction (route) fait varier le coût d'un même terrain
                     built = tile.constructions

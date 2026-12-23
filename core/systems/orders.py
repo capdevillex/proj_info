@@ -353,10 +353,7 @@ class Orders:
         route = self.route(unit)
         if route is None:
             return False
-        danger = {
-            t for c in self.state.cities if c.owner in kingdoms for t in c.tile_ids
-            if t in known
-        }
+        danger = ControlZone(self.state, unit.owner).territory(kingdoms) & known
         near = [foe.tile_id for foe in foes if foe.owner in kingdoms]
         danger |= hop_distances(self.state.map, near, gc.ORDER_ALERT_RANGE).keys()
         return not danger.isdisjoint(route.tiles)

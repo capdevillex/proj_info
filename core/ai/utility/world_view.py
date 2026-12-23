@@ -105,7 +105,7 @@ class WorldView:
             visible |= state.own_visibility(seller)
         self.visible = visible
         if self.engine is not None:
-            self.engine.observe_ruins(me, visible)
+            self.engine.remember(me, visible)
         self.zone = ControlZone(state, me, visible)  # zones de contrôle ennemies
         self._learn(self._known_mask | visible)
 
@@ -128,6 +128,17 @@ class WorldView:
                 self.foreign_cities[center] = CityMemory(city.owner, center in self.foreigners)
             elif center not in self.foreign_cities:
                 self.foreign_cities[center] = CityMemory(city.owner, True)
+        self._recall(state.memories.get(me))
+
+    def _recall(self, memory) -> None:
+        """Terres des autres d'après leur dernier état vu ; et leurs villes, après un chargement."""
+        if memory is None:
+            return
+        me = self.kingdom_id
+        self.foreign_land = {t for t, s in memory.tiles.items() if s.owner not in (None, me)}
+        for city in memory.cities.values():
+            if city.center_seen and city.owner != me:
+                self.foreign_cities.setdefault(city.center_tile_id, CityMemory(city.owner, True))
 
     def _learn(self, mask: int) -> None:
         new = mask & ~self._known_mask
@@ -235,7 +246,7 @@ class WorldView:
             cost = costs[current]
             if cost == math.inf:
                 cost = 1.0  # source inaccessible en soi (bateau en mer) : on s'en approche
-            elif tile.constructions and Movement.has_road(tile):
+            elif tile.constructions and Movement.has_road(self.zone.stale.get(current, tile)):
                 cost /= Movement.ROAD_COST_DIVISOR
             distance += cost
             forts = rings.get(current, no_fort)

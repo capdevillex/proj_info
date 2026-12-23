@@ -3,6 +3,7 @@ import pytest
 
 from ai_helpers import make_grid_map
 from helpers import MockGameState
+from core import memory
 from ui.sea_lanes import known_routes, port_place, sea_lanes
 from world.city import City
 from world.construction import Port
@@ -67,6 +68,8 @@ def test_a_foreign_lane_looks_open_while_the_blocker_is_hidden(state):
     [(route, cut)] = known_routes(state)
     assert cut and not route.blockers  # coupée, par un navire inconnu
     state.current_player = 2
+    assert kinds() == [0, 0]  # des ports jamais vus
+    memory.observe(state, 2, 1 << 1 | 1 << 5)
     assert kinds() == [1, 0]
     state.visibility = 1 << 3
     assert kinds() == [0, 1] and known_routes(state)[0][0].blockers == (boat,)

@@ -75,7 +75,8 @@ def forbidden_city_sites(
     for city in cities:
         sites = own if city.owner == owner else foreign
         sites |= city.tile_ids
-        if is_known(city.center_tile_id):
+        # La place prise autour d'un centre ne se devine pas sans l'avoir vu
+        if is_known(city.center_tile_id) and getattr(city, "center_seen", True):
             sites |= too_close_tiles(map_, city.center_tile_id)
     own -= foreign
     return tuple(

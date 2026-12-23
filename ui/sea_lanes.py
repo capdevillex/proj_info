@@ -4,6 +4,7 @@ import math
 
 import pygame
 
+from core.memory import known_state
 from core.systems.sea_routes import SeaRoute, all_sea_routes, cut_routes, sea_routes_from
 from ui.view_mode import is_tile_known, is_tile_visible
 
@@ -52,6 +53,8 @@ def known_routes(state, port: int | None = None) -> list[tuple[SeaRoute, bool]]:
     et le détour qu'ils imposent ne sont que ceux qu'il voit. La liaison d'un autre royaume lui
     semble donc ouverte tant qu'aucun bloqueur n'est en vue.
     """
+    state = known_state(state)
+
     def sees(tile_id):
         return is_tile_visible(state, tile_id)
 

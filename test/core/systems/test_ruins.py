@@ -224,7 +224,7 @@ def test_memory_keeps_what_was_last_seen(table):
     state.ruins[near].seen.discard(0)
     assert appearance(state, near) == INTACT
     assert near in engine.known_ruins(0, {near})
-    engine.observe_ruins(0, 1 << near)
+    engine.remember(0, 1 << near)
     assert appearance(state, near) == EXPLORED
     state.use_fow = False
     assert appearance(state, near) == EXPLORED

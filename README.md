@@ -62,6 +62,13 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 
 Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, clic droit pour agir sur une tuile. À l'accueil, **C** continue, **L** charge, **P** ouvre les paramètres et **T** le tutoriel.
 
+## Brouillard
+
+- Hors de vue, une tuile découverte montre ce que vous y avez vu en dernier : propriétaire, ville (nom et taille), bâtiments, routes, ports, liaisons maritimes et ruines. La carte, la minicarte, les infobulles, les hachures du colon, les zones de fort et les trajets proposés s'en tiennent à ce souvenir. Ce qu'on y a bâti depuis ne se découvre qu'en retournant voir.
+- Vos alliés et protégés ne font pas exception. La vision achetée et les Ambassades montrent en direct ce qu'elles couvrent, et vous en gardez le souvenir ensuite.
+- Chaque joueur a ses propres souvenirs, sauvegardés avec la partie. Une partie d'avant cette règle reprend avec l'état de toutes les tuiles découvertes au moment du chargement, tel qu'elle les affichait.
+- Le mode Admin et les parties sans brouillard montrent tout en direct.
+
 ## Souris et caméra
 
 - **Z**, **Q**, **S**, **D** déplacent la vue, la molette zoome vers le curseur.
@@ -246,7 +253,7 @@ Les IA déclarent la guerre quand elles y ont intérêt : une armée plus forte,
 
 **Prix des matériaux** : une IA estime chaque matériau d'après ses réserves et ses besoins (famine, bâtiments et entrepôts à venir, or et entretien). Un royaume qui déborde de bois le vend peu cher et n'en achète pas ; un royaume affamé paie la nourriture au prix fort et refuse d'en vendre. Le bouton montre le prix avant de proposer. Une IA vend toujours plus cher qu'elle n'achète, et un matériau acheté ne se revend pas avant 5 tours (et inversement). Entre deux joueurs, le prix de référence s'applique (5 or, 10 pour le fer).
 
-**Cartes** : dans la même partie « commerce », hors guerre, on peut acheter la carte d'un royaume ou d'une cité-état rencontrés. Les tuiles qu'il connaît sont alors découvertes (le terrain et ce qu'on y voit sur une carte, pas la vue en direct). Le prix ne dépend que du nombre de tuiles nouvelles pour l'acheteur, moins cher entre alliés, plus cher après trop de trahisons ; le contenu n'est pas montré avant l'achat. L'IA peut refuser à qui la trahit, la convoite ou approche de la victoire. Les IA achètent aussi des cartes, entre elles ou à un joueur, qui accepte ou refuse.
+**Cartes** : dans la même partie « commerce », hors guerre, on peut acheter la carte d'un royaume ou d'une cité-état rencontrés. Les tuiles qu'il connaît sont alors découvertes : leur terrain seulement, sans propriétaires, villes ni bâtiments. Le prix ne dépend que du nombre de tuiles nouvelles pour l'acheteur, moins cher entre alliés, plus cher après trop de trahisons ; le contenu n'est pas montré avant l'achat. L'IA peut refuser à qui la trahit, la convoite ou approche de la victoire. Les IA achètent aussi des cartes, entre elles ou à un joueur, qui accepte ou refuse.
 
 **Vision** : on peut aussi acheter, pour 10 tours, la vue en direct de tout ce que voit un royaume ou une cité-état ; ses unités et ses villes vous montrent alors le monde comme les vôtres. Le prix suit l'étendue de sa vue et votre relation. La vision s'arrête à l'échéance ou dès qu'une guerre éclate entre vous ; l'écran de diplomatie indique le temps restant, à l'acheteur comme au vendeur. Un royaume peut refuser de montrer ce qu'il voit à qui le menace.
 

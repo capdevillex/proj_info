@@ -9,6 +9,7 @@ import math
 import pygame
 
 from config import GameConfig as gc
+from core.memory import known_cities
 from core.relations import are_hostile
 from core.systems.logistics import Logistics
 from ui.animation import Animator, idle_lift, unit_shift
@@ -377,7 +378,7 @@ class RenderPipeline:
         Author : Victor and Xavier (modified multiples times)
         """
         factor = max(1, round(tile_size * cam.zoom / PIXELS_PER_CELL))
-        city_tiles = {city.center_tile_id for city in game_state.cities}
+        city_tiles = {city.center_tile_id for city in known_cities(game_state)}
         visible_area = screen.get_clip().inflate(40 * factor, 40 * factor)
         actors, slots = self.animator.actors, self.animator.slots
         idle = self.animator.enabled
@@ -521,7 +522,7 @@ class RenderPipeline:
         """
         scale = tile_size * cam.zoom / PIXELS_PER_CELL
         area = screen.get_clip()
-        for city in game_state.cities:
+        for city in known_cities(game_state):
             # Récupérer la tuile centrale de la ville
             tile = game_state.map.tiles.get(city.center_tile_id)
             if not tile or not is_tile_known(game_state, tile.id):

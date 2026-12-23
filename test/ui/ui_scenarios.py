@@ -2016,6 +2016,9 @@ def enemy_zones_are_marked_and_explained():
     tiles[foe.tile_id].constructions.append(Fort(tiles[foe.tile_id]))
     engine.remove_unit(foe)
     select(knight)
+    assert not _marked_tiles(game, selector)  # bâti hors de vue : rien ne le trahit
+    engine.remember(0, 1 << foe.tile_id)
+    select(knight)
     assert _marked_tiles(game, selector) == around | {foe.tile_id}
     assert tooltip(min(around))["Zone de contrôle"][0] == "Fort (inconnu)"
     state.diplomacy.met[0] = {1}

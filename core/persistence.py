@@ -31,6 +31,8 @@ from pathlib import Path
 
 from core.game_state import GameState, TurnPhase
 from core.history import History
+from core import memory
+from core.memory import Memory
 from core.placement import hop_distances
 from core.relations import DiplomacyState
 from core.ruins import Ruin
@@ -127,6 +129,8 @@ def serialize(state: GameState) -> dict:
         "discovered": state.discovered,
         "visibility": state.visibility,
         "kingdom_discovered": {str(kid): m for kid, m in state.kingdom_discovered.items()},
+        # Ce que chaque royaume garde des tuiles qu'il ne voit plus
+        "memory": {str(kid): m.serialize() for kid, m in state.memories.items()},
         # Ruines : tuile, royaume qui l'a fouillée, royaumes qui le savent
         "ruins": [[tid, r.explorer, sorted(r.seen)] for tid, r in state.ruins.items()],
         # Fin de partie
@@ -375,12 +379,30 @@ def load_game(path: str) -> GameState:
     if "diplomacy" not in data:
         _recall_meetings(state)
 
+    if "memory" in data:
+        state.memories = {int(kid): Memory.deserialize(m) for kid, m in data["memory"].items()}
+    else:
+        _recall_tiles(state)
+
     # On réaligne les compteurs globaux pour éviter toute collision d'id
     #    sur les unités/villes créées APRÈS le chargement.
     Unit._unit_counter = max(Unit._unit_counter, max_uid)
     City._next_id = max_cid + 1
 
     return state
+
+
+def _recall_tiles(state: GameState) -> None:
+    """Partie d'avant la mémoire des tuiles : chaque royaume part de tout ce qu'il a découvert.
+
+    Les anciennes versions montraient en direct les tuiles découvertes : c'est donc ce que le
+    joueur avait à l'écran en sauvegardant, et il ne le reperd pas.
+    """
+    state.memories = {}
+    for kingdom in state.kingdoms:
+        kid = kingdom.kingdom_id
+        known = state.discovered if kid == state.current_player else state.kingdom_discovered.get(kid, 0)
+        memory.observe(state, kid, known)
 
 
 def _recall_meetings(state: GameState) -> None:

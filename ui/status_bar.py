@@ -1,5 +1,6 @@
 """Contenu de la barre de statut : fonctions pures, séparées du dessin."""
 
+from core.memory import known_state
 from ui.diplomacy_content import owner_color
 from ui.labels import biome_label, tile_resource_label, unit_label
 from ui.palette import C_BLUE_ACC, C_GOLD, C_TEXT, C_TEXT_DIM
@@ -11,6 +12,7 @@ def tile_segments(state, tile) -> list[tuple[str, tuple]]:
     if not is_tile_known(state, tile.id):
         return [("Terra incognita", C_TEXT_DIM)]
 
+    tile = known_state(state).map.tiles[tile.id]
     segments = [(f"Tuile {tile.id}", C_TEXT), (biome_label(tile.biome), C_BLUE_ACC)]
     resource = tile_resource_label(tile.resource)
     if resource:

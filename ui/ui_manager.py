@@ -24,6 +24,7 @@ from ui.button import Button
 from ui.fonts import HEADING, TEXT, draw_text, text_width
 from ui.frames import RAIL, panel as _draw_panel, rail, wood
 from config import GameConfig as gc
+from core.memory import known_state
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
 from core.systems.events import UNREST, visible_events
@@ -897,7 +898,9 @@ class UIManager:
         Construit le menu contextuel (toutes catégories) pour une tuile.
         Author : Victor
         """
-        state = self.game_engine.state
+        # Ce que le joueur sait de la tuile : une ville bâtie hors de vue ne change pas le menu
+        state = known_state(self.game_engine.state)
+        seen_tile = state.map.tiles[tile.id]
         player = state.current_player
         owning_city = self._get_city_owning_tile(tile.id)
         owned_by_player = owning_city is not None and owning_city.owner == player
@@ -916,7 +919,7 @@ class UIManager:
                 opts.append(("appease", owning_city, cost, "Apaiser la ville"))
             raw_cats.append(("Ville", opts))
         if tile.biome != Biome.WATER and (owned_by_player or owned_by_nobody):
-            opts = self._construction_options(tile)
+            opts = self._construction_options(seen_tile)
             if opts:
                 raw_cats.append(("Construction", opts))
         # Une tuile occupée n'accueille pas de recrue (une unité cachée n'est pas trahie)
@@ -973,8 +976,8 @@ class UIManager:
         return self.selected_unit if self.selected_unit in colons else next(iter(colons), None)
 
     def _get_city_owning_tile(self, tile_id: int):
-        """Retourne la ville dont tile_id fait partie du territoire, ou None."""
-        for city in self.game_engine.state.cities:
+        """Retourne la ville dont tile_id fait partie du territoire connu, ou None."""
+        for city in known_state(self.game_engine.state).cities:
             if tile_id in city.tile_ids:
                 return city
         return None
@@ -1000,6 +1003,7 @@ class UIManager:
     def _construction_options(self, tile: Tile) -> list:
         """Constructions autorisées par le moteur sur la tuile."""
         names = {cls: name for name, cls in CONSTRUCTION_CLASSES.items()}
+        tile = known_state(self.game_engine.state).map.tiles[tile.id]
         coastal = is_coastal(tile, self.game_engine.state.map.tiles)
         return [
             ("build", names[cls], cls.COST, names[cls])

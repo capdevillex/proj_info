@@ -10,6 +10,7 @@ couches.
 import numpy as np
 import pygame
 
+from core.memory import known_state
 from core.ruins import EXPLORED, appearance
 from core.systems.sea_routes import has_port
 from ui.roads import draw_roads, road_paths
@@ -194,9 +195,10 @@ class WorldImage:
             zones.append(self.surface.get_rect())
         terrain_changes = self._terrain.refresh()
         zones += terrain_changes
-        zones += self._update_territory(state)
+        known = known_state(state)  # hors de vue, le dernier état vu
+        zones += self._update_territory(known)
         previous_roads = self._roads, self._sea_lanes, self._cut_lanes
-        zones += self._update_objects(state)
+        zones += self._update_objects(known)
         if previous_roads != (self._roads, self._sea_lanes, self._cut_lanes) or terrain_changes:
             self._road_layer = self._draw_links()
         zones += self._update_fog(state)
@@ -284,7 +286,7 @@ class WorldImage:
     def _update_objects(self, state) -> list:
         """Liste ce qui est posé sur les tuiles connues, du fond vers l'avant."""
         owner_of = {t: city.owner for city in state.cities for t in city.tile_ids}
-        centers = {city.center_tile_id: city for city in state.cities}
+        centers = {city.center_tile_id: city for city in state.cities if city.center_seen}
         objects = []
         for tile in state.map.tiles.values():
             if tile.constructions and has_port(tile) and is_tile_known(state, tile.id):

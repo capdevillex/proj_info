@@ -12,6 +12,7 @@ from functools import lru_cache
 
 import pygame
 
+from core.memory import known_state
 from core.systems.movement import Movement
 from ui.view_mode import is_tile_known
 
@@ -78,6 +79,7 @@ def road_paths(state) -> list[tuple]:
     Chaque paire de tuiles voisines ayant une route est reliée une seule fois, d'un centre à
     l'autre. Une route sans voisine reçoit un court tronçon, pour rester visible.
     """
+    state = known_state(state)
     roads = {
         tile.id: tile
         for tile in state.map.tiles.values()

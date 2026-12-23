@@ -216,6 +216,8 @@ class Movement:
 
                 # Calcul du coût pour se déplacer vers ce voisin
                 if neighbor_tile.constructions:
+                    if zone is not None:  # une route jamais vue n'entre pas dans les prévisions
+                        neighbor_tile = zone.stale.get(neighbor_tile_id, neighbor_tile)
                     terrain_cost = Movement.get_tile_cost(neighbor_tile, unit_type)
                 else:
                     terrain_cost = terrain_costs[neighbor_tile.biome]

@@ -260,6 +260,8 @@ def hidden_blockades_do_not_betray_the_ship():
     assert not lane.blockers and lane.water == route.water  # ni détour, ni bloqueur révélé
     state.current_player = 1
     state.cities[-1].owner = state.cities[-2].owner = 2
+    assert not known_routes(state)  # des ports jamais vus ne se devinent pas
+    game.engine.remember(1, sum(1 << port for port in route.ports))
     [(_, cut)] = known_routes(state)
     assert not cut  # le royaume 1 ne voit rien : cette liaison lui semble ouverte
 

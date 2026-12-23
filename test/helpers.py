@@ -68,6 +68,7 @@ class MockGameState(TreasuryHolder):
         self.use_fow = False
         self.blockades = {}
         self.orders = {}
+        self.memories = {}
         self.rng = random.Random(0)
 
     def get_kingdom_visibility(self, kingdom_id):

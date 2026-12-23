@@ -12,6 +12,7 @@ import numpy as np
 import pygame
 
 from config import GameConfig as gc
+from core.memory import known_cities
 from ui.frames import panel
 from ui.palette import C_TEXT_BRIGHT, SHADOW
 from ui.renderer import View
@@ -172,7 +173,7 @@ class Minimap:
     def _draw_cities(self, image, state) -> None:
         """Repère de chaque ville connue ; celles du joueur, cernées de clair, passent dessus."""
         width, height = image.get_size()
-        for city in sorted(state.cities, key=lambda city: city.owner == state.current_player):
+        for city in sorted(known_cities(state), key=lambda city: city.owner == state.current_player):
             if not is_tile_known(state, city.center_tile_id):
                 continue
             x, y = state.map.tiles[city.center_tile_id].center

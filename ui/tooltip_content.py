@@ -9,6 +9,7 @@ import math
 from dataclasses import dataclass
 
 from config import GameConfig as gc
+from core.memory import known_state
 from core.relations import are_hostile
 from core.ruins import INTACT, appearance
 from core.systems.combat import Combat
@@ -111,6 +112,8 @@ def tile_section(state, tile, selected_unit=None) -> TooltipSection:
     if not is_tile_known(state, tile.id):
         return TooltipSection("Terra incognita", (("Zone inexplorée", C_TEXT_DIM),), C_TEXT_DIM)
 
+    state = known_state(state)
+    tile = state.map.tiles[tile.id]
     lines: list[Line] = []
     resource = tile_resource_label(tile.resource)
     if resource:
@@ -397,6 +400,8 @@ def unit_class_lines(unit_class) -> tuple[Line, ...]:
 
 def construction_lines(state, construction_class, tile) -> tuple[Line, ...]:
     """Effet et entretien d'une construction si elle était bâtie sur cette tuile."""
+    state = known_state(state)
+    tile = state.map.tiles.get(tile.id, tile)
     construction = construction_class(tile)
     lines: list[Line] = []
     if construction.name == "Route":

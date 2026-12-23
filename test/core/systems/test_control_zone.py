@@ -217,7 +217,9 @@ def test_undiscovered_fort_is_not_betrayed(engine):
     engine.state.discovered = engine.state.visibility
     zone = ControlZone(engine.state, 0)
     assert not zone.forts
-    engine.state.discovered |= 1 << at(4, 1)
+    engine.state.discovered |= 1 << at(4, 1)  # une carte achetée n'en montre que le terrain
+    assert not ControlZone(engine.state, 0).forts
+    engine.remember(0, 1 << at(4, 1))  # vu une fois, puis retenu
     assert ControlZone(engine.state, 0).forts == {at(4, 1): 1}
     assert at(6) not in reach(engine, knight)
 

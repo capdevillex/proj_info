@@ -19,13 +19,15 @@ Règles :
   au centre d'une ville.
 """
 
+from copy import copy
 from functools import cached_property
-from typing import Dict, FrozenSet, Optional, Set
+from typing import Callable, Dict, FrozenSet, Optional, Set
 
 from config import GameConfig as gc
-from core.relations import are_hostile, closed_centers
+from core.relations import are_hostile, can_capture, closed_centers
 
 FORT_NAME = "Fort"
+ROAD_NAME = "Route"
 EVERYTHING = -1  # masque de toutes les tuiles
 
 
@@ -40,6 +42,13 @@ def has_fort(tile) -> bool:
         if construction.name == FORT_NAME:
             return True
     return False
+
+
+def _without_road(tile):
+    """La tuile telle qu'on la croit, sans la route qu'on n'y a pas vue."""
+    ghost = copy(tile)
+    ghost.constructions = [c for c in tile.constructions if c.name != ROAD_NAME]
+    return ghost
 
 
 class ControlZone:
@@ -65,6 +74,7 @@ class ControlZone:
         """Situation réelle, unités et forts cachés compris : réservée au moteur."""
         zone = cls(state, owner, EVERYTHING)
         zone.known = EVERYTHING
+        zone.memory = None
         return zone
 
     # ---------- Connaissances ----------
@@ -86,23 +96,65 @@ class ControlZone:
         return state.discovered if state.use_ti else EVERYTHING
 
     @cached_property
+    def memory(self):
+        """Souvenirs du royaume, qui remplacent l'état réel hors de vue ; None sans brouillard."""
+        state = self.state
+        if self.owner == state.current_player and not getattr(state, "use_fow", False):
+            return None
+        return getattr(state, "memories", {}).get(self.owner)
+
+    @cached_property
+    def stale(self) -> dict:
+        """Tuiles hors de vue dont le royaume se souvient sans route, là où il y en a une."""
+        memory = self.memory
+        if memory is None:
+            return {}
+        return {
+            tile_id: _without_road(self.tiles[tile_id])
+            for tile_id, tile in self.tiles.items()
+            if tile.constructions and not self.visible >> tile_id & 1
+            and any(c.name == ROAD_NAME for c in tile.constructions)
+            and ROAD_NAME not in getattr(memory.tiles.get(tile_id), "constructions", ())
+        }
+
+    @cached_property
     def forts(self) -> Dict[int, int]:
         """Forts hostiles connus et tenus : {tuile: propriétaire}."""
         if not gc.FORT_CONTROL_ZONE:
             return {}
-        return {
+        memory = self.memory
+        forts = {
             tile_id: city.owner
             for city in self.state.cities
             if are_hostile(self.state, self.owner, city.owner)
             for tile_id in city.tile_ids
             if has_fort(self.tiles[tile_id])
-            and self.known >> tile_id & 1 and not self._is_neutralised(tile_id, city.owner)
+            and self.known >> tile_id & 1 and (memory is None or self.visible >> tile_id & 1)
+            and not self._is_neutralised(tile_id, city.owner)
         }
+        if memory is not None:  # hors de vue, les forts dont il se souvient
+            forts.update(
+                (tile_id, sight.owner) for tile_id, sight in memory.tiles.items()
+                if FORT_NAME in sight.constructions and sight.owner is not None
+                and are_hostile(self.state, self.owner, sight.owner) and not self.visible >> tile_id & 1
+            )
+        return forts
 
     @cached_property
     def closed(self) -> Set[int]:
         """Centres connus des villes étrangères où l'on ne peut pas s'arrêter."""
-        return {c for c in closed_centers(self.state, self.owner) if self.known >> c & 1}
+        state, memory = self.state, self.memory
+        centers = {c for c in closed_centers(state, self.owner) if self.known >> c & 1}
+        if memory is None:
+            return centers
+        # Hors de vue, seules les villes dont il se souvient, à leur propriétaire d'alors
+        remembered = {
+            city.center_tile_id for city in memory.cities.values()
+            if city.center_seen and city.owner != self.owner
+            and not can_capture(state, self.owner, city.owner)
+        }
+        return {c for c in centers | remembered
+                if (c in centers if self.visible >> c & 1 else c in remembered)}
 
     def _is_neutralised(self, tile_id: int, fort_owner: int) -> bool:
         """Un ennemi du fort, armé et visible, l'occupe."""
@@ -110,6 +162,34 @@ class ControlZone:
             exerts_control(unit) and are_hostile(self.state, unit.owner, fort_owner)
             for unit in self.tiles[tile_id].units
         ) and bool(self.visible >> tile_id & 1)
+
+    def city_centers(self, owners: Callable[[int], bool]) -> Set[int]:
+        """Centres qu'il sait tenus par les royaumes retenus, hors de vue comme en dernier."""
+        memory = self.memory
+        centers = {
+            c.center_tile_id for c in self.state.cities
+            if owners(c.owner) and (memory is None or self.visible >> c.center_tile_id & 1)
+        }
+        if memory is not None:
+            centers |= {
+                c.center_tile_id for c in memory.cities.values()
+                if c.center_seen and owners(c.owner) and not self.visible >> c.center_tile_id & 1
+            }
+        return centers
+
+    def territory(self, owners: Set[int]) -> Set[int]:
+        """Tuiles connues qu'il sait tenues par ces royaumes, hors de vue comme en dernier."""
+        memory = self.memory
+        land = {
+            t for c in self.state.cities if c.owner in owners for t in c.tile_ids
+            if self.known >> t & 1 and (memory is None or self.visible >> t & 1)
+        }
+        if memory is not None:
+            land |= {
+                t for t, sight in memory.tiles.items()
+                if sight.owner in owners and not self.visible >> t & 1
+            }
+        return land
 
     # ---------- Règles ----------
 

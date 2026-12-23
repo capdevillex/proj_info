@@ -69,6 +69,8 @@ _TEXTS = {
     "Déplacements": (
         "Minicarte : cliquez, ou glissez, pour y amener la vue. Elle ne montre que ce que vous "
         "connaissez, plus sombre hors de vue ; le cadre clair est ce que montre l'écran.",
+        "Hors de vue, une tuile montre ce que vous y avez vu en dernier : propriétaire, ville, "
+        "bâtiments, routes et ports. Alliés et protégés n'y font pas exception.",
         "Clic gauche sur une unité, puis sur une tuile bleue. Une unité agit une fois par tour ; "
         "pâle, elle a déjà agi.",
         "Coût d'entrée par terrain : {terrain_costs}. Une route le divise par {road_divisor}.",
@@ -163,8 +165,8 @@ _TEXTS = {
         "Les matériaux s'échangent par {exchange_lot}, au prix que leurs stocks et leurs besoins "
         "dictent ; l'IA peut refuser. Acheté, un matériau ne se revend pas avant {resale_turns}, et "
         "inversement.",
-        "Hors guerre, la carte d'un royaume s'achète : ses tuiles sont découvertes, sans les voir "
-        "en direct. Sa vision s'achète pour {vision_turns}, et s'arrête en cas de guerre.",
+        "Hors guerre, la carte d'un royaume s'achète : son terrain est découvert, sans villes ni "
+        "bâtiments. Sa vision s'achète pour {vision_turns}, et s'arrête en cas de guerre.",
         "Cités-états : {gift_gold} or offerts donnent {gift_influence} d'influence. "
         "{influence_trade} ouvrent le commerce, {influence_protector} la protection : {tribute} or "
         "par tour, tant que l'influence reste à {influence_keep}.",

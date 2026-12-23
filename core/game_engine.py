@@ -7,6 +7,7 @@ from core.actions import (
 )
 from core.game_state import GameState, TurnPhase
 from core.history import CAPTURE
+from core import memory
 from core.ruins import known_intact, observe
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
 from core.systems.blockade import update_blockades
@@ -238,9 +239,10 @@ class GameEngine:
         """Ruines que ce royaume croit à fouiller, parmi les tuiles qu'il connaît."""
         return known_intact(self.state, kingdom_id, known)
 
-    def observe_ruins(self, kingdom_id: int, visible: int) -> None:
-        """Retient les ruines fouillées qu'un royaume a sous les yeux."""
+    def remember(self, kingdom_id: int, visible: int) -> None:
+        """Retient ce qu'un royaume a sous les yeux : ruines fouillées et état des tuiles."""
         observe(self.state, kingdom_id, visible)
+        memory.observe(self.state, kingdom_id, visible)
 
     def _explore(self, tile_id: int, kingdom_id: int, unit: Optional[Unit] = None) -> None:
         """Fouille la ruine d'une tuile, s'il y en a une à fouiller."""
@@ -859,6 +861,7 @@ class GameEngine:
         network_of(self.state, city).balance()
         city.reserves = {}  # les minimums choisis par le perdant n'engagent pas le vainqueur
         city.owner = new_owner
+        self.state.memories.setdefault(old_owner, memory.Memory()).learn_capture(city)
         if new_owner in self.state.player_resources:
             self.state.player_resources[new_owner].settle()
         self.visibility.update(self.state)

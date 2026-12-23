@@ -101,6 +101,9 @@ def discoveries_and_fog_are_shown():
         state.map.tiles[city.center_tile_id].center, (state.map.width, state.map.height),
         ui.minimap.area.size))
     state.discovered |= city.get_visibility_mask(state.map)
+    bought = _picture(game)  # découverte sans avoir été vue : le terrain seulement
+    assert bought.get_at((x, y))[:3] != tuple(state.get_kingdom(1).color)
+    game.engine.remember(state.current_player, city.get_visibility_mask(state.map))
     hidden = _picture(game).copy()
     assert _bytes(hidden) != before
     assert hidden.get_at((x, y))[:3] == tuple(state.get_kingdom(1).color)

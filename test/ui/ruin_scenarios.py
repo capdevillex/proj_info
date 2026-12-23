@@ -84,7 +84,7 @@ def another_kingdom_searches_out_of_sight():
     assert appearance(state, hidden) == INTACT
     assert _ruin_images(game, tile) == [RUIN_SPRITES[None]]
     state.visibility |= 1 << hidden
-    game.engine.observe_ruins(0, state.visibility)
+    game.engine.remember(0, state.visibility)
     assert _ruin_images(game, tile) == [RUIN_SPRITES[EXPLORED]]
 
 
