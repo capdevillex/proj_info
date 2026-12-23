@@ -86,6 +86,14 @@ Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, c
 - Les coups cessent dès que la cible tombe, et les autres unités gardent leur attaque. Aucune ne se déplace pour frapper.
 - Contre un neutre, la confirmation est celle de la déclaration de guerre. Ni un allié ni un royaume en trêve ne s'attaquent.
 
+## Phalange
+
+- La technologie **Phalange** (après Forge) permet de réunir trois soldats en une seule unité : clic droit sur un soldat qui en touche deux autres, ou bouton « Former une phalange » du panneau quand trois soldats sont sélectionnés. Une demande annonce le résultat ; si c'est impossible, l'infobulle dit pourquoi.
+- Aucun des trois ne doit avoir agi, suivre un ordre de marche ou être sur l'eau. La phalange prend la tuile du soldat cliqué ; avec une sélection, celle de l'un des trois qui touche les deux autres.
+- Elle additionne leurs PV, sans les soigner, et leur entretien. Son tour est alors fini, et elle ne se sépare plus.
+- Elle résiste mieux qu'un soldat, surtout à la cavalerie, et frappe plus fort, mais une seule fois par tour. Lente, elle craint les archers et l'artillerie, et ne garde qu'une tuile.
+- Elle ne se recrute pas. Démobilisée, elle rend autant que ses soldats, à l'arrondi près.
+
 ## Ruines à explorer
 
 - La carte porte des ruines : 15 sur la grande, 10 sur la moyenne, loin des départs et également réparties entre les royaumes. La partie du tutoriel n'en a pas.
@@ -119,6 +127,7 @@ Depuis l'accueil (**P**) ou le menu pause : volumes, son, animations, minicarte,
   - Un clic lance une technologie disponible. Un clic sur une technologie verrouillée la met en file, après ses prérequis manquants ; **Maj + clic**, ou le bouton « + » d'une carte, ajoute à la fin de la file.
   - Chaque carte de la file porte son numéro d'ordre et sa durée estimée. Au survol, ses boutons l'avancent, la reculent ou la retirent, avec ce qui en dépend.
   - La recherche suivante démarre seule et reçoit la science en trop. Un royaume termine une technologie par tour au plus.
+  - Certaines technologies ouvrent une possibilité plutôt qu'un bonus : **Phalange** réunit des soldats, **Urbanisme** laisse les villes s'étendre une tuile plus loin, **Médecine** soigne les troupes hors des villes, **Ambassades** montre les villes de vos partenaires.
 
 La barre latérale affiche le stock et la capacité de collecte du bois, de la pierre et du fer.
 Les prix des unités incluent désormais des matériaux. Une quantité rouge signale une ressource insuffisante.
@@ -187,7 +196,7 @@ Un écran plein donne le résultat, le type de victoire, le classement des royau
 
 ## Soins et réparations
 
-- En fin de tour, une unité terrestre ou aérienne blessée récupère 15 % de ses PV sur le territoire d'une de vos villes ou de celles d'un allié. Un navire fait de même sur l'eau qui touche un port. Une unité en marche est soignée là où elle s'arrête à la fin du tour.
+- En fin de tour, une unité terrestre ou aérienne blessée récupère 15 % de ses PV sur le territoire d'une de vos villes ou de celles d'un allié. Un navire fait de même sur l'eau qui touche un port. Avec la technologie Médecine, les troupes se soignent partout à terre où elles sont ravitaillées, avec la nourriture de la ville qui les ravitaille. Une unité en marche est soignée là où elle s'arrête à la fin du tour.
 - Pas de soins pour une unité qui a donné ou reçu un coup dans le tour, si la ville n'a plus de nourriture, ou si le royaume n'a pas pu payer son entretien. Une garnison attaquée à chaque tour ne récupère donc rien.
 - L'infobulle d'un blessé annonce les PV à venir, ou ce qui les empêche. Les PV rendus s'affichent en vert au-dessus de l'unité.
 
@@ -226,7 +235,7 @@ Deux royaumes sont dans un des cinq états suivants, affiché partout avec son p
 - **Neutre** : l'état de départ de tous. Chacun traverse les unités, les forts et le territoire de l'autre, sans s'arrêter au centre de ses villes ni y bâtir. Les dégâts de zone épargnent ceux avec qui vous n'êtes pas en guerre. Attaquer un neutre demande d'abord confirmation.
 - **Guerre** : la déclarer coûte 15 de réputation, et aucune ville de la victime ne peut être prise ce tour-là. La paix se négocie après 8 tours ; 50 or peuvent aider.
 - **Trêve** : ouverte par une paix, pour 10 tours pendant lesquels la guerre ne peut pas être déclarée ; puis les deux royaumes redeviennent neutres.
-- **Alliance** : possible après 10 tours de paix, pour 10 tours au moins. Attaquer l'un, c'est attaquer l'autre, et chacun ravitaille les unités de l'autre. La vue n'est pas partagée. La rompre coûte 30 de réputation et ouvre une trêve de 5 tours. À -25, plus aucune IA ne s'engage avec vous ; la réputation remonte de 1 par tour.
+- **Alliance** : possible après 10 tours de paix, pour 10 tours au moins. Attaquer l'un, c'est attaquer l'autre, et chacun ravitaille les unités de l'autre. La vue n'est pas partagée ; la technologie Ambassades montre seulement les villes des alliés, des cités-états protégées et des partenaires commerciaux. La rompre coûte 30 de réputation et ouvre une trêve de 5 tours. À -25, plus aucune IA ne s'engage avec vous ; la réputation remonte de 1 par tour.
 - **Protecteur** : propre aux cités-états. Dons, commerce et ennemis abattus près d'elles donnent de l'influence : 20 ouvrent le commerce, 60 permettent de les protéger. Le protecteur touche 4 or par tour et se ravitaille chez elles, mais doit les défendre et garder 30 d'influence, faute de quoi elles redeviennent neutres. En prendre une coûte cher en réputation et fâche les autres.
 
 Les IA déclarent la guerre quand elles y ont intérêt : une armée plus forte, une proie voisine, ou un rival proche de la victoire. L'écran de diplomatie signale un rival qui approche des trois quarts de l'or ou des technologies requis.

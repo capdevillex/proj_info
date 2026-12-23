@@ -42,6 +42,7 @@ Diplomatie à cinq états, prix des matériaux selon les stocks et les besoins
 Zones de contrôle des unités et des forts
 Ordres de marche de plusieurs tours, sélection et attaque de groupe
 File d’attente de recherches
+Quatre technologies de plus : Phalange (trois soldats réunis en une unité), Urbanisme, Médecine et Ambassades
 Démobilisation des unités, soins dans les villes et réparations près des ports
 Blocus naval des routes maritimes
 Révoltes annoncées un tour avant, que l’on peut payer pour éviter ou écourter

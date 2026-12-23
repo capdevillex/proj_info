@@ -35,6 +35,7 @@ Les dégâts sont calculés selon la formule suivante :
 
 ### Types d'Unités & Équilibre (Triangle d'Acier)
 * **Soldat (Infanterie) :** Efficace contre la Cavalerie.
+* **Phalange :** *Réalisé.* Trois soldats réunis en une unité lente et solide, qui ne frappe qu'une fois. Efficace contre la Cavalerie, vulnérable aux Archers et à l'Artillerie.
 * **Archer :** Efficace contre l'Infanterie.
 * **Cavalier :** Efficace contre les Archers.
 * **Colon :** Expansion territoriale.
@@ -72,6 +73,7 @@ Les dégâts sont calculés selon la formule suivante :
 La science est générée par des **Universités** financées par l'or.
 * **Branches :** Militaire, Économie (ressources/terrain), Exploration & Diplomatie.
 * **Paramètres :** Coût croissant, temps de recherche en tours, prérequis de dépendance.
+* **Technologies qui ouvrent une possibilité :** *Réalisé.* Phalange, Urbanisme (villes plus étendues), Médecine (soins hors des villes) et Ambassades (vue sur les villes des partenaires).
 
 ---
 
