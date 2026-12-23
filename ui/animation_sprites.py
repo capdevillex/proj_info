@@ -38,9 +38,9 @@ _PATTERNS = {
 
 @lru_cache(maxsize=256)
 def effect_image(name: str, color: tuple):
-    """Dessin d'un effet à sa taille d'origine ; « !texte » donne une onomatopée."""
+    """Dessin d'un effet à sa taille d'origine ; « !texte » donne une onomatopée, « !+10 » un gain."""
     if name.startswith("!"):
-        return _word_image(name[1:] + " !", color)
+        return _word_image(name[1:] if name.startswith("!+") else name[1:] + " !", color)
     rows = _PATTERNS[name]
     image = pygame.Surface((len(rows[0]), len(rows)), pygame.SRCALPHA)
     for y, row in enumerate(rows):

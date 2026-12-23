@@ -13,6 +13,9 @@ CRAFTED_MATERIALS = ("wood", "stone", "iron")
 
 
 class Economy:
+    def __init__(self):
+        self.unpaid = set()  # royaumes qui n'ont pas payé tout leur entretien au dernier tour
+
     def update(self, game_state: GameState):
         """
         Met à jour les inventaires communs en fonction des unités et des villes.
@@ -78,6 +81,7 @@ class Economy:
         Les colons sont épargnés, ainsi que les royaumes sans ville, qui n'ont pas de
         revenus (même exemption que pour l'attrition).
         """
+        self.unpaid = set()
         upkeep = self.upkeep_by_kingdom(game_state)
         cities_by_owner = {}
         for city in game_state.cities:
@@ -87,6 +91,7 @@ class Economy:
             if cities:
                 missing = withdraw_shared(cities, "gold", amount)
                 if missing > 0:
+                    self.unpaid.add(owner)
                     self._weaken_unpaid_units(game_state, owner, missing / amount)
             elif owner in game_state.player_resources:
                 resources = game_state.player_resources[owner]

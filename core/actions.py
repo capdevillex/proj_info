@@ -48,6 +48,12 @@ class UnitDisbanded(NamedTuple):
     unit: Unit
 
 
+class UnitsHealed(NamedTuple):
+    """Des unités ont récupéré des points de vie en fin de tour."""
+
+    healed: List[Tuple[Unit, float]]  # (unité, PV rendus)
+
+
 class UnitRemoved(NamedTuple):
     """Une unité va être retirée du jeu, quelle qu'en soit la cause."""
 

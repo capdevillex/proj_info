@@ -103,6 +103,8 @@ class Combat:
         for victim, victim_damage in splash:
             victim.hp -= victim_damage
             print(f"   Dégâts de zone sur {victim.unit_type.name} : {victim_damage:.1f}")
+        for unit in (attacker, defender, *(victim for victim, _ in splash)):
+            unit.has_fought = True
         result = {
             "damage": damage,
             "defender_killed": defender.hp <= 0,

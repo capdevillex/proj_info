@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Callable, NamedTuple, Optional
 
 from core.actions import (
-    CityFounded, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned,
+    CityFounded, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned, UnitsHealed,
 )
 from ui.view_mode import is_tile_visible
 
@@ -42,6 +42,7 @@ _GHOST_TIME = 1.0
 _POP_TIME = 0.36
 _FOUND_TIME = 0.5
 _FAREWELL_TIME = 0.8
+_HEAL_TIME = 1.1
 _CHEER_TIME = 0.5
 _REPLY_DELAY = 0.05  # entre l'attaque et la riposte
 _FLIGHT_LIFT = 15
@@ -62,6 +63,7 @@ GARRISON_SHIFT = (6, 5)
 
 _DUST, _SMOKE, _SPLASH = (214, 196, 160), (120, 116, 120), (170, 214, 244)
 _YELLOW, _ORANGE = (255, 224, 92), (255, 150, 50)
+_HEAL = (150, 236, 130)
 _CONFETTI = ((236, 84, 84), (255, 214, 80), (110, 200, 120), (110, 170, 250))
 
 
@@ -596,7 +598,7 @@ class Animator:
 
             self._add_effect(image, start, duration, spot, colors[i % len(colors)])
 
-    def _word(self, text, start, place, color) -> None:
+    def _word(self, text, start, place, color, duration=0.55) -> None:
         """Onomatopée qui gonfle, tremble et s'efface."""
         tilt = self._random.choice((-10, 10))
 
@@ -604,7 +606,7 @@ class Animator:
             return Spot(place._replace(dy=place.dy - 23 - 5 * p), angle=tilt,
                         scale=min(0.875, 0.375 + p * 4), alpha=min(1.0, (1 - p) * 3))
 
-        self._add_effect("!" + text, start, 0.55, spot, color)
+        self._add_effect("!" + text, start, duration, spot, color)
 
     def _stars(self, start, place) -> None:
         """Étoiles qui tournent au-dessus d'une unité sonnée."""
@@ -867,6 +869,14 @@ class Animator:
         if unit.owner == state.current_player:
             self._sound("tumble", clip.start)
 
+    def _heal(self, state, action) -> None:
+        """PV rendus au-dessus de chaque blessé, tous à la fois."""
+        for unit, amount in action.healed:
+            if self._sees(state, unit):
+                place = self._place(state, unit.tile_id)
+                self._word(f"+{math.ceil(amount)}", self._free_at(unit),
+                           place._replace(dy=place.dy + 9), _HEAL, _HEAL_TIME)  # sous le nom de la ville
+
     def _leave(self, unit, start, duration, pose) -> Clip:
         """Dernier mouvement d'une unité qui n'est déjà plus en jeu."""
         clip = self._add_clip(unit, start, duration, pose)
@@ -881,6 +891,7 @@ class Animator:
         UnitAttacked: _attack,
         CityFounded: _found,
         UnitDisbanded: _disband,
+        UnitsHealed: _heal,
         UnitRemoved: _remove,
     }
 

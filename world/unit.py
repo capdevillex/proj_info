@@ -72,6 +72,7 @@ class Unit:
         self.unit_type      = self.UNIT_TYPE
         self.has_moved      = False
         self.has_attacked   = False
+        self.has_fought     = False  # a donné ou reçu un coup depuis la fin du tour précédent
         self.unit_type      = self.UNIT_TYPE
         self.max_distance   = self.MAX_DISTANCE
         self.attack_range   = self.ATTACK_RANGE
@@ -115,6 +116,7 @@ class Unit:
         """Appelé au début de chaque nouveau tour."""
         self.has_moved = False
         self.has_attacked = False
+        self.has_fought = False
 
 
 

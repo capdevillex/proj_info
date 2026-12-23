@@ -102,6 +102,9 @@ class GameConfig:
     # Démobilisation (voir core/systems/disband.py)
     DISBAND_MATERIAL_SHARE = 0.5  # part des matériaux d'une unité indemne rendue à son royaume
 
+    # Soins en ville et réparations au port (voir core/systems/healing.py)
+    HEALING_RATIO = 0.15  # part des PV maximums rendue par tour
+
     # Routes maritimes (voir core/systems/sea_routes.py)
     SEA_ROUTE_RANGE = 3  # tuiles d'eau au plus entre deux ports qui se relient
 

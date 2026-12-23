@@ -1,7 +1,7 @@
 from typing import Callable, Dict, Iterable, List, Optional
 
 from core.actions import (
-    CityFounded, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned,
+    CityFounded, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned, UnitsHealed,
 )
 from core.game_state import GameState, TurnPhase
 from core.history import CAPTURE
@@ -10,6 +10,7 @@ from core.systems.control_zone import ControlZone
 from core.systems.diplomacy import Diplomacy
 from core.systems.disband import DisbandPlan, disband_plan, materials_back
 from core.systems.forecast import warehouse_plan
+from core.systems.healing import heal_units
 from core.systems.unrest import appease_cost, unrest_in
 from core.systems.networks import Network, city_networks, network_of
 from core.relations import Status, can_capture
@@ -598,6 +599,7 @@ class GameEngine:
         # Mettre à jour l'économie
         self.economy.update(self.state)
         self._apply_attrition()
+        self._heal_units()
 
         # Faire avancer la recherche (après l'économie : les Universités dépendent du trésor)
         self.last_completed_research = self.research.update(self.state)
@@ -649,6 +651,12 @@ class GameEngine:
         for unit in Logistics.update(self.state):
             print(f"💀 {unit.unit_type.name} {unit.id} succombe au manque de ravitaillement")
             self.remove_unit(unit)
+
+    def _heal_units(self) -> None:
+        """Soigne les blessés abrités par une ville et répare les navires près d'un port."""
+        healed = heal_units(self.state, self.economy.unpaid)
+        if healed:
+            self._announce(UnitsHealed, healed)
 
     # Gestion des villes
 

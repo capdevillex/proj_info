@@ -97,6 +97,17 @@ class TestRoundTrip:
         for unit in loaded.units:
             assert loaded.map.tiles[unit.tile_id].units == [unit]
 
+    def test_a_fight_is_not_forgotten(self, game, path):
+        fighter = game.state.units[0]
+        fighter.has_fought = True
+        data = save_game(game.state, path)
+        assert load_game(path).units[0].has_fought
+        for unit in data["units"]:  # sauvegarde antérieure aux soins
+            del unit["has_fought"]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        assert not any(u.has_fought and not u.has_attacked for u in load_game(path).units)
+
     def test_cities(self, game, path):
         save_game(game.state, path)
         loaded = load_game(path)
