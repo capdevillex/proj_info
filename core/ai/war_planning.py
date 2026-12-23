@@ -99,8 +99,10 @@ class WarMixin:
     def manage_units(self) -> None:
         """Fait jouer les colons, puis l'armée, tireurs en premier, et enfin les garnisons."""
         # D'abord les unités à bout de vivres : un colon pourrait leur barrer le retour
+        relieved = self.relieve_cities()
         for unit in self.own_military():
-            self.resupply(unit)
+            if unit.id not in relieved:
+                self.resupply(unit)
         for unit in self.get_own_units(self.state):
             if unit.unit_type == UnitType.COLON:
                 self.play_colon(unit)
@@ -109,7 +111,7 @@ class WarMixin:
         self.seize_cities()
         self.form_phalanxes()
         garrisons = self.assign_garrisons()
-        army = [u for u in self.own_military() if u.id not in garrisons]
+        army = [u for u in self.own_military() if u.id not in garrisons and u.id not in relieved]
         scouts = self.assign_scouts(army)
         assault = self.plan_assault([u for u in army if u.id not in scouts])
         # Les tireurs ouvrent la voie ; ceux qui peuvent prendre la ville bougent en dernier
@@ -119,7 +121,7 @@ class WarMixin:
                 self.play_soldier(unit, unit.id in scouts, assault)
         self.seize_cities()
         for unit in self.own_military():
-            if unit.id in garrisons:
+            if unit.id in garrisons and unit.id not in relieved:
                 self.play_garrison(unit, garrisons[unit.id])
 
     def play_soldier(self, unit, is_scout: bool, assault: bool) -> None:

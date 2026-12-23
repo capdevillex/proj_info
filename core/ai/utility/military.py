@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Set
 from core.ai.formation import form_phalanxes, headcount
 from core.ai.local_economy import recruit
 from core.ai.recovery import needs_rest
+from core.ai.relief import relieve
 from core.ai.utility.economy import Economy, Purchase
 from core.ai.utility.strikes import best_strike
 from core.ai.utility.world_view import WorldView
@@ -198,9 +199,15 @@ class Military:
         self._claimed: Set[int] = set()  # zones déjà confiées à un éclaireur
         self._combat_zone = self.view.hops(self.view.enemies, ENGAGE_RADIUS)
 
-        army = self.view.army()
+        view = self.view
+        army = view.army()
         free = {u.id: u for u in army}
         self._engaged: List[object] = []  # unités qui ont frappé ce tour-ci
+        for unit_id in relieve(
+            view.state, view.engine, view.kingdom_id, army, view.reach, view.move,
+            lambda unit, tile_id: view.step(unit, view.field([tile_id])), view.refresh,
+        ):
+            free.pop(unit_id, None)
         for unit in list(free.values()):
             if self.capture(unit):
                 del free[unit.id]

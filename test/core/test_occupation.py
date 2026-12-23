@@ -3,7 +3,9 @@ import pytest
 
 from ai_helpers import add_city, make_grid_map, make_state
 from core.actions import CityCaptured
+from core.ai.advanced_ai import AdvancedAI
 from core.ai.basic_ai import BasicAI
+from core.ai.utility.utility_ai import UtilityAI
 from core.game_engine import GameEngine
 from core.game_state import GameState
 from core.occupation import occupier
@@ -139,3 +141,13 @@ def test_an_occupation_survives_a_save(tmp_path):
     assert city.owner == 1 and occupier(loaded, city) is not None
     GameEngine(loaded).end_turn()
     assert city.owner == 0
+
+
+@pytest.mark.parametrize("kind", [BasicAI, AdvancedAI, UtilityAI])
+def test_an_ai_strikes_the_occupier_even_at_a_loss(engine, kind):
+    city = city_of(engine, 1)
+    unit, _ = occupy(engine, UnitType.PHALANX)
+    defender = engine.spawn_unit(UnitType.SOLDIER, 3, owner=1)
+    engine.register_ai(kind(1, {}))
+    engine.end_turn()
+    assert unit.hp < unit.BASE_HP and (city.owner == 0 or unit not in engine.state.units)

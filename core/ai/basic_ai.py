@@ -25,6 +25,7 @@ from core.ai.local_economy import link_cities, recruit, upgrade_warehouses
 from core.ai.unrest import calm_revolt
 from core.placement import hop_distances, resource_level
 from core.relations import are_hostile, can_capture, friends_of
+from core.ai.relief import relieve
 from core.systems.combat import Combat
 from core.memory import Memory
 from core.systems.control_zone import ControlZone
@@ -485,7 +486,8 @@ class BasicAI(BaseAI):
     # ---------- Unités militaires ----------
 
     def manage_units(self) -> None:
-        """Fait jouer les colons, puis les garnisons, puis les autres unités."""
+        """Délivre d'abord les villes occupées, puis fait jouer les colons, les garnisons et le reste."""
+        relieved = self.relieve_cities()
         for unit in self.get_own_units(self.state):
             if unit.unit_type == UnitType.COLON:
                 self.play_colon(unit)
@@ -494,6 +496,8 @@ class BasicAI(BaseAI):
         garrisons = self.assign_garrisons()
         free_units = []
         for unit in self.own_military():
+            if unit.id in relieved:
+                continue
             if unit.id in garrisons:
                 self.play_garrison(unit, garrisons[unit.id])
             else:
@@ -508,6 +512,16 @@ class BasicAI(BaseAI):
                 self.fight(unit)
             else:
                 self.return_home(unit)
+
+    def relieve_cities(self) -> Set[int]:
+        """Attaque ceux qui occupent ses villes. Rend les unités employées (voir relief.py)."""
+        return relieve(
+            self.state, self.engine, self.kingdom_id, self.own_military(), self.reachable,
+            lambda unit, tile_id: self.engine.move_unit(unit, tile_id, self.control_zone())
+            and self.observe(),
+            lambda unit, tile_id: self.step_towards(unit, [tile_id]),
+            self.observe,
+        )
 
     def form_phalanxes(self) -> None:
         """Resserre en phalange la garnison d'une ville dont l'ennemi approche."""
