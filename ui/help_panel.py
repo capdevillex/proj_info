@@ -166,15 +166,22 @@ def _draw_table(surface, table, area, y: int) -> int:
 def _draw_keys(surface, keys, area, y: int) -> int:
     """Raccourcis sur deux colonnes si la largeur le permet."""
     pairs = [hint.split(" : ", 1) for hint in keys.hints]
-    side = max(keycap_width(key) for key, _ in pairs) + 8
-    widest = side + max(text_width(action, TEXT) for _, action in pairs)
-    columns = max(1, min(2, area.width // (widest + 12)))
-    rows = -(-len(pairs) // columns)
-    for i, (key, action) in enumerate(pairs):
-        x = area.x + i // rows * (area.width // columns)
-        middle = y + i % rows * _ROW_H + _ROW_H // 2
-        keycap(surface, key, midleft=(x, middle))
-        draw_text(surface, action[0].upper() + action[1:], C_TEXT, midleft=(x + side, middle))
+    for count in (2, 1):
+        rows = -(-len(pairs) // count)
+        columns = [pairs[i:i + rows] for i in range(0, len(pairs), rows)]
+        sides = [max(keycap_width(key) for key, _ in column) + 8 for column in columns]
+        widths = [side + max(text_width(action, TEXT) for _, action in column)
+                  for side, column in zip(sides, columns)]
+        spare = area.width - sum(widths)
+        if spare >= 12 * (count - 1):
+            break
+    x = area.x
+    for column, side, width in zip(columns, sides, widths):
+        for i, (key, action) in enumerate(column):
+            middle = y + i * _ROW_H + _ROW_H // 2
+            keycap(surface, key, midleft=(x, middle))
+            draw_text(surface, action[0].upper() + action[1:], C_TEXT, midleft=(x + side, middle))
+        x += width + min(40, spare)
     draw_text(surface, "Molette ou onglets : changer de page.", C_TEXT_DIM,
               midleft=(area.x, y + rows * _ROW_H + 14))
     return y + rows * _ROW_H + 24

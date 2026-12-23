@@ -1770,7 +1770,7 @@ def occupied_tiles_have_a_menu():
     ], watch)
     menus = [actions for actions, _, _ in seen]
     offered = {"manage_city", "build"}  # aucune recrue : la tuile est prise
-    assert menus[1] == menus[3] == menus[6] == offered, menus
+    assert menus[1] == offered | {"disband"} and menus[3] == menus[6] == offered, menus
     assert menus[0] == menus[2] == menus[4] == set(), menus
     # Le clic droit n'attaque ni ne désélectionne ; le clic gauche attaque toujours
     assert seen[6][1] is friend and not seen[7][2], seen

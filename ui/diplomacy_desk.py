@@ -52,6 +52,10 @@ class DiplomacyDesk:
         changed, self._changed = self._changed, False
         return changed
 
+    def mark_changed(self) -> None:
+        """Fait refaire portées et caches, comme après un acte diplomatique."""
+        self._changed = True
+
     # ---------- Annonces ----------
 
     def notify(self) -> None:

@@ -420,6 +420,8 @@ def main():
                     ui_manager.toggle_help_panel()
                 if event.key == STATS_KEY:
                     ui_manager.open_stats()
+                if event.key == pygame.K_DELETE:
+                    ui_manager.disband.ask([u for u in (unit_selector.selected_unit,) if u])
                 if event.key == pygame.K_F1:
                     _toggle_view_mode(ui_manager, unit_selector)
 

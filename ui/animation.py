@@ -19,7 +19,9 @@ import random
 from dataclasses import dataclass
 from typing import Callable, NamedTuple, Optional
 
-from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, UnitSpawned
+from core.actions import (
+    CityFounded, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned,
+)
 from ui.view_mode import is_tile_visible
 
 # --- Réglages. Durées en secondes, longueurs en pixels de l'image du monde, angles en degrés ---
@@ -39,6 +41,7 @@ _DEATH_TIME = 0.6
 _GHOST_TIME = 1.0
 _POP_TIME = 0.36
 _FOUND_TIME = 0.5
+_FAREWELL_TIME = 0.8
 _CHEER_TIME = 0.5
 _REPLY_DELAY = 0.05  # entre l'attaque et la riposte
 _FLIGHT_LIFT = 15
@@ -411,6 +414,19 @@ def _settle_in(home: Place):
     return pose
 
 
+def _farewell(home: Place):
+    """Un saut d'adieu, puis l'unité s'éloigne et s'efface."""
+
+    def pose(p):
+        if p < 0.4:
+            return Pose(home, lift=9 * _bump(p / 0.4), angle=10 * math.sin(p * 5 * math.pi))
+        q = (p - 0.4) / 0.6
+        return Pose(home, sway=16 * q, lift=4 * abs(math.sin(q * 3 * math.pi)),
+                    scale=1 - 0.4 * q, alpha=min(1.0, (1 - q) * 2), grounded=False)
+
+    return pose
+
+
 def _cheer(home: Place):
     """Deux bonds de victoire."""
 
@@ -455,7 +471,7 @@ class Animator:
         self.enabled = True
         self.on_sound = None  # appelée avec le nom d'un son et son atténuation, à l'instant voulu
         self.slots = {}  # unité -> décalage dans sa pile à la dernière image
-        self._founder = None  # colon dont la sortie est déjà réglée par la ville qu'il fonde
+        self._leaver = None  # unité dont la sortie est déjà réglée : fondation ou démobilisation
         self._random = random.Random(0)  # à part : ne jamais toucher aux tirages du jeu
         self.clear()
 
@@ -788,8 +804,8 @@ class Animator:
 
     def _remove(self, state, action) -> None:
         unit = action.unit
-        if unit is self._founder:
-            self._founder = None
+        if unit is self._leaver:
+            self._leaver = None
             return
         actor = self.actors.get(unit)
         if not self._sees(state, unit):
@@ -829,7 +845,7 @@ class Animator:
         unit = action.unit
         if not self._sees(state, unit):
             return
-        self._founder = unit
+        self._leaver = unit
         place = Place(*state.map.tiles[unit.tile_id].center)
         clip = self._leave(unit, self.now, _FOUND_TIME, _settle_in(place))
         end = clip.end - 0.1
@@ -838,6 +854,18 @@ class Animator:
                     spread=(0.3, math.pi - 0.3))
         if unit.owner == state.current_player:
             self._sound("found", clip.start)
+
+    def _disband(self, state, action) -> None:
+        unit = action.unit
+        if not self._sees(state, unit):
+            return
+        self._leaver = unit
+        place = self._place(state, unit.tile_id)
+        clip = self._leave(unit, self._free_at(unit), _FAREWELL_TIME, _farewell(place))
+        self._burst("puff", clip.end - 0.3, place._replace(dx=place.dx + 14, dy=place.dy + 6),
+                    (_DUST,), 4, speed=16, gravity=-10)
+        if unit.owner == state.current_player:
+            self._sound("tumble", clip.start)
 
     def _leave(self, unit, start, duration, pose) -> Clip:
         """Dernier mouvement d'une unité qui n'est déjà plus en jeu."""
@@ -852,6 +880,7 @@ class Animator:
         UnitMoved: _move,
         UnitAttacked: _attack,
         CityFounded: _found,
+        UnitDisbanded: _disband,
         UnitRemoved: _remove,
     }
 

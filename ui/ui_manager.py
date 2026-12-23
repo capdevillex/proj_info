@@ -33,6 +33,7 @@ from ui.camera import Camera, world_to_screen
 from ui.city_panel import CityPanel
 from ui.control_marks import control_sections
 from ui.diplomacy_desk import DiplomacyDesk
+from ui.disband_desk import DisbandDesk
 from ui.glyphs import draw_glyph, glyph
 from ui.handoff_screen import HandoffScreen
 from ui.help_panel import HelpPanel
@@ -250,6 +251,7 @@ class UIManager:
         self.inventory_panel = InventoryPanel()
         self.city_panel = CityPanel()
         self.diplomacy = DiplomacyDesk(self)
+        self.disband = DisbandDesk(self)
         self.handoff = HandoffScreen()
         self.help_panel = HelpPanel()
         self.tutorial = TutorialGuide(self)
@@ -761,6 +763,8 @@ class UIManager:
                 _, error = payload
                 text, color = (error, C_RED) if error else ("Le colon devient une ville", C_TEXT)
                 return [TooltipSection(btn.text, ((text, color),))]
+            if action_type == "disband":
+                return [self.disband.tooltip(payload)]
             if action_type == "appease":
                 extra = ((unrest_title(self.game_engine.state, payload), C_RED),
                          (loss_text(self.game_engine.state, payload), C_TEXT))
@@ -850,6 +854,10 @@ class UIManager:
                 opts = self._buy_tile_option(tile, adj_city)
                 if opts:
                     raw_cats.append(("Territoire", opts))
+
+        units = self.disband.candidates(visible_units(state, tile))
+        if units:
+            raw_cats.append(("Armée", [("disband", units, None, "Démobiliser")]))
 
         self._context_menu_tile = tile
         self._context_menu_pos = pos
@@ -1035,8 +1043,8 @@ class UIManager:
             # Items : illustration à gauche, nom et prix à droite
             for btn, action_type, payload, cost in btns:
                 stock = self._paying_stock(action_type, payload) if cost else {}
-                btn.muted = (payload[1] is not None if action_type == "found_city"
-                             else bool(cost and missing_resources(cost, stock)))
+                btn.muted = (self._is_refused(action_type, payload)
+                             or bool(cost and missing_resources(cost, stock)))
                 face, color = btn.draw_face(screen)
                 icon = self._menu_icon(action_type, payload)
                 screen.blit(icon, icon.get_rect(center=(face.x + _CTX_ICON_W // 2, face.centery)))
@@ -1047,10 +1055,17 @@ class UIManager:
                 if cost:
                     self._draw_cost(screen, area, cost, stock, centered=False)
 
+    def _is_refused(self, action_type, payload) -> bool:
+        """Entrée du menu que les règles interdisent ici ; son infobulle dit pourquoi."""
+        if action_type == "found_city":
+            return payload[1] is not None
+        return action_type == "disband" and self.disband.refusal(payload) is not None
+
     def _menu_icon(self, action_type, payload):
         """Illustration d'une entrée du menu, à la couleur du royaume qui agit."""
         state = self.game_engine.state
-        owner = payload[0].owner if action_type == "found_city" else state.current_player
+        by_unit = action_type in ("found_city", "disband")
+        owner = payload[0].owner if by_unit else state.current_player
         color = tuple(self.renderer.get_owner_color(state, owner))
         if action_type == "buy_tile":
             return glyph("flag", color, 2)
@@ -1058,8 +1073,8 @@ class UIManager:
             return glyph("peace", C_GOLD, 2)
         if action_type == "build" and payload not in BUILDING_SPRITES:
             return glyph("road", C_TEXT_DIM, 2)
-        if action_type == "buy_unit":
-            name = payload.name
+        if action_type in ("buy_unit", "disband"):
+            name = (payload if action_type == "buy_unit" else payload[0].unit_type).name
             sprite = UNIT_SPRITES.get(name, f"units/{name}")
         else:
             name = payload if action_type == "build" else "Ville"
@@ -1307,7 +1322,7 @@ class UIManager:
             if menu_rect and menu_rect.collidepoint(mouse_pos):
                 for btn, action_type, payload, cost in self._context_all_btns:
                     if btn.is_clicked(mouse_pos):
-                        if action_type == "found_city" and payload[1] is not None:
+                        if self._is_refused(action_type, payload):
                             return None  # indisponible : le menu reste, l'infobulle dit pourquoi
                         self._context_menu_visible = False
                         if action_type == "build":
@@ -1319,6 +1334,9 @@ class UIManager:
                             return ("buy_tile", tile_id, city, cost)
                         elif action_type == "found_city":
                             return ("found_city", payload[0])
+                        elif action_type == "disband":
+                            self.disband.ask(payload)
+                            return "disband"
                         elif action_type == "manage_city":
                             self.city_panel.open(payload)
                             return "city_panel"

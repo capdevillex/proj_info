@@ -43,6 +43,7 @@ MOUSE_HINTS = (
     "Clic gauche : choisir, déplacer, attaquer",
     "ZQSD : déplacer la vue",
     "Molette : zoomer",
+    "Suppr : démobiliser une unité",
 )
 
 _TEXTS = {
@@ -122,6 +123,8 @@ _TEXTS = {
         "icône la signale. Colons et avions s'en passent.",
         "Unités, universités et ports coûtent de l'or à chaque tour. Le trésor ne devient jamais "
         "négatif, mais des troupes impayées perdent jusqu'à {unpaid} de leur vie par tour.",
+        "Démobiliser (Suppr, ou clic droit) supprime l'entretien d'une unité qui n'a pas agi et ne touche "
+        "aucun ennemi. Chez vous, elle rend {disband_share} de ses matériaux, moins si elle est blessée.",
     ),
     "Diplomatie": (
         "Touche P. Les grands royaumes commencent en guerre ; la paix se négocie après {war_turns}, "

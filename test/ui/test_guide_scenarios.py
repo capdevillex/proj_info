@@ -1,4 +1,4 @@
-"""Lance les scénarios de guide_scenarios.py (aide et tutoriel) avec le vrai pygame."""
+"""Lance avec le vrai pygame les scénarios de l'aide, du tutoriel et des unités."""
 import os
 import re
 import subprocess
@@ -8,10 +8,13 @@ from pathlib import Path
 
 import pytest
 
-_SCRIPT = Path(__file__).with_name("guide_scenarios.py")
-_NAMES = re.findall(
-    r"^        (\w+),$", _SCRIPT.read_text(encoding="utf-8").split("SCENARIOS = {")[1], re.M
-)
+_SCRIPTS = {  # nom du scénario -> fichier
+    name: script
+    for script in map(Path(__file__).with_name, ("guide_scenarios.py", "unit_scenarios.py"))
+    for name in re.findall(
+        r"^        (\w+),$", script.read_text(encoding="utf-8").split("SCENARIOS = {")[1], re.M
+    )
+}
 
 
 @pytest.fixture(scope="module")
@@ -19,15 +22,15 @@ def outputs():
     """Sortie de chaque scénario ; trois tournent à la fois."""
     def play(name):
         result = subprocess.run(
-            [sys.executable, str(_SCRIPT), name], capture_output=True, text=True,
+            [sys.executable, str(_SCRIPTS[name]), name], capture_output=True, text=True,
             encoding="utf-8", timeout=180, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         )
         return result.stdout[-6000:] + result.stderr[-3000:]
 
     with ThreadPoolExecutor(3) as pool:
-        return dict(zip(_NAMES, pool.map(play, _NAMES)))
+        return dict(zip(_SCRIPTS, pool.map(play, _SCRIPTS)))
 
 
-@pytest.mark.parametrize("name", _NAMES)
+@pytest.mark.parametrize("name", _SCRIPTS)
 def test_scenario(name, outputs):
     assert f"OK {name}\n" in outputs[name], outputs[name]

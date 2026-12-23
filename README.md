@@ -84,6 +84,12 @@ Partitions, crédits, licences et façon de refaire les fichiers : [audio/README
 - Une troupe embarquée attaque et riposte à moitié de sa force, et se défend moins bien. Les bateaux, seuls à combattre normalement sur l'eau, gardent donc les côtes.
 - On ne recrute sur l'eau que des bateaux, des avions et des colons.
 
+## Entretien et démobilisation
+
+- **Suppr** renvoie l'unité sélectionnée, comme « Démobiliser » dans le menu du clic droit. Une confirmation annonce l'or économisé par tour, ce qui est rendu et la ville laissée sans garnison.
+- Sur votre territoire, une unité indemne rend la moitié de ses matériaux, une blessée moins ; ailleurs, rien. L'or du recrutement est toujours perdu.
+- Une unité qui a déjà agi ce tour-ci, ou qui touche un ennemi, ne peut pas être renvoyée. Sans ville, le dernier colon non plus.
+
 ## Économie
 
 - Un clic droit sur une tuile ouvre le menu de ce qu'on peut y faire (construire, gérer la ville, recruter, annexer), même si une unité s'y trouve. On ne recrute pas sur une tuile occupée. Déplacer et attaquer se font au clic gauche, qui demande confirmation si l'attaque déclare une guerre.

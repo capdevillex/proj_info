@@ -143,6 +143,7 @@ def rule_values(wealth_goal: int = None) -> dict:
         "university_cost": cost_label(University.COST),
         # Armée
         "soldier_upkeep": f"{UNIT_CLASS_MAP[UnitType.SOLDIER].UPKEEP_COST} or",
+        "disband_share": percent(gc.DISBAND_MATERIAL_SHARE),
         "unpaid": percent(UNPAID_DAMAGE_RATIO),
         "triangle": _triangle(),
         "strengths": _strengths(),
