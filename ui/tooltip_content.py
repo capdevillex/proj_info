@@ -15,6 +15,7 @@ from core.systems.diplomacy import name_of
 from core.systems.healing import planned_healing
 from core.systems.movement import Movement
 from core.systems.networks import network_of
+from core.systems.orders import next_stop
 from core.systems.sea_routes import has_port, sea_reach
 from core.treasury import MATERIALS
 from ui.diplomacy_content import owner_color, relation_line
@@ -180,9 +181,11 @@ def _healing_lines(state, unit) -> list[Line]:
     if unit.hp >= unit.BASE_HP:
         return []
     word = "Réparations" if unit.is_boat else "Soins"
-    plan = planned_healing(state, unit)
+    stop = next_stop(state, unit)
+    plan = planned_healing(state, unit, tile_id=stop)
     if plan.refusal is None:
-        return [(f"{word} : +{_number(plan.amount)} PV en fin de tour, sans combat", C_GREEN)]
+        when = "en fin de tour" if stop == unit.tile_id else "après sa marche"
+        return [(f"{word} : +{_number(plan.amount)} PV {when}, sans combat", C_GREEN)]
     if plan.sheltered:
         return [(f"Pas de {word.lower()} : {plan.refusal}", C_GOLD)]
     return [(f"{word} : {plan.refusal}", C_TEXT_DIM)]

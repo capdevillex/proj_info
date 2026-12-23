@@ -66,6 +66,7 @@ class MockGameState(TreasuryHolder):
         self.discovered = (1 << 256) - 1
         self.use_fow = False
         self.blockades = {}
+        self.orders = {}
 
     def get_kingdom_visibility(self, kingdom_id):
         """Sans brouillard, chacun voit tout."""

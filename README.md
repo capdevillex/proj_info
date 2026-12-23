@@ -27,6 +27,26 @@ L'écran de départ règle les royaumes, la difficulté, les cités-états, la s
 
 La touche **R** relance une carte de la même taille. Une partie chargée garde la sienne.
 
+## Raccourcis
+
+| Touche | Effet |
+| --- | --- |
+| **Espace** | finir le tour |
+| **Échap** | fermer, annuler, puis menu pause |
+| **T**, **I**, **P**, **H** | recherche, inventaires, diplomatie, aide |
+| **X**, **G** | annuler un ordre de marche, repartir après une halte |
+| **Suppr** | démobiliser la sélection |
+| **B** | bilan, une fois la partie finie |
+| **Z**, **Q**, **S**, **D**, molette | déplacer la vue, zoomer |
+| **R** | nouvelle carte |
+| **F5**, **F9** | sauvegarde rapide, la recharger |
+| **F2**, **M** | réglage du son, muet |
+| **F6**, **F7**, **F8** | animations, échelle suivante, échelle automatique |
+| **F1** | mode Admin, où **1** à **7** choisissent l'unité à placer |
+| **C** | centres des tuiles |
+
+Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, clic droit pour agir sur une tuile. À l'accueil, **C** continue, **L** charge, **P** ouvre les paramètres et **T** le tutoriel.
+
 ## Souris et caméra
 
 - **Z**, **Q**, **S**, **D** déplacent la vue, la molette zoome vers le curseur.
@@ -51,7 +71,7 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 
 ## Menu pause et sauvegardes
 
-**Échap** fait un pas à la fois : fermer le panneau ouvert, puis annuler la sélection, puis ouvrir le menu pause, que propose aussi le bouton « Menu » en bas à droite. On y reprend, sauvegarde, charge, règle les paramètres, lit l'aide, revient à l'accueil ou quitte. La partie est figée pendant ce temps.
+**Échap** fait un pas à la fois : arrêter un geste de la souris, fermer ce qui est ouvert (son, bilan, confirmation, panneau, menu du clic droit), puis annuler la sélection, puis ouvrir le menu pause, que propose aussi le bouton « Menu » en bas à droite. On y reprend, sauvegarde, charge, règle les paramètres, lit l'aide, revient à l'accueil ou quitte. La partie est figée pendant ce temps.
 
 - Les sauvegardes sont dans le dossier `saves/`, une par fichier, ignoré par git. La liste montre royaume, tour, carte, joueurs et date, de la plus récente à la plus ancienne. Un fichier abîmé ou d'une version inconnue y reste, avec la raison.
 - **F5** écrit la sauvegarde rapide (`saves/autosave.json`), **F9** la recharge.
@@ -69,7 +89,7 @@ Depuis l'accueil (**P**) ou le menu pause : volumes, son, animations, taille de 
 - **F7** fait défiler les échelles 100 %, 150 %, 200 % et 300 %. Le jeu mémorise le choix.
 - **F8** rétablit l’échelle automatique selon la hauteur du bureau.
 - **F2**, ou le haut-parleur en bas à droite, ouvre le réglage du son : volume de la musique et des sons. **M** coupe ou rétablit tout. Le jeu mémorise ces choix.
-- **H**, ou le bouton « ? » en bas à droite, ouvre l'aide : commandes, déplacements, villes, bâtiments, réserves, recherche, unités, combat, intendance, diplomatie et victoires. Ses chiffres sont ceux du jeu.
+- **H**, ou le bouton « ? » en bas à droite, ouvre l'aide : commandes, sauvegardes, déplacements, manœuvres, villes, bâtiments, réserves, recherche, unités, combat, intendance, diplomatie et victoires. Ses chiffres sont ceux du jeu.
 - **T** ouvre l’arbre des technologies. Survolez une carte pour voir les prérequis et les recherches qu’elle débloque.
   - Un clic lance une technologie disponible. Un clic sur une technologie verrouillée la met en file, après ses prérequis manquants ; **Maj + clic**, ou le bouton « + » d'une carte, ajoute à la fin de la file.
   - Chaque carte de la file porte son numéro d'ordre et sa durée estimée. Au survol, ses boutons l'avancent, la reculent ou la retirent, avec ce qui en dépend.
@@ -85,6 +105,16 @@ Six morceaux d'orchestre originaux s'enchaînent dans un ordre varié. Le thème
 Les morceaux pèsent 15 Mo et restent hors du dépôt : copiez-les dans `audio/music/`, ou mettez-y les vôtres au format OGG. Sans eux, il reste les sons courts.
 
 Partitions, crédits, licences et façon de refaire les fichiers : [audio/README.md](audio/README.md).
+
+## Fin du tour
+
+1. Vos unités en marche avancent, et peuvent prendre une ville. Les blocus qu'elles posent ou lèvent comptent aussitôt.
+2. Les autres joueurs, puis les IA, jouent.
+3. Revenus de la diplomatie, puis récolte et entretien, réseau par réseau, selon les blocus du moment.
+4. Attrition, puis soins et réparations, là où chaque unité se trouve alors.
+5. Recherche, puis événements et révoltes.
+6. Les unités peuvent de nouveau agir ; victoire et statistiques sont relevées.
+7. La sauvegarde automatique se fait en dernier : elle contient toujours un tour entier.
 
 ## Fonder une ville
 
@@ -108,13 +138,13 @@ Partitions, crédits, licences et façon de refaire les fichiers : [audio/README
 
 ## Entretien et démobilisation
 
-- **Suppr** renvoie l'unité sélectionnée, comme « Démobiliser » dans le menu du clic droit. Une confirmation annonce l'or économisé par tour, ce qui est rendu et la ville laissée sans garnison.
+- **Suppr** renvoie l'unité ou le groupe sélectionné, comme « Démobiliser » dans le menu du clic droit. Une confirmation annonce l'or économisé par tour, ce qui est rendu et la ville laissée sans garnison.
 - Sur votre territoire, une unité indemne rend la moitié de ses matériaux, une blessée moins ; ailleurs, rien. L'or du recrutement est toujours perdu.
 - Une unité qui a déjà agi ce tour-ci, ou qui touche un ennemi, ne peut pas être renvoyée. Sans ville, le dernier colon non plus.
 
 ## Soins et réparations
 
-- En fin de tour, une unité terrestre ou aérienne blessée récupère 15 % de ses PV sur le territoire d'une de vos villes ou de celles d'un allié. Un navire fait de même sur l'eau qui touche un port.
+- En fin de tour, une unité terrestre ou aérienne blessée récupère 15 % de ses PV sur le territoire d'une de vos villes ou de celles d'un allié. Un navire fait de même sur l'eau qui touche un port. Une unité en marche est soignée là où elle s'arrête à la fin du tour.
 - Pas de soins pour une unité qui a donné ou reçu un coup dans le tour, si la ville n'a plus de nourriture, ou si le royaume n'a pas pu payer son entretien. Une garnison attaquée à chaque tour ne récupère donc rien.
 - L'infobulle d'un blessé annonce les PV à venir, ou ce qui les empêche. Les PV rendus s'affichent en vert au-dessus de l'unité.
 

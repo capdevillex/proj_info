@@ -72,6 +72,15 @@ class MarchOrder:
         return cls(**{**data, "legs": legs, "foes": set(data["foes"]), "wars": set(data["wars"])})
 
 
+def next_stop(state, unit) -> int:
+    """Tuile où l'unité sera à la fin du tour, si son ordre se déroule comme prévu."""
+    order = state.orders.get(unit.id)
+    if (order is None or order.halt or not order.legs or order.moved_on == state.turn
+            or not unit.can_move()):
+        return unit.tile_id
+    return order.legs[0][-1]
+
+
 class Plan(NamedTuple):
     """Ce que donnerait un ordre."""
 
@@ -248,6 +257,15 @@ class Orders:
         if halted:
             self._advance(halted)
         return len(halted)
+
+    def leave(self, unit) -> None:
+        """Comme forget() ; le reste de son groupe n'a plus à l'attendre, et revoit son horaire."""
+        order = self.state.orders.pop(unit.id, None)
+        if order is None:
+            return
+        for other in self.followers(unit.owner):
+            if self.get(other).goal == order.goal:
+                self.get(other).outlook = 0  # voir _rescheduling()
 
     # ---------- Déroulement des tours ----------
 

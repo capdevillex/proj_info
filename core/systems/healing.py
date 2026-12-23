@@ -41,11 +41,14 @@ def healing_places(state, owner: int, boats: bool = False) -> Dict[int, object]:
     return places
 
 
-def planned_healing(state, unit, places: Optional[Dict[int, object]] = None) -> Healing:
+def planned_healing(
+    state, unit, places: Optional[Dict[int, object]] = None, tile_id: Optional[int] = None
+) -> Healing:
     """Soins qu'une unité recevrait si le tour finissait maintenant.
 
     Args:
         places: healing_places() de son royaume, s'il est déjà connu.
+        tile_id: où elle sera alors, si un ordre de marche l'éloigne d'ici.
     """
     missing = unit.BASE_HP - unit.hp
     if missing <= 0:
@@ -53,7 +56,7 @@ def planned_healing(state, unit, places: Optional[Dict[int, object]] = None) -> 
     boat = unit.is_boat
     if places is None:
         places = healing_places(state, unit.owner, boat)
-    city = places.get(unit.tile_id)
+    city = places.get(unit.tile_id if tile_id is None else tile_id)
     if city is None:
         where = "sur l'eau, contre un de vos ports" if boat else "sur les terres d'une de vos villes"
         return Healing(0, where, sheltered=False)

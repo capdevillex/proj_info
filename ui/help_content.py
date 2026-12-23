@@ -48,7 +48,9 @@ MOUSE_HINTS = (
     "ZQSD : déplacer la vue",
     "Ctrl + glisser : déplacer la carte",
     "Molette : zoomer",
-    "Suppr : démobiliser une unité",
+    "Suppr : démobiliser la sélection",
+    "B : bilan, une fois la partie finie",
+    "C : centres des tuiles",
 )
 
 _TEXTS = {

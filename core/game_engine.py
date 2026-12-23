@@ -46,11 +46,25 @@ class GameEngine:
     Gère toutes les interactions entre les systèmes (mouvement, combat, économie, visibilité)
     et maintient la cohérence de l'état du jeu.
 
-    Cycle de tour :
-        1. Tour joueur  → end_turn() appelé depuis l'UI, une fois par joueur humain ; ses unités
-                          en marche avancent alors (core/systems/orders.py)
-        2. Tours IA     → _run_ai_turns() (une passe par royaume IA, dans l'ordre)
-        3. Fin de round → _end_round() (économie, reset mouvement, compteur, FOW)
+    Fin d'un tour, dans l'ordre :
+        1. Chaque joueur humain, quand il appelle end_turn() :
+           a. ses unités en marche avancent, et peuvent prendre une ville (core/systems/orders.py) ;
+           b. les blocus que ces marches posent ou lèvent sont annoncés, puis ses offres closes.
+        2. Les IA jouent l'une après l'autre (_run_ai_turns).
+        3. Le round est clos (_end_round) :
+           a. revenus et délais de la diplomatie ;
+           b. blocus : bilan de ce que les IA ont changé. Les réseaux, eux, suivent toujours la
+              position des navires ;
+           c. économie par réseau : récolte, conversion, entretien ;
+           d. attrition, puis soins et réparations, qui demandent donc un entretien payé, de la
+              nourriture restante et un tour sans combat, là où la marche a mené l'unité ;
+           e. recherche, avec sa file ;
+           f. événements et révoltes ;
+           g. unités de nouveau disponibles, tour suivant, croissance des territoires, vision ;
+           h. victoire et éliminations, puis relevé des statistiques de ce tour.
+        4. Le premier joueur reprend la main ; ses unités menacées font halte.
+    L'interface sauvegarde ensuite : une sauvegarde automatique contient donc un tour entier, jamais
+    des marches à moitié faites (ui/save_session.py).
     """
 
     def __init__(self, game_state: GameState, event_rng: Optional[random.Random] = None):
@@ -87,6 +101,9 @@ class GameEngine:
 
         # True pendant que les contrôleurs IA jouent (console muette, pas de réentrance)
         self._ai_playing = False
+
+        # True pendant les marches de fin de tour, dont les blocus sont annoncés en une fois
+        self._marching = False
 
         # Flag pour forcer une mise à jour UI après certaines actions
         self.needs_ui_update = False
@@ -229,7 +246,7 @@ class GameEngine:
         ordered = path is not None
         path = self.movement.follow_path(self.state, unit, target_tile_id, zone, path)
         if path and not ordered:
-            self.orders.forget(unit)
+            self.orders.leave(unit)
         if len(path) > 1:
             captured = self._try_capture(unit)
             # Mettre à jour la visibilité après le mouvement
@@ -264,7 +281,7 @@ class GameEngine:
         # Retirer de la liste des unités
         if unit in self.state.units:
             self.state.units.remove(unit)
-            self.orders.forget(unit)
+            self.orders.leave(unit)
             self.visibility.update(self.state)
             self.state.update_fow()
             if unit.is_boat:
@@ -307,7 +324,7 @@ class GameEngine:
         """
         result = self.combat.execute_attack(self.state, attacker, target_tile_id)
         if result["success"]:
-            self.orders.forget(attacker)
+            self.orders.leave(attacker)
             self.orders.on_attack([result["defender"], *(u for u, _, _ in result["splash"])])
             self._announce(
                 UnitAttacked, attacker, result["defender"], result["damage"],
@@ -525,7 +542,7 @@ class GameEngine:
         """
         if self._ai_playing:
             return  # une IA ne peut pas terminer le round elle-même
-        self.orders.end_turn(self.state.current_player)
+        self._march(self.state.current_player)
         self.diplomacy.close_turn(self.state.current_player)
 
         next_player = self._next_human()
@@ -538,6 +555,17 @@ class GameEngine:
             self._end_round()
         finally:
             self._start_human_turn(self._first_human())
+
+    def _march(self, kingdom_id: int) -> None:
+        """Fait avancer les unités en marche d'un joueur, puis annonce les blocus qui en résultent."""
+        if not self.orders.followers(kingdom_id):
+            return
+        self._marching = True
+        try:
+            self.orders.end_turn(kingdom_id)
+        finally:
+            self._marching = False
+        self._check_blockades()
 
     def _playing_humans(self) -> List[int]:
         """Joueurs humains encore en jeu, dans l'ordre du tour."""
@@ -675,8 +703,8 @@ class GameEngine:
             self.remove_unit(unit)
 
     def _check_blockades(self, round_over: bool = False) -> None:
-        """Annonce les blocus commencés ou levés, une seule fois pour tous les tours des IA."""
-        if round_over or not self._ai_playing:
+        """Annonce les blocus commencés ou levés, une seule fois pour les IA ou pour des marches."""
+        if round_over or not (self._ai_playing or self._marching):
             update_blockades(self.state, self.diplomacy.tell)
 
     def _heal_units(self) -> None:
