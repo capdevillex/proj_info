@@ -73,7 +73,7 @@ from collections import defaultdict, Counter, deque
 from scipy.spatial import KDTree
 
 from config import GameConfig as gc
-from world.tile import Tile
+from world.tile import Tile, canonical_neighbors
 from world.resources import Resource
 from world.biome import Biome
 from utils.noise import perlin_noise_grid
@@ -1581,6 +1581,9 @@ class Map:
                         and self.tiles[nid] is not None
                     ):
                         self.tiles[id_].neighbors.add(nid)
+
+        for tile in self.tiles.values():
+            tile.neighbors = canonical_neighbors(tile.neighbors)
 
     def _neighbors(self, x, y):
         """

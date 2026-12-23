@@ -10,6 +10,7 @@ from tools.ai_arena import (
     Arena, estimate, format_result, game_shares, load_map, make_controller, parse_seeds, parse_spec, play_game,
     solo_race, verdict,
 )
+from core.map_size import MapSize
 from world.kingdom import Kingdom
 from world.resources import Resource
 from world.unit import Soldier
@@ -119,3 +120,17 @@ def test_a_meeting_with_errors_is_void(fake_map, tmp_path):
         text = format_result(arena.meet(["basic", f"{path}:Fautive"], [1]))
     assert "NUL (erreurs)" in text and "panne" in text
     assert "supérieur" not in text
+
+
+@pytest.mark.parametrize("seed", [2, 5])
+def test_a_reloaded_map_plays_like_a_new_one(tmp_path, seed):
+    """Une carte relue du cache parcourt ses voisins comme une carte neuve : même partie."""
+    fresh = load_map(seed, tmp_path, MapSize.MEDIUM)
+    cached = load_map(seed, tmp_path, MapSize.MEDIUM)
+    assert fresh is not cached
+    assert [list(t.neighbors) for t in fresh.tiles.values()] == [list(t.neighbors) for t in cached.tiles.values()]
+
+    games = [play_game(["utility", "basic"], seed, 15, 1, tmp_path, map_size=MapSize.MEDIUM) for _ in range(2)]
+    for game in games:
+        del game["temps"]
+    assert games[0] == games[1]

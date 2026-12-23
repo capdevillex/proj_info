@@ -5,6 +5,15 @@ from world.biome import Biome
 from world.resources import Resource
 
 
+def canonical_neighbors(neighbors):
+    """Ensemble de voisins qui se parcourt toujours dans le même ordre.
+
+    L'ordre de parcours d'un set dépend de l'ordre des insertions, que pickle ne conserve pas. Or cet
+    ordre départage les chemins de même coût : on insère donc toujours en ordre croissant.
+    """
+    return set(sorted(neighbors))
+
+
 class Tile:
     """
     Représente une unité territoriale (province) cohérente sur la carte.
@@ -35,6 +44,11 @@ class Tile:
         self.resource = resource
         self.units: List[Unit] = []
         self.constructions: list = []  # liste de Construction (au plus une route, un port et un bâtiment)
+
+    def __setstate__(self, state):
+        """Relue par pickle ou copiée, la tuile parcourt ses voisins comme l'originale."""
+        self.__dict__.update(state)
+        self.neighbors = canonical_neighbors(self.neighbors)
 
     def _compute_center(self):
         """
