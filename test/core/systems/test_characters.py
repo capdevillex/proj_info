@@ -2,13 +2,14 @@
 import pytest
 
 from ai_helpers import add_city, make_grid_map, make_state
+from config import GameConfig as gc
 from core.characters.model import (
-    EXPLORE, FORBIDDEN, LIMITS, PROPOSE, Character,
+    COMBAT, DEFENSE, EXPLORE, FORBIDDEN, LIMITS, PATROL, PROPOSE, Character,
 )
 from core.game_engine import GameEngine
 from core.game_state import GameState
 from core.persistence import load_game, save_game, serialize
-from core.relations import Status
+from core.relations import Status, are_hostile
 from world.resources import Resource
 from world.unit import UnitType
 
@@ -200,7 +201,149 @@ def test_unpaid_salary_stops_him_without_debt():
     assert gold(engine) == 0 and "impayée" in governor.reports[0][2]
 
 
-# ---------- Mort et survie ----------
+# ---------- Général ----------
+
+
+def group(engine, tiles, unit_type=UnitType.SOLDIER, **values):
+    chief = add(engine, "general", **values)
+    units = [engine.spawn_unit(unit_type, t, 0) for t in tiles]
+    assert engine.characters.appoint_group(chief.id, units, 0)
+    chief.settings["recruit"] = FORBIDDEN
+    return chief, units
+
+
+def dist(engine, a, b):
+    return engine.state.map.dist(a, b)
+
+
+def test_a_general_never_declares_war_nor_takes_a_city_in_peace():
+    engine = make_engine(war=False)
+    enemy_city = engine.state.cities[1]
+    chief, units = group(engine, [WIDTH * 2 + 9, WIDTH * 2 + 10])
+    foe = engine.spawn_unit(UnitType.ARCHER, WIDTH + 10, 1)
+    engine.characters.set_mission(chief.id, COMBAT, 0)
+    engine.characters.set_target(chief.id, enemy_city.center_tile_id, 0)
+    play(engine, 8)
+    assert enemy_city.owner == 1 and foe.hp == foe.BASE_HP
+    assert not are_hostile(engine.state, 0, 1)
+
+
+def test_a_general_at_war_takes_the_designated_city():
+    engine = make_engine()
+    enemy_city = engine.state.cities[1]
+    chief, _ = group(engine, [WIDTH * 2 + 8, WIDTH + 8, WIDTH * 3 + 8])
+    engine.characters.set_mission(chief.id, COMBAT, 0)
+    chief.settings.update(supply_turns=8, threshold=1.0)
+    engine.characters.set_target(chief.id, enemy_city.center_tile_id, 0)
+    play(engine, 8)
+    assert enemy_city.owner == 0
+
+
+def test_a_defense_strikes_and_stays_near_its_position():
+    engine = make_engine()
+    chief, units = group(engine, [WIDTH * 2 + 4, WIDTH * 2 + 5])
+    post = WIDTH * 2 + 5
+    engine.characters.set_target(chief.id, post, 0)
+    foe = engine.spawn_unit(UnitType.ARCHER, WIDTH * 2 + 6, 1)
+    play(engine)
+    assert foe.hp < foe.BASE_HP or foe not in engine.state.units
+    play(engine, 6)
+    assert all(dist(engine, u.tile_id, post) <= 3 for u in engine.state.units if u.id in chief.units)
+
+
+def test_a_fleeing_posture_backs_off():
+    engine = make_engine()
+    chief, units = group(engine, [WIDTH * 2 + 6])
+    chief.settings.update(posture="flee", supply_turns=3)
+    foe = engine.spawn_unit(UnitType.SOLDIER, WIDTH * 2 + 9, 1)
+    before = dist(engine, units[0].tile_id, foe.tile_id)
+    play(engine)
+    assert dist(engine, units[0].tile_id, foe.tile_id) > before and foe.hp == foe.BASE_HP
+
+
+def test_a_patrol_goes_from_point_to_point():
+    engine = make_engine(war=False)
+    chief, units = group(engine, [WIDTH + 3], UnitType.CAVALRY)
+    engine.characters.set_mission(chief.id, PATROL, 0)
+    points = [WIDTH + 1, WIDTH + 8]
+    for point in points:
+        engine.characters.set_target(chief.id, point, 0)
+    chief.settings["supply_turns"] = 3
+    reached = set()
+    for _ in range(10):
+        play(engine)
+        reached.update(p for p in points if dist(engine, units[0].tile_id, p) <= 2)
+    assert reached == set(points)
+
+
+def test_manual_orders_and_moves_come_first():
+    engine = make_engine(war=False)
+    chief, units = group(engine, [WIDTH * 2 + 6])
+    engine.characters.set_target(chief.id, WIDTH * 2 + 2, 0)
+    units[0].has_moved = True
+    engine.characters.end_turn(0)
+    assert units[0].tile_id == WIDTH * 2 + 6
+    units[0].reset_turn()
+    engine.state.turn += 1
+    engine.orders.give(units, WIDTH * 4 + 9)
+    after = units[0].tile_id
+    engine.characters.end_turn(0)
+    assert units[0].tile_id == after
+
+
+def test_peace_sends_recruits_home_without_flapping():
+    engine = make_engine(war=False)
+    chief, units = group(engine, [WIDTH * 2 + 3, WIDTH * 2 + 4, WIDTH * 2 + 5, WIDTH + 3])
+    chief.recruits = [u.id for u in units]
+    chief.settings["recruit"] = "needs"
+    for tile_id in (WIDTH + 2, WIDTH * 3 + 2):
+        engine.state.map.tiles[tile_id].resource = Resource.GOLD3
+    home_of(engine).calculate_production(engine.state.map)
+    counts = []
+    for _ in range(gc.CHARACTER_PEACE_TURNS + 12):
+        play(engine)
+        counts.append(len(chief.units))
+    assert counts[-1] == 2 and counts == sorted(counts, reverse=True)
+    assert any("Renvoie" in line[2] for line in chief.reports)
+
+
+def test_disbanding_can_be_forbidden():
+    engine = make_engine(war=False)
+    chief, units = group(engine, [WIDTH * 2 + 3, WIDTH * 2 + 4, WIDTH * 2 + 5, WIDTH + 3])
+    chief.recruits = [u.id for u in units]
+    chief.settings["disband"] = "never"
+    play(engine, gc.CHARACTER_PEACE_TURNS + 2)
+    assert len(chief.units) == 4
+
+
+def test_an_explorer_discovers_new_tiles():
+    engine = make_engine(war=False)
+    chief = add(engine, "explorer")
+    engine.state.discovered = 0
+    engine.state.update_fow()
+    units = [engine.spawn_unit(UnitType.CAVALRY, WIDTH * 2 + 4, 0)]
+    engine.characters.appoint_group(chief.id, units, 0)
+    assert chief.mission == EXPLORE and chief.settings["supply_turns"] == 3
+    before = bin(engine.state.discovered).count("1")
+    play(engine, 4)
+    assert bin(engine.state.discovered).count("1") > before
+
+
+# ---------- Coopération, mort et survie ----------
+
+
+def test_a_threatened_governor_gets_reinforcements():
+    engine = make_engine()
+    governor = add(engine, "governor")
+    engine.characters.appoint_city(governor.id, home_of(engine), 0)
+    governor.settings["recruit"] = FORBIDDEN
+    chief, units = group(engine, [WIDTH * 2 + 9])
+    engine.characters.set_target(chief.id, WIDTH * 2 + 9, 0)
+    engine.spawn_unit(UnitType.SOLDIER, WIDTH * 2 + 4, 1)
+    engine.spawn_unit(UnitType.SOLDIER, WIDTH * 3 + 3, 1)
+    play(engine)
+    assert any("renforts" in line[2] for line in chief.reports)
+    assert any("envoie des renforts" in line[2] for line in governor.reports)
 
 
 @pytest.mark.parametrize("roll, alive", [(0.0, False), (0.99, True)])
@@ -213,6 +356,33 @@ def test_a_captured_city_may_kill_its_governor(monkeypatch, roll, alive):
     engine.capture_city(city, 1)
     assert (governor.id in engine.state.roster.characters) is alive
     assert governor.city is None
+
+
+@pytest.mark.parametrize("roll, alive", [(0.0, False), (0.99, True)])
+def test_a_destroyed_army_may_kill_its_general(monkeypatch, roll, alive):
+    engine = make_engine()
+    chief, units = group(engine, [WIDTH * 2 + 6])
+    units[0].hp = 1
+    foe = engine.spawn_unit(UnitType.SOLDIER, WIDTH * 2 + 7, 1)
+    monkeypatch.setattr(engine.state.rng, "random", lambda: roll)
+    assert engine.attack_unit(foe, units[0].tile_id)["defender_killed"]
+    assert (chief.id in engine.state.roster.characters) is alive and chief.units == []
+
+
+def test_disbanding_the_group_is_not_a_defeat(monkeypatch):
+    engine = make_engine(war=False)
+    chief, units = group(engine, [WIDTH * 2 + 6])
+    monkeypatch.setattr(engine.state.rng, "random", lambda: 0.0)
+    engine.disband_units(units, 0)
+    assert chief.id in engine.state.roster.characters and chief.units == []
+
+
+def test_a_phalanx_stays_under_its_chief():
+    engine = make_engine(war=False)
+    chief, units = group(engine, [WIDTH * 2 + 5, WIDTH * 2 + 6, WIDTH * 2 + 7])
+    engine.state.get_kingdom(0).researched.add("phalange")
+    phalanx = engine.form_phalanx(units, 0)
+    assert phalanx is not None and chief.units == [phalanx.id]
 
 
 # ---------- Déterminisme ----------

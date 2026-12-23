@@ -12,7 +12,7 @@ from config import GameConfig as gc
 from core.ai.utility.economy import Economy
 from core.ai.utility.military import ENGAGE_RADIUS, Military
 from core.ai.utility.weights import resolve
-from core.characters import governor
+from core.characters import general, governor
 from core.characters.hand import Hand, KingdomView
 from core.characters.model import (
     DEFENSE, EXPLORE, MISSIONS, PAUSE, PRESETS, Character, Roster, candidates, default_settings,
@@ -337,9 +337,11 @@ class Characters:
     def _play(self, turn: Turn, character: Character) -> None:
         before = self.state.kingdom_discovered.get(character.owner, 0), self.state.discovered
         turn.start(character)
-        if character.city is None:
-            return  # les groupes attendent leur chef (voir general.py)
-        governor.play(turn, character, self.state.get_city_by_id(character.city))
+        if character.city is not None:
+            city = self.state.get_city_by_id(character.city)
+            governor.play(turn, character, city)
+        else:
+            general.play(turn, character)
         turn.hand.sum_up()
         explored = before != (self.state.kingdom_discovered.get(character.owner, 0),
                               self.state.discovered)
