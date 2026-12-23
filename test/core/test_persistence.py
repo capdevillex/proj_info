@@ -1,11 +1,12 @@
 """Tests d'aller-retour de la sauvegarde sur une vraie petite carte."""
 import json
+from pathlib import Path
 
 import pytest
 
 from core.game_engine import GameEngine
 from core.game_state import GameState, TurnPhase
-from core.persistence import save_game, load_game
+from core.persistence import load_game, save_game, serialize
 from core.relations import Status, are_hostile
 from core.systems.control_zone import ControlZone
 from core.systems.networks import city_networks
@@ -257,3 +258,26 @@ class TestCityStocks:
         save_game(state, str(tmp_path / "p.json"))
         loaded = load_game(str(tmp_path / "p.json"))
         assert loaded.player_resources[0]["wood"] == 15 and loaded.player_resources[0]["gold"] == 30
+
+
+class TestInterruptedSave:
+    """Une sauvegarde interrompue laisse l'ancienne entière."""
+
+    def test_previous_file_survives_a_failed_write(self, game, path, monkeypatch):
+        save_game(game.state, path)
+        before = open(path, encoding="utf-8").read()
+
+        def interrupted(_):
+            raise OSError("disque plein")
+
+        monkeypatch.setattr("core.persistence.os.fsync", interrupted)
+        with pytest.raises(OSError):
+            save_game(game.state, path)
+        assert open(path, encoding="utf-8").read() == before
+        assert [p.name for p in Path(path).parent.iterdir()] == [Path(path).name]
+
+    def test_label_is_written_beside_the_state(self, game, path):
+        data = save_game(game.state, path, name="Été à Rome")
+        assert json.loads(Path(path).read_text(encoding="utf-8"))["name"] == "Été à Rome"
+        assert {key: value for key, value in data.items() if key != "name"} == serialize(game.state)
+        assert load_game(path).turn == game.state.turn

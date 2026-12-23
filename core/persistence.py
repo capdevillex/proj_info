@@ -22,7 +22,9 @@ Author : Victor
 
 import json
 import math
+import os
 from dataclasses import asdict
+from pathlib import Path
 
 from core.game_state import GameState, TurnPhase
 from core.placement import hop_distances
@@ -43,17 +45,40 @@ SAVE_FORMAT_VERSION = 1
 _OLD_MERCHANT = "MERCHANT"
 
 
-def save_game(state: GameState, path: str) -> dict:
+def save_game(state: GameState, path: str, **label) -> dict:
     """Écrit l'état complet d'une partie dans un fichier JSON.
+
+    Le fichier est d'abord écrit à côté, puis mis en place d'un seul coup : si le jeu est
+    interrompu, l'ancienne sauvegarde reste entière.
 
     Args:
         state: l'état de jeu courant à sauvegarder.
         path:  chemin du fichier de sauvegarde (ex. "saves/partie1.json").
+        label: ce qui décrit la sauvegarde sans faire partie de l'état (nom, date).
 
     Returns:
         dict: le dictionnaire effectivement sérialisé (utile pour les tests).
     """
-    data = {
+    data = {**label, **serialize(state)}
+    text = json.dumps(data, indent=2, ensure_ascii=False)
+    draft = f"{path}.tmp"
+    try:
+        with open(draft, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(draft, path)
+    finally:
+        Path(draft).unlink(missing_ok=True)
+    return data
+
+
+def serialize(state: GameState) -> dict:
+    """État complet d'une partie, fait de valeurs que le JSON sait écrire.
+
+    Certaines appartiennent encore à la partie : à lire tout de suite, sans les modifier.
+    """
+    return {
         "version": SAVE_FORMAT_VERSION,
         # Carte : uniquement les paramètres de génération (déterministe)
         "map": state.map.serialize(),
@@ -148,10 +173,6 @@ def save_game(state: GameState, path: str) -> dict:
             if tile.constructions
         },
     }
-
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-    return data
 
 
 def load_game(path: str) -> GameState:
