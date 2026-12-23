@@ -264,6 +264,7 @@ class UIManager:
         if audio is not None:
             self.notifications.on_push = audio.announce
             renderer.animator.on_sound = audio.play
+            renderer.events.on_sound = audio.play
         self.research_panel = ResearchPanel()
         self.inventory_panel = InventoryPanel()
         self.city_panel = CityPanel()
@@ -513,6 +514,7 @@ class UIManager:
             if event.kind == UNREST and city is not None:
                 text += f" Prix : {appease_cost(self.game_engine.state, city)['gold']} or."
             self.notifications.push(text, event.level)
+        self.renderer.events.announce(self.game_engine.state, self.game_engine.last_events)
 
     def _apply_visibility(self) -> None:
         """Reporte l'état des bascules FoW/TI sur la partie et force un nouveau rendu."""
@@ -1582,6 +1584,7 @@ class UIManager:
             self.notifications.push(error, "danger")
         elif engine.appease_city(city, player):
             self.audio.play("coins")
+            self.renderer.events.calm(engine.state, city)
             self.notifications.push(f"{city.name} est apaisée", "success")
             self.mark_dirty()
 

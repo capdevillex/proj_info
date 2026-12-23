@@ -1,0 +1,136 @@
+"""
+Outils de dessin des effets d'événements (voir ui/event_effects.py) : repères de la carte,
+images agrandies en cache, ombres posées sur des tuiles.
+"""
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+import pygame
+
+from ui import event_art
+from ui.terrain import PIXELS_PER_CELL
+from ui.world_image import neighbour_differs
+
+_CACHE_LIMIT = 400  # images agrandies gardées
+_KEY = (255, 0, 255)  # transparent des ombres : plus rapide qu'un canal alpha
+
+
+@dataclass(frozen=True)
+class Painter:
+    """Dessin d'une phase d'un événement : sous les unités, puis par-dessus elles."""
+
+    duration: float
+    ground: object = None
+    sky: object = None
+    sound: tuple = ()  # (nom, atténuation), voir ui/audio.py
+
+
+def noise(index: int, salt: int = 0) -> float:
+    """Désordre reproductible entre 0 et 1, sans générateur aléatoire."""
+    value = math.sin(index * 12.9898 + salt * 78.233) * 43758.5453
+    return value - math.floor(value)
+
+
+def clamp(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+class Brush:
+    """Dessine en pixels de l'image du monde sur la vue courante."""
+
+    def __init__(self):
+        self._cache: dict = {}
+        self._shades: dict = {}  # (tuiles, couleur) -> ombre préparée
+        self.screen = self.view = self.state = self.world = None
+        self.factor = 1
+        self.visible: list = []  # tuiles visibles de la scène en cours
+        self.time = 0.0  # horloge des boucles
+
+    def forget(self) -> None:
+        """Oublie les ombres préparées, qui dépendent de la carte."""
+        self._shades.clear()
+
+    def shade(self, tiles, color: tuple, alpha: float) -> None:
+        """Ombre translucide sur des tuiles, au bord tramé."""
+        alpha = round(255 * clamp(alpha))
+        if not alpha or not tiles:
+            return
+        key = (frozenset(tiles), color, id(self.world.ids))
+        shade = self._shades.get(key)
+        if shade is None:
+            if len(self._shades) >= 40:
+                self._shades.clear()
+            shade = self._shades[key] = [*self._build_shade(tiles, color), None, None, None]
+        surface, origin, view_key, scaled, position = shade
+        if view_key != self.view.key:
+            placement = self.view.place(surface.get_size(), origin)
+            scaled = position = None
+            if placement is not None:
+                source, position, size = placement
+                scaled = pygame.transform.scale(surface.subsurface(source), size)
+                scaled.set_colorkey(_KEY)
+            shade[2:] = self.view.key, scaled, position
+        if scaled is not None:
+            scaled.set_alpha(alpha)
+            self.screen.blit(scaled, position)
+
+    def _build_shade(self, tiles, color: tuple):
+        ids = self.world.ids
+        cells = [cell for t in tiles for cell in self.state.map.tiles[t].cells]
+        size = PIXELS_PER_CELL
+        left, top = (max(0, min(c[i] for c in cells) - 1) * size for i in (0, 1))
+        right, bottom = ((max(c[i] for c in cells) + 2) * size for i in (0, 1))
+        inside = np.isin(ids[top:bottom, left:right], list(tiles))
+        rim = neighbour_differs(inside) & inside
+        rim |= neighbour_differs(rim) & inside
+        rows, columns = np.ogrid[: inside.shape[0], : inside.shape[1]]
+        inside &= ~(rim & ((rows + columns) % 2 == 0))
+        surface = pygame.Surface(inside.shape[::-1])
+        surface.fill(_KEY)
+        pixels = pygame.surfarray.pixels3d(surface)
+        pixels[inside.T] = color
+        del pixels  # rend la surface à pygame
+        return surface, (left, top)
+
+    def point(self, wx: float, wy: float) -> tuple:
+        view = self.view
+        return (view.area.x + (wx - view.left) * view.scale,
+                view.area.y + (wy - view.top) * view.scale)
+
+    def center(self, tile_id: int) -> tuple:
+        x, y = self.state.map.tiles[tile_id].center
+        return x * PIXELS_PER_CELL, y * PIXELS_PER_CELL
+
+    def spot(self, tile_id: int, index: int, salt: int = 0) -> tuple:
+        """Point d'une tuile, toujours le même pour un même rang."""
+        cells = self.state.map.tiles[tile_id].cells
+        x, y = cells[int(noise(index, salt + tile_id) * len(cells)) % len(cells)]
+        return ((x + noise(index, salt + 1)) * PIXELS_PER_CELL,
+                (y + noise(index, salt + 2)) * PIXELS_PER_CELL)
+
+    def scaled(self, source, key):
+        """Image agrandie du facteur courant, gardée en cache sous `key`."""
+        key = (key, self.factor)
+        image = self._cache.get(key)
+        if image is None:
+            if len(self._cache) >= _CACHE_LIMIT:
+                self._cache.clear()
+            image = self._cache[key] = pygame.transform.scale_by(source, self.factor)
+        return image
+
+    def draw(self, source, key, wx, wy, alpha=1.0, anchor="center") -> None:
+        """Pose une image du monde ; `anchor` est le point du rectangle mis en (wx, wy)."""
+        alpha = round(255 * clamp(alpha))
+        if not alpha:
+            return
+        x, y = self.point(wx, wy)
+        image = self.scaled(source, key)
+        rect = image.get_rect(**{anchor: (round(x), round(y))})
+        if rect.colliderect(self.view.area):
+            image.set_alpha(alpha)
+            self.screen.blit(image, rect)
+
+    def art(self, name, wx, wy, alpha=1.0, anchor="center") -> None:
+        self.draw(event_art.art(name), name, wx, wy, alpha, anchor)

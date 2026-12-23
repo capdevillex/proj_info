@@ -18,6 +18,7 @@ from ui.animation_sprites import TransformCache, effect_image
 from ui.camera import world_to_screen
 from ui.city_sites import CitySites
 from ui.control_marks import ControlMarks
+from ui.event_effects import EventEffects
 from ui.glyphs import glyph
 from ui.labels import kingdom_map_label
 from ui.palette import C_GOLD, SHADOW
@@ -139,6 +140,7 @@ class RenderPipeline:
         self._time = 0.0
 
         self.animator = Animator()
+        self.events = EventEffects()  # effets des événements (tempêtes, famines...)
         self._transforms = TransformCache()
 
         self.damage_numbers = []   # [{world_x, world_y, surf, delay, ttl, max_ttl}]
@@ -159,6 +161,7 @@ class RenderPipeline:
     def clear_effects(self):
         """Oublie les animations et les dégâts affichés, qui trahiraient la partie d'avant."""
         self.animator.clear()
+        self.events.clear()
         self.damage_numbers.clear()
 
     def get_owner_color(self, game_state, owner_id):
@@ -187,8 +190,11 @@ class RenderPipeline:
         self.render_highlights(screen, game_state, view, hovered_tile, selector)
         self.animator.update(dt)
         selected = selector.selected_unit if selector else None
+        self.events.update(screen, game_state, self.world, view, dt, self.animator.enabled)
+        self.events.draw_ground()
         self.render_units(screen, game_state, cam, tile_size, selected)
         self.render_effects(screen, cam, tile_size)
+        self.events.draw_sky()
         self.render_cities(screen, game_state, cam, tile_size)
         self.render_damage_numbers(screen, cam, dt)
         screen.set_clip(None)
