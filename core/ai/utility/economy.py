@@ -193,10 +193,28 @@ class Economy:
 
     def plan_buildings(self) -> None:
         """Dépense les matériaux dans l'ordre d'intérêt."""
-        view, options, spare, universities = self.view, [], [], 0
+        view = self.view
         if not view.cities:
             return
-        for city in view.cities:
+        options, spare, universities = self.building_options(view.cities)
+
+        # Universités sur les tuiles les moins utiles, dans la limite du budget
+        options += [
+            (1.0, tile_id, "Université")
+            for _, tile_id in sorted(spare)[:self._affordable_universities(universities)]
+        ]
+        for _, tile_id, name in sorted(options, key=lambda o: (-o[0], o[1])):
+            view.engine.build_construction(view.tiles[tile_id], name, view.kingdom_id)
+
+    def building_options(self, cities) -> tuple:
+        """Bâtiments utiles sur les terres de ces villes.
+
+        Returns:
+            (options [(intérêt, tuile, nom)], tuiles peu utiles [(intérêt, tuile)],
+            Universités déjà bâties)
+        """
+        view, options, spare, universities = self.view, [], [], 0
+        for city in cities:
             hunger = self.food_need(city)
             for tile_id in sorted(city.tile_ids):
                 tile = view.tiles[tile_id]
@@ -215,14 +233,7 @@ class Economy:
                     options.append((self._material_value(kind.lower(), level), tile_id, "Mine"))
                 if tile.biome != Biome.MOUNTAIN and not tile.is_water() and kind not in ("GOLD", "FOOD"):
                     spare.append((self.tile_value(tile), tile_id))
-
-        # Universités sur les tuiles les moins utiles, dans la limite du budget
-        options += [
-            (1.0, tile_id, "Université")
-            for _, tile_id in sorted(spare)[:self._affordable_universities(universities)]
-        ]
-        for _, tile_id, name in sorted(options, key=lambda o: (-o[0], o[1])):
-            view.engine.build_construction(view.tiles[tile_id], name, view.kingdom_id)
+        return options, spare, universities
 
     def plan_trade(self) -> None:
         """Relie les villes et agrandit les entrepôts."""
