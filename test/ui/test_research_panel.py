@@ -45,7 +45,7 @@ def test_missing_prerequisites_are_transitive():
 def test_progress_counts_for_the_next_research_only(kingdom):
     assert remaining_science(kingdom, TECH_TREE["ecriture"]) == 18
     assert remaining_science(kingdom, TECH_TREE["armures"]) == 238
-    assert remaining_science(kingdom, TECH_TREE["tactique"]) == 1600
+    assert remaining_science(kingdom, TECH_TREE["tactique"]) == 2200
 
 
 @pytest.mark.parametrize("points, science, expected", [
@@ -91,5 +91,5 @@ def test_tooltip_of_a_locked_technology(kingdom):
     )
     lines = [text for text, _ in technology_section(state, kingdom, TECH_TREE["tactique"]).lines]
     assert "Requiert Armures (à acquérir)" in lines
-    # Écriture (30) + Armures (250) + Tactique (1600) - 12 points acquis, à 2 par tour
-    assert "Avec ses prérequis : 934 tours" in lines
+    # Écriture (30) + Armures (250) + Tactique (2200) - 12 points acquis, à 2 par tour
+    assert "Avec ses prérequis : 1234 tours" in lines

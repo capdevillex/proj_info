@@ -78,7 +78,7 @@ _TECHNOLOGIES = [
         "+15 % de défense", {"defense_bonus": 0.15},
     ),
     Technology(
-        "tactique", "Tactique", "Militaire", 1600, ("armures", "ecriture"),
+        "tactique", "Tactique", "Militaire", 2200, ("armures", "ecriture"),
         "+15 % d'attaque", {"attack_bonus": 0.15},
     ),
     Technology(
@@ -101,7 +101,7 @@ _TECHNOLOGIES = [
         "+1 point de mouvement", {"movement_bonus": 1},
     ),
     Technology(
-        "logistique", "Logistique", "Exploration", 1300, ("equitation", "monnaie"),
+        "logistique", "Logistique", "Exploration", 1900, ("equitation", "monnaie"),
         "+1 point de mouvement", {"movement_bonus": 1},
     ),
 ]
