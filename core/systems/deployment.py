@@ -123,9 +123,11 @@ def deploying(finder: Pathfinder, units, goal: int, passing: Collection, reserve
     units = sorted(units, key=lambda u: u.id)
     rings = _rings(finder, goal, passing, reserved)
     aims = rings if finder.tiles[goal].is_water() else (goal,)
-    able = [
-        u for u in units if rings and any(finder.suits(u, t) and finder.connected(u, t) for t in aims)
-    ]
+    able = []
+    for unit in units if rings else ():
+        if any(finder.suits(unit, t) and finder.connected(unit, t) for t in aims):
+            able.append(unit)
+        yield
     placed: Dict = {}
     if able:
         fields = [finder.field(u, passing) for u in able]

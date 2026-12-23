@@ -18,6 +18,7 @@ import pygame
 
 from core.placement import hop_distances
 from core.relations import Status
+from ui import march_desk
 from ui.camera import screen_to_world
 from ui.ui_utils import compute_tile_size
 from world.kingdom import Kingdom
@@ -72,6 +73,8 @@ class Hand:
     def release(self, pos):
         yield self.event(pygame.MOUSEBUTTONUP, pos, button=1)
         yield []
+        while self.ui.marches._sending is not None:  # un ordre long à calculer part plus tard
+            yield []
 
     def glide(self, *points):
         for pos in points:
@@ -512,6 +515,36 @@ def a_group_attack_may_declare_war():
         assert done
 
 
+def an_unfinished_order_goes_before_the_next_input():
+    """L'horaire n'est pas prêt au clic : il se finit avant toute autre entrée, sans rien perdre."""
+    hand, game, done = Hand(), _peaceful_game(), []
+    troop = _troop(game, 5)
+    original = march_desk.work
+
+    def frames():
+        yield []
+        marches = hand.ui.marches
+        goal, _ = _far_goal(hand, troop[0])
+        marches.select(troop)
+        # Une machine si lente que rien n'est jamais prêt tant que rien ne presse
+        march_desk.work = lambda job, seconds: (
+            original(job, seconds) if seconds == float("inf") else (False, None))
+        yield hand.event(pygame.MOUSEBUTTONDOWN, hand.pos(goal), button=1)
+        yield hand.event(pygame.MOUSEBUTTONUP, hand.pos(goal), button=1)
+        yield []
+        assert marches._sending is not None and not hand.state.orders
+        yield _key(pygame.K_c)  # touche sans rapport
+        assert marches._sending is None and len(hand.state.orders) >= 4
+        assert not marches.selector.chosen
+        done.append(True)
+
+    try:
+        _play([game], frames(), hand.watch)
+    finally:
+        march_desk.work = original
+    assert done
+
+
 def orders_survive_save_and_load():
     """F5 puis F9 : la marche reprend où elle en était."""
     hand, game, done = Hand(), _peaceful_game(), []
@@ -649,6 +682,7 @@ SCENARIOS = {
         a_group_spreads_out_and_halts,
         a_group_attacks_together,
         a_group_attack_may_declare_war,
+        an_unfinished_order_goes_before_the_next_input,
         orders_survive_save_and_load,
         two_humans_keep_their_orders_apart,
         the_tutorial_accepts_the_new_gestures,

@@ -135,3 +135,18 @@ def test_units_that_stay_behind_are_obstacles(monkeypatch):
     plan = engine.orders.give([colon, *guards, free], at(9))
     movement._terrain_costs.cache_clear()
     assert set(plan.left_out) == {colon, *guards} and list(plan.routes) == [free]
+
+
+def test_a_discovery_during_the_turn_only_moves_those_it_blocks():
+    """Un ennemi surgit sur la route : le groupe le contourne sans se mélanger, et tous arrivent."""
+    engine = make_engine()
+    units = block(engine, 10)
+    engine.orders.give(units, at(10, 2))
+    engine.end_turn()
+    engine.state.use_fow = True
+    foe = spawn(engine, at(7, 2), UnitType.COLON, owner=1)  # sans arme : ni halte ni zone
+    for _ in range(12):
+        engine.end_turn()
+        spots = [unit.tile_id for unit in units]
+        assert len(set(spots)) == 10 and foe.tile_id not in spots
+    assert not engine.state.orders

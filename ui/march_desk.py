@@ -9,6 +9,7 @@ ui/march_preview.py. Sans sélection, le panneau rappelle les unités en halte.
 """
 
 from collections import Counter
+from time import perf_counter
 
 import pygame
 
@@ -34,7 +35,7 @@ _PAD = 12
 _MARGIN = 12  # écart avec les bords de la carte
 _LINE_H = 19
 _BUTTON_H = 26
-_CLICK_TIME = 0.02  # secondes de calcul par image pour l'ordre qui vient d'être donné
+_CLICK_TIME = 0.012  # secondes de calcul par image pour l'ordre qui vient d'être donné
 _UNIT_BOX = 10  # côté de la zone d'une unité que le rectangle doit toucher, en pixels du monde
 
 
@@ -62,7 +63,7 @@ class MarchDesk:
         self.cancel_button = Button(0, 0, 0, _BUTTON_H, "Annuler l'ordre (X)")
         self.resume_button = Button(0, 0, 0, _BUTTON_H, "Reprendre (G)", primary=True)
         self._buttons = []  # ceux du panneau affiché
-        self._sending = None  # ordre donné dont l'horaire n'est pas prêt : (unités, calcul)
+        self._sending = None  # ordre donné dont l'horaire n'est pas prêt : (unités, calcul, plan)
 
     @property
     def _state(self):
@@ -142,7 +143,7 @@ class MarchDesk:
         peut changer la partie d'ici là : settle() le termine avant toute autre entrée.
         """
         units = self.selector.chosen
-        self._sending = units, self.preview.planning(units, tile.id)
+        self._sending = units, self.preview.planning(units, tile.id), None
         self._go_on_sending(_CLICK_TIME)
 
     def settle(self) -> None:
@@ -151,11 +152,16 @@ class MarchDesk:
             self._go_on_sending(float("inf"))
 
     def _go_on_sending(self, seconds: float) -> None:
-        units, job = self._sending
-        done, plan = work(job, seconds)
-        if done:
-            self._sending = None
-            self._depart(units, plan)
+        units, job, plan = self._sending
+        if plan is None:
+            start = perf_counter()
+            done, plan = work(job, seconds)
+            self._sending = units, job, plan
+            tired = seconds == _CLICK_TIME and perf_counter() - start > seconds / 2
+            if not done or tired:  # le départ, lui aussi un peu long, attend l'image suivante
+                return
+        self._sending = None
+        self._depart(units, plan)
 
     def _depart(self, units, plan) -> None:
         """Fait partir les unités et dit ce qu'il faut savoir."""

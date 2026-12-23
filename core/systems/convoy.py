@@ -80,13 +80,14 @@ class March(NamedTuple):
 
 
 def scheduling(finder: Pathfinder, marches: List[March], passing: Collection, table_of,
-               closed: Collection[int] = ()):
+               closed: Collection[int] = (), tries: int = _TRIES):
     """Établit l'horaire d'un groupe, en rendant la main de temps en temps.
 
     Args:
         passing: unités en marche, celles du groupe comprises
         table_of: donne un nouvel horaire où figurent déjà les autres unités en marche
         closed: tuiles qui ne se libéreront pas avant la fin de ce tour
+        tries: ordres de placement à essayer
     Returns:
         {unité: une étape par tour}, par StopIteration.value. Une étape d'une seule tuile est une
         attente. Les unités qui n'ont pas trouvé de chemin n'y figurent pas.
@@ -107,7 +108,7 @@ def scheduling(finder: Pathfinder, marches: List[March], passing: Collection, ta
          for m in marches), default=0,
     )
     best, result = None, {}
-    for _ in range(_TRIES):
+    for _ in range(tries):
         found, marches = yield from _placing_all(marches, lost, fields, table_of, closed)
         if not found:
             break

@@ -176,7 +176,7 @@ class Orders:
         routes = {unit: Route(legs[unit]) for unit in legs}
         return Plan(goal, routes, left_out, turns=max(route.turns for route in routes.values()))
 
-    def _scheduling(self, targets: Dict, finder: Pathfinder, passing):
+    def _scheduling(self, targets: Dict, finder: Pathfinder, passing, **options):
         """Horaire de ces unités vers leurs places, entre celles qui sont déjà en marche."""
         state = self.state
         owner = finder.owner
@@ -196,7 +196,7 @@ class Orders:
             March(unit, target, not unit.can_move() or self._has_moved_on(unit))
             for unit, target in targets.items()
         ]
-        return (yield from scheduling(finder, marches, passing, table_of, closed))
+        return (yield from scheduling(finder, marches, passing, table_of, closed, **options))
 
     def _has_moved_on(self, unit) -> bool:
         order = self.get(unit)
@@ -360,9 +360,10 @@ class Orders:
             return
         finder = finder or Pathfinder(self.state, waiting[0].owner)
         # Chaque tour de boucle joue des étapes, sauf le dernier : une découverte les interrompt
+        repairing = False
         while waiting:
-            finish(self._rescheduling(waiting, finder))
-            count = len(waiting)
+            finish(self._rescheduling(waiting, finder, repairing))
+            repairing, count = True, len(waiting)
             waiting = self._play(waiting, finder)
             if len(waiting) == count:
                 break
@@ -378,25 +379,32 @@ class Orders:
         if waiting:
             yield from self._rescheduling(waiting, Pathfinder(self.state, owner))
 
-    def _rescheduling(self, waiting: list, finder: Pathfinder):
-        """Refait l'horaire des groupes dont une unité n'a plus de chemin, ou en a peut-être un meilleur."""
-        stale = {
-            self.get(u).goal for u in waiting
-            if self.get(u).outlook != finder.outlook(u) or not self._can_follow(u, finder)
-        }
+    def _rescheduling(self, waiting: list, finder: Pathfinder, repairing: bool = False):
+        """Refait l'horaire des groupes dont une unité n'a plus de chemin, ou en a peut-être un meilleur.
+
+        Args:
+            repairing: le tour est en train de se jouer. Seules les unités sans chemin en cherchent un
+                autre, vite, et leur groupe sera revu en entier au tour suivant.
+        """
+        lost = [u for u in waiting if not self._can_follow(u, finder)]
+        better = [] if repairing else [
+            u for u in waiting if self.get(u).outlook != finder.outlook(u)
+        ]
         marching = self._marching(finder.owner)
-        for goal in sorted(stale):
-            group = [u for u in marching if self.get(u).goal == goal]
+        for goal in sorted({self.get(u).goal for u in lost + better}):
+            group = [u for u in (lost if repairing else marching) if self.get(u).goal == goal]
             targets = {unit: self.get(unit).target for unit in group}
             if any(not finder.field(u, marching).can_stop(t) for u, t in targets.items()):
                 ids = {unit.id for unit in group}
                 others = [o.target for uid, o in self.state.orders.items() if uid not in ids]
                 places, _ = yield from deploying(finder, group, goal, marching, others)
                 targets.update(places)
-            legs = yield from self._scheduling(targets, finder, marching)
+            options = {"tries": 1} if repairing else {}
+            legs = yield from self._scheduling(targets, finder, marching, **options)
             for unit in group:
                 order = self.get(unit)
-                order.target, order.outlook = targets[unit], finder.outlook(unit)
+                order.target = targets[unit]
+                order.outlook = 0 if repairing else finder.outlook(unit)
                 order.legs = legs.get(unit, ())
                 if unit in legs and order.moved_on == self.state.turn:
                     order.legs = order.legs[1:]  # ce tour-ci est déjà joué

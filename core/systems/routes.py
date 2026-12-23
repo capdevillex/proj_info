@@ -56,6 +56,7 @@ class Pathfinder:
 
     def __init__(self, state, owner: int):
         self.state, self.owner, self.tiles = state, owner, state.map.tiles
+        self._costs: Dict = {}  # type d'unité -> {tuile: coût d'entrée}
         self._steps: Dict = {}  # type d'unité -> {tuile: [(voisine, coût)]}
         self._regions: Dict = {}  # type d'unité -> {tuile: numéro de la région reliée}
         self._origins: Dict = {}  # (type d'unité, points, tuile) -> voir origins()
@@ -119,14 +120,19 @@ class Pathfinder:
 
     # ---------- Règles ----------
 
+    def entry_cost(self, unit_type, tile_id: int) -> float:
+        """Movement.get_tile_cost, retenu : on le demande des dizaines de milliers de fois."""
+        costs = self._costs.setdefault(unit_type, {})
+        cost = costs.get(tile_id)
+        if cost is None:
+            cost = costs[tile_id] = Movement.get_tile_cost(self.tiles[tile_id], unit_type)
+        return cost
+
     def steps(self, unit_type, tile_id: int) -> list:
         """Voisines où ce type d'unité peut entrer, avec leur coût."""
         steps = self._steps.setdefault(unit_type, {})
         if tile_id not in steps:
-            costs = (
-                (n, Movement.get_tile_cost(self.tiles[n], unit_type))
-                for n in sorted(self.tiles[tile_id].neighbors)
-            )
+            costs = ((n, self.entry_cost(unit_type, n)) for n in sorted(self.tiles[tile_id].neighbors))
             steps[tile_id] = [(n, cost) for n, cost in costs if cost != math.inf]
         return steps[tile_id]
 
@@ -144,7 +150,7 @@ class Pathfinder:
             done.add(current)
             if current != tile_id and current in self.controlled:
                 continue  # on en part, on ne la traverse pas
-            total = cost + Movement.get_tile_cost(tiles[current], unit_type)
+            total = cost + self.entry_cost(unit_type, current)
             if total > budget or current in self.blocked:
                 continue
             for n in tiles[current].neighbors:
