@@ -28,6 +28,17 @@ _ROWS = (("music", "Musique", 58), ("sounds", "Sons", 92))  # réglage, libellé
 _BAR_X, _BAR_WIDTH = 112, 72
 
 
+def draw_volume(screen, audio, name: str, minus, plus, mouse_pos, right: int) -> None:
+    """Volume d'un réglage : une jauge entre ses deux boutons, et sa valeur jusqu'à `right`."""
+    value = getattr(audio, name)
+    bar = pygame.Rect(minus.right + 6, minus.centery - 6, plus.left - minus.right - 12, 12)
+    gauge(screen, bar, value / 100, C_TEXT_DIM if audio.muted else C_BLUE_ACC)
+    for rect, glyph, limit in ((minus, "minus", 0), (plus, "plus", 100)):
+        small_button(screen, rect, glyph, rect.collidepoint(mouse_pos), value == limit)
+    draw_text(screen, f"{value} %", C_TEXT_DIM if audio.muted else C_TEXT_BRIGHT, HEADING,
+              midright=(right, minus.centery))
+
+
 class SoundPanel:
     """Bouton haut-parleur et panneau des volumes."""
 
@@ -131,16 +142,9 @@ class SoundPanel:
         heading(screen, "Son", x + 16, y + 26, self.rect.right - 16)
         steps = self.step_rects()
         for name, label, middle in _ROWS:
-            value, middle = getattr(audio, name), y + middle
-            color = C_TEXT_DIM if audio.muted else C_TEXT_BRIGHT
-            draw_text(screen, label, C_TEXT, midleft=(x + 16, middle))
-            bar = pygame.Rect(x + _BAR_X, middle - 6, _BAR_WIDTH, 12)
-            gauge(screen, bar, value / 100, C_TEXT_DIM if audio.muted else C_BLUE_ACC)
-            for sign, glyph, limit in ((-1, "minus", 0), (1, "plus", 100)):
-                rect = steps[name, sign]
-                small_button(screen, rect, glyph, rect.collidepoint(mouse_pos), value == limit)
-            draw_text(screen, f"{value} %", color, HEADING,
-                      midright=(self.rect.right - 14, middle))
+            draw_text(screen, label, C_TEXT, midleft=(x + 16, y + middle))
+            draw_volume(screen, audio, name, steps[name, -1], steps[name, 1], mouse_pos,
+                        self.rect.right - 14)
         if not audio.ready:
             status, color = "Aucune sortie audio", C_TEXT_DIM
         elif audio.muted:

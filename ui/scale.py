@@ -54,6 +54,7 @@ class Display:
         self.scale = read_scale(self.path) or auto_scale(self.desktop[1])
         self.window = window if window is not None else self._open(MIN_SIZE)
         self.screen = None
+        self._requested = []
         self._refresh()
 
     def _open(self, size):
@@ -69,11 +70,24 @@ class Display:
         elif self.screen is None or self.screen is self.window or self.screen.get_size() != size:
             self.screen = pygame.Surface(size).convert()
 
-    def _change_scale(self, automatic):
-        self.scale = (auto_scale(self.desktop[1]) if automatic else
-                      SCALES[(SCALES.index(self.scale) + 1) % len(SCALES)])
+    @property
+    def automatic(self):
+        """L'échelle suit la hauteur du bureau, sans choix du joueur."""
+        return read_scale(self.path) is None
+
+    @property
+    def factor(self):
+        """Agrandissement réel, réduit dans une fenêtre trop petite pour l'échelle voulue."""
+        return self.window.get_height() / self.screen.get_height()
+
+    def request_scale(self, scale):
+        """Change d'échelle à la prochaine image (None : automatique), car la surface change."""
+        self._requested.append(scale)
+
+    def _set_scale(self, scale):
+        self.scale = scale or auto_scale(self.desktop[1])
         try:
-            if automatic:
+            if scale is None:
                 self.path.unlink(missing_ok=True)
             else:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -93,9 +107,12 @@ class Display:
     def events(self):
         """Pomper les événements avant de lire la taille, modifiée par SDL au redimensionnement."""
         pending = []
+        while self._requested:
+            self._set_scale(self._requested.pop(0))
         for event in pygame.event.get():
             if event.type == pygame.KEYDOWN and event.key in (pygame.K_F7, pygame.K_F8):
-                self._change_scale(event.key == pygame.K_F8)
+                self._set_scale(None if event.key == pygame.K_F8 else
+                                SCALES[(SCALES.index(self.scale) + 1) % len(SCALES)])
             else:
                 pending.append(event)
         self._refresh()
