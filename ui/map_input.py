@@ -4,8 +4,8 @@ Quand on ne fait que regarder la carte d'une partie finie, glisser la déplace.
 
 La boucle de jeu montre chaque entrée à MapMouse avant tout autre traitement. Un clic sans
 mouvement lui échappe et garde ses usages. Un geste commencé sur l'interface ne touche pas la
-carte ; commencé sur la minicarte, il y promène la vue ; commencé sur la carte, il finit proprement où que le bouton soit relâché, et s'arrête si
-un panneau s'ouvre, si une touche de jeu est pressée ou si la fenêtre perd la main.
+carte ; commencé sur la minicarte, il y promène la vue ; commencé sur la carte, il finit
+proprement où que le bouton soit relâché, et s'arrête si un panneau s'ouvre, si une touche de jeu est pressée ou si la fenêtre perd la main.
 """
 
 from typing import Optional

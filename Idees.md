@@ -132,9 +132,9 @@ L'IA suit un cycle de vie adaptatif :
 Les propositions réalisées gardent leur numéro, ici comme dans les parties 12 et 13.
 
 1. **Reprendre une partie.** *Réalisé.* Trois sauvegardes automatiques en plus de celles du joueur, écrites dans un fichier temporaire avant de remplacer l’ancienne. L’accueil reprend la dernière partie ou ouvre la liste, qui montre le tour, la carte et les joueurs.
-2. **Minicarte cliquable.** Dessiner le littoral exploré, les territoires et les villes connus, avec un rectangle indiquant la vue actuelle. Un clic recentre la caméra. Au passage de main, reconstruire la vue selon les découvertes du nouveau joueur.
+2. **Minicarte cliquable.** *Réalisé.* Côtes explorées, territoires et villes connus, avec un cadre autour de la vue. Un clic y amène la caméra ; N la masque.
 3. **Calque de ravitaillement.** Montrer les tuiles desservies par les villes et les routes en reprenant le calcul de `Logistics.get_supplied_tiles`. Pour chaque unité isolée, indiquer le nombre de tours avant la première perte de PV. Tenir compte d’Intendance et des unités autonomes. Déjà en place : une icône sur l’unité hors ravitaillement et, dans son infobulle, le nombre de tours écoulés.
-4. **Suivi des victoires.** Réunir les résultats de `Victory.progress` dans un panneau accessible pendant la partie. Afficher les rivaux restant à éliminer, les technologies acquises et la durée de maintien de l’or au-dessus du seuil de la carte. Respecter les informations cachées des autres royaumes.
+4. **Suivi des victoires.** *Réalisé.* Le panneau (V) montre les rivaux restants, les technologies acquises et la tenue du seuil d’or. Les chiffres des autres royaumes restent cachés.
 5. **Grands travaux municipaux.** Tester la transformation d’une ferme en exploitation irriguée contre du bois et de la pierre du réseau local. Montrer le coût et le gain alimentaire avant confirmation. Mesurer les achats en fin de partie et leur effet sur la croissance, notamment pour les IA.
 
 ## 12. Vingt pistes à étudier

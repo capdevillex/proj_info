@@ -5,9 +5,7 @@
 -----------A FAIRE-------------
 
 Propositions prioritaires, détaillées dans Idees.md (§ 11)
-    Ajouter une minicarte cliquable limitée aux informations du joueur
     Afficher la portée du ravitaillement et le délai avant les premières pertes (une unité hors ravitaillement est déjà signalée)
-    Suivre la progression vers les trois victoires dans un même tableau
     Tester un grand projet municipal consommant le surplus de bois et de pierre
 
 Pistes à arbitrer parmi celles d’Idees.md (§ 12) qui ne sont pas marquées comme réalisées
@@ -49,6 +47,8 @@ Blocus naval des routes maritimes
 Révoltes annoncées un tour avant, que l’on peut payer pour éviter ou écourter
 Bilan de fin de partie avec les courbes de tous les royaumes
 Tutoriel, aide en jeu, musique et sons
+Minicarte cliquable, limitée à ce que le joueur connaît (N)
+Suivi des trois victoires pendant la partie (V)
 Menu contextuel sur une tuile occupée par une unité
 Durée de la recherche affichée sans toucher le titre
 Efficacité de l’artillerie mesurée à coût égal, et construite par les IA par utilité

@@ -48,7 +48,7 @@ MOUSE_HINTS = (
     "ZQSD : déplacer la vue",
     "Ctrl + glisser : déplacer la carte",
     "Molette : zoomer",
-    "N : montrer ou masquer la minicarte",
+    "N : minicarte",
     "Suppr : démobiliser la sélection",
     "B : bilan, une fois la partie finie",
     "C : centres des tuiles",
