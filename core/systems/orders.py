@@ -29,7 +29,7 @@ from config import GameConfig as gc
 from core.placement import hop_distances
 from core.relations import are_hostile
 from core.systems.control_zone import ControlZone
-from core.systems.deployment import deploy, deploying
+from core.systems.deployment import deploy, deploying, finish
 from core.systems.routes import Pathfinder, Route
 
 # Raisons d'une halte, complétées par « : » et les unités concernées
@@ -116,6 +116,21 @@ class Orders:
             return None
         return finder.field(unit, self._marching(unit.owner)).route(order.target)
 
+    def routing(self, units, finder: Pathfinder):
+        """Trajets qui restent, {unité: Route} dans StopIteration.value ; rend la main parfois."""
+        routes = {}
+        for unit in units:
+            order = self.get(unit)
+            if order is not None:
+                field_ = finder.field(unit, self._marching(unit.owner))
+                yield from field_.searching((order.target,))
+                routes[unit] = field_.route(order.target)
+        return {unit: route for unit, route in routes.items() if route is not None}
+
+    def halted(self, owner: int) -> list:
+        """Unités d'un royaume qui attendent qu'on les relance."""
+        return [unit for unit in self.followers(owner) if self.get(unit).halt]
+
     # ---------- Préparation ----------
 
     def refusal(self, units, goal: int, finder: Pathfinder) -> str:
@@ -162,12 +177,7 @@ class Orders:
 
     def plan(self, units, goal: int, finder: Optional[Pathfinder] = None) -> Plan:
         """Comme planning(), d'une traite."""
-        search = self.planning(units, goal, finder or Pathfinder(self.state, units[0].owner))
-        while True:
-            try:
-                next(search)
-            except StopIteration as end:
-                return end.value
+        return finish(self.planning(units, goal, finder or Pathfinder(self.state, units[0].owner)))
 
     # ---------- Ordres du joueur ----------
 

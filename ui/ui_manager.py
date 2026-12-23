@@ -433,7 +433,8 @@ class UIManager:
         return [
             unit for unit in state.units
             if unit.unit_type == UnitType.COLON and unit.owner == state.current_player
-            and unit.can_move() and Movement.get_reachable_tiles(state, unit)
+            and unit.can_move() and not self.game_engine.orders.is_marching(unit)
+            and Movement.get_reachable_tiles(state, unit)
         ]
 
     def show_tile(self, tile_id: int) -> None:
@@ -652,7 +653,8 @@ class UIManager:
             for btn, _, _, _ in self._context_all_btns:
                 btn.update(mouse_pos, dt)
 
-        self.marches.update()
+        self.marches.update(dt)
+        self.marches.update_buttons(mouse_pos, dt)
         self.tooltip.update(self._tooltip_key(mouse_pos), dt)
         self.notifications.update(dt)
         self.tutorial.update(mouse_pos, dt)
@@ -806,7 +808,8 @@ class UIManager:
             return self.diplomacy.panel.tooltip(mouse_pos)
         if self.hovered_tile is None:
             return []
-        sections = hover_sections(
+        sections = self.marches.tooltip()
+        sections += hover_sections(
             state,
             self.hovered_tile,
             self.view_mode,
@@ -1366,6 +1369,10 @@ class UIManager:
                 return None  # clic sur le fond du menu : consommer sans action
             else:
                 self._context_menu_visible = False
+
+        if self.marches.contains(mouse_pos):
+            self.marches.click_panel(mouse_pos)
+            return "marches"
 
         if self.research_button.is_clicked(mouse_pos):
             self.toggle_research_panel()

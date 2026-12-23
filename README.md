@@ -33,6 +33,15 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 - **Ctrl + clic gauche maintenu** fait glisser la carte : le point saisi reste sous le curseur. Relâcher ne fait rien d'autre.
 - **Clic gauche maintenu et déplacé** trace un rectangle : vos unités qu'il touche sont sélectionnées ensemble, encadrées et comptées. **Maj** ajoute à la sélection, **Maj + clic** ajoute ou retire une unité, **Échap** désélectionne tout. Un clic sans mouvement garde ses usages.
 
+## Ordres de marche
+
+- **Une unité** : sélectionnez-la, puis cliquez sur une tuile découverte hors de sa portée. Au survol, le trajet prévu s'affiche avec la fin de chaque tour et la durée. C'est celui qui demande le moins de tours, sans passer par la terra incognita. À durée égale, il évite de finir un tour en mer ou sans ravitaillement.
+- **Un groupe** : sélectionnez plusieurs unités, puis cliquez sur la tuile visée. Elles se répartissent autour, une par tuile. Si la destination est à terre, aucune ne reste sur l'eau, qu'elles peuvent traverser. Elles préfèrent les tuiles ravitaillées. Le jeu dit combien ne peuvent pas y aller.
+- L'unité avance aussitôt, puis à la **fin** de chacun de vos tours : vous gardez la main pendant tout le tour pour la déplacer, la faire attaquer ou changer d'avis. Une unité en marche porte deux chevrons, une unité arrêtée deux barres.
+- Elle n'attaque jamais d'elle-même, ne déclare pas de guerre et ne prend une ville que si c'est sa destination. Un clic de groupe sur un ennemi est refusé.
+- Elle fait halte, avec une annonce, si un ennemi armé apparaît à 4 tuiles, si elle est attaquée, si une nouvelle guerre menace son trajet ou si une présence cachée l'arrête. **G** la remet en marche. Si le chemin est coupé, elle attend et repart seule quand il rouvre.
+- **X** annule l'ordre. Un déplacement à la main, une attaque ou un nouvel ordre le remplacent.
+
 ## Menu pause et sauvegardes
 
 **Échap** fait un pas à la fois : fermer le panneau ouvert, puis annuler la sélection, puis ouvrir le menu pause, que propose aussi le bouton « Menu » en bas à droite. On y reprend, sauvegarde, charge, règle les paramètres, lit l'aide, revient à l'accueil ou quitte. La partie est figée pendant ce temps.

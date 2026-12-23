@@ -149,7 +149,9 @@ def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
 
 def _select_unit(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector) -> None:
     """Sélectionne une unité si le mode courant permet de la jouer."""
-    if not ui_manager.can_control(unit.owner) or not unit.can_move():
+    # Une unité qui a déjà agi ne sert plus qu'à voir ou changer l'ordre qu'elle suit
+    has_order = ui_manager.game_engine.orders.get(unit) is not None
+    if not ui_manager.can_control(unit.owner) or not (unit.can_move() or has_order):
         return
     choose_units(unit_selector, [unit], ui_manager.game_engine.state)
 
@@ -206,17 +208,21 @@ def _attack_tile(
         unit_selector.deselect_unit()
 
 
-def _move_unit(ui_manager: UIManager, unit_selector: UnitSelector, tile_id: int) -> None:
-    """Déplace l'unité sélectionnée, et signale si le brouillard cachait de quoi l'arrêter."""
+def _move_unit(ui_manager: UIManager, unit_selector: UnitSelector, tile_id: int) -> bool:
+    """Déplace l'unité sélectionnée, et signale si le brouillard cachait de quoi l'arrêter.
+
+    False si la tuile est hors de portée ce tour-ci.
+    """
     unit = unit_selector.selected_unit
     if not ui_manager.game_engine.move_unit(unit, tile_id):
-        return
+        return False
     unit_selector.deselect_unit()
     if unit.tile_id != tile_id:
         ui_manager.notifications.push(
             f"{unit_label(unit.unit_type)} : trajet interrompu par une présence jusque-là cachée",
             "danger",
         )
+    return True
 
 
 def _found_city(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector) -> None:
@@ -424,6 +430,10 @@ def main():
                     ui_manager.open_stats()
                 if event.key == pygame.K_DELETE:
                     ui_manager.disband.ask(unit_selector.chosen)
+                if event.key == pygame.K_x:
+                    ui_manager.marches.cancel()
+                if event.key == pygame.K_g:
+                    ui_manager.marches.resume()
                 if event.key == pygame.K_F1:
                     _toggle_view_mode(ui_manager, unit_selector)
 
@@ -520,9 +530,9 @@ def main():
                                 _attack_tile(
                                     ui_manager, unit_selector, hovered_tile.id, tile_size
                                 )
-                            # Sinon, essayer de se déplacer (tuile bleue)
-                            else:
-                                _move_unit(ui_manager, unit_selector, hovered_tile.id)
+                            # Sinon se déplacer (tuile bleue), ou partir pour plusieurs tours
+                            elif not _move_unit(ui_manager, unit_selector, hovered_tile.id):
+                                ui_manager.marches.send(hovered_tile)
 
                         renderer.clear_cache()  # Clear cache to update FoW/TI changes
 

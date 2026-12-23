@@ -3,16 +3,20 @@
 Lancés par test_guide_scenarios.py. Usage manuel, depuis la racine :
     python test/ui/order_scenarios.py [nom_du_scenario]
 """
+import os
+import shutil
 import sys
+import tempfile
 import traceback
 from contextlib import contextmanager
 
 # Prépare aussi l'environnement
-from guide_scenarios import _window
-from ui_scenarios import Game, _key, _play, _tile_pos
+from guide_scenarios import Pupil, _window
+from ui_scenarios import Game, _hotseat_game, _key, _play, _tile_pos
 
 import pygame
 
+from core.placement import hop_distances
 from ui.camera import screen_to_world
 from ui.ui_utils import compute_tile_size
 from world.unit import UnitType
@@ -186,9 +190,10 @@ def gestures_end_cleanly():
 
 
 def _troop(game, count, kinds=(UnitType.SOLDIER, UnitType.ARCHER)):
-    """Pose des unités du joueur sur les terres les plus proches de son colon."""
+    """Pose des unités du joueur sur les terres les plus proches de son colon, sur la même île."""
     game_map, start = game.state.map, game.state.units[0].tile_id
-    near = sorted(game.free_land_tiles(), key=lambda t: (game_map.dist(start, t.id), t.id))
+    hops = hop_distances(game_map, (start,), 99, lambda t: not game_map.tiles[t].is_water())
+    near = sorted((t for t in game.free_land_tiles() if t.id in hops), key=lambda t: (hops[t.id], t.id))
     return [
         game.engine.spawn_unit(kinds[i % len(kinds)], tile.id, 0)
         for i, tile in enumerate(near[:count])
@@ -266,12 +271,284 @@ def a_rectangle_selects_units():
     assert done
 
 
+def _far_goal(hand, unit, turns=3, stop=lambda tile_id: True):
+    """Tuile libre à terre, visible à l'écran, à ce nombre de tours au moins.
+
+    `stop` : condition sur la tuile où finira le premier tour.
+    """
+    state = hand.state
+    for tile in sorted(state.map.tiles.values(), key=lambda t: -state.map.dist(unit.tile_id, t.id)):
+        pos = hand.pos(tile.id)
+        if tile.is_water() or tile.units or hand.ui.is_mouse_over_ui(pos):
+            continue
+        plan = hand.engine.orders.plan([unit], tile.id)
+        if not plan.error and plan.turns >= turns and stop(plan.routes[unit].legs[0][-1]):
+            return tile.id, plan.turns
+    raise AssertionError("aucune destination lointaine")
+
+
+def _peaceful_game():
+    """Partie sans adversaire où tout est découvert, avec une recherche en cours."""
+    game = Game()
+    game.state.kingdoms = game.state.kingdoms[:1]
+    game.state.discovered = (1 << len(game.state.map.tiles)) - 1
+    game.engine.start_research(0, "forge")
+    return game
+
+
+def an_order_lasts_several_turns():
+    """Trajet annoncé au survol, départ immédiat, suite à chaque fin de tour, annulation."""
+    hand, game, done = Hand(), _peaceful_game(), []
+
+    def frames():
+        yield []
+        ui, colon = hand.ui, hand.state.units[0]
+        marches, orders = ui.marches, hand.engine.orders
+        goal, turns = _far_goal(hand, colon)
+        yield from hand.click(hand.pos(colon.tile_id))
+        assert marches.selector.selected_unit is colon and not marches.rect.width
+        with _pointing(hand, goal):
+            for _ in range(40):
+                yield []
+            assert marches.preview.plan.turns == turns and ui.renderer.march_tiles == {goal}
+            assert ui.tooltip.visible
+            assert f"en {turns} tours" in marches.tooltip()[0].lines[0][0]
+        origin = colon.tile_id
+        yield from hand.click(hand.pos(goal))
+        assert colon.tile_id != origin and orders.is_marching(colon)
+        assert not marches.selector.chosen
+        yield _key(pygame.K_SPACE)  # ne demande rien pour un colon qui suit un ordre
+        yield []
+        assert hand.state.turn == 1 and not ui._end_turn_warning
+        before = colon.tile_id
+        yield _key(pygame.K_SPACE)
+        yield []
+        assert hand.state.turn == 2 and colon.tile_id != before
+        # La sélectionner montre son trajet ; X l'annule, et le colon redevient un oubli
+        yield from hand.click(hand.pos(colon.tile_id))
+        yield []
+        assert marches.rect.width and list(marches.preview.routes) == [colon]
+        assert marches._status([colon]).startswith("En marche : arrivée en")
+        yield _key(pygame.K_x)
+        yield []
+        assert not hand.state.orders and marches.selector.selected_unit is colon
+        yield _key(pygame.K_ESCAPE)
+        yield _key(pygame.K_SPACE)
+        yield []
+        assert hand.state.turn == 2 and ui._end_turn_warning
+        done.append(True)
+
+    _play([game], frames(), hand.watch)
+    assert done
+
+
+@contextmanager
+def _pointing(hand, tile_id):
+    """La souris reste sur cette tuile."""
+    original, size = pygame.mouse.get_pos, pygame.display.get_window_size()
+    shown = hand.ui.screen_width, hand.ui.screen_height
+    pos = tuple(round((p + 0.5) * w / n) for p, w, n in zip(hand.pos(tile_id), size, shown))
+    pygame.mouse.get_pos = lambda: pos
+    try:
+        yield
+    finally:
+        pygame.mouse.get_pos = original
+
+
+def a_group_spreads_out_and_halts():
+    """Rectangle, clic, arrivée sur des tuiles différentes ; halte signalée, panneau et touches."""
+    hand, game, done = Hand(), _peaceful_game(), []
+    troop = _troop(game, 5)
+
+    def frames():
+        yield []
+        ui, state = hand.ui, hand.state
+        marches, orders, colon = ui.marches, hand.engine.orders, state.units[0]
+        goal, _ = _far_goal(hand, troop[0])
+        yield from hand.drag(*_around(hand, [colon, *troop]))
+        assert len(marches.selector.group) == 6
+        with _pointing(hand, goal):
+            for _ in range(40):
+                yield []
+            assert len(ui.renderer.march_tiles) == 6 and goal in ui.renderer.march_tiles
+        yield from hand.click(hand.pos(goal))
+        assert not marches.selector.chosen and len(state.orders) >= 5
+        # Une halte se voit sans rien sélectionner, et le panneau ne laisse rien passer
+        halted = [u for u in state.units if orders.get(u)][:2]
+        for unit in halted:
+            orders.get(unit).halt = "foe"
+        yield []
+        assert marches.rect.width and marches.resume_button in marches._buttons
+        yield from hand.click((marches.rect.right - 20, marches.rect.y + 12))
+        assert marches.selector.group == halted
+        yield from hand.click(marches.resume_button.rect.center)
+        assert all(orders.is_marching(u) for u in halted) and not marches.selector.chosen
+        for unit in halted:
+            orders.get(unit).halt = "foe"
+        yield _key(pygame.K_g)
+        assert all(orders.is_marching(u) for u in halted)
+        for _ in range(25):
+            if state.orders:
+                yield _key(pygame.K_SPACE)
+                yield []
+        ends = [u.tile_id for u in state.units]
+        assert not state.orders and len(set(ends)) == 6 and goal in ends
+        assert not any(state.map.tiles[t].is_water() for t in ends)
+        # Un groupe n'attaque pas : le clic sur un ennemi est refusé et explique pourquoi
+        spot = next(
+            t for t in game.free_land_tiles() if state.visibility >> t.id & 1
+            and not ui.is_mouse_over_ui(hand.pos(t.id))
+        )
+        foe = hand.engine.spawn_unit(UnitType.SOLDIER, spot.id, 1)
+        yield []
+        yield from hand.drag(*reversed(_around(hand, state.units[:6])))
+        yield from hand.click(hand.pos(foe.tile_id))
+        assert any("n'attaque pas" in text for text, _ in ui.notifications.messages)
+        assert foe.hp == foe.BASE_HP and marches.selector.group
+        done.append(True)
+
+    _play([game], frames(), hand.watch)
+    assert done
+
+
+def orders_survive_save_and_load():
+    """F5 puis F9 : la marche reprend où elle en était."""
+    hand, game, done = Hand(), _peaceful_game(), []
+
+    def frames():
+        yield []
+        colon = hand.state.units[0]
+        goal, _ = _far_goal(hand, colon)
+        yield from hand.click(hand.pos(colon.tile_id))
+        yield from hand.click(hand.pos(goal))
+        saved, orders = colon.tile_id, hand.state.orders
+        yield _key(pygame.K_F5)
+        yield _key(pygame.K_SPACE)
+        yield _key(pygame.K_SPACE)
+        yield []
+        assert hand.state is game.state and colon.tile_id != saved
+        yield _key(pygame.K_F9)
+        yield []
+        assert hand.state is not game.state and hand.state.orders.keys() == orders.keys()
+        loaded = hand.state.units[0]
+        assert loaded.tile_id == saved
+        for _ in range(12):
+            yield _key(pygame.K_SPACE)
+            yield []
+            if not hand.state.orders:
+                break
+        assert loaded.tile_id == goal
+        done.append(True)
+
+    home, folder = os.getcwd(), tempfile.mkdtemp()
+    for name in ("img", "fonts", "audio"):
+        shutil.copytree(name, f"{folder}/{name}")
+    os.chdir(folder)  # la sauvegarde s'écrit dans le dossier courant
+    try:
+        _play([game], frames(), hand.watch)
+    finally:
+        os.chdir(home)
+        shutil.rmtree(folder, ignore_errors=True)
+    assert done
+
+
+def two_humans_keep_their_orders_apart():
+    """Rien de la marche d'un joueur n'est montré, ni joué, au tour de l'autre."""
+    hand, game, done = Hand(), _hotseat_game(), []
+    game.state.kingdoms.pop()  # sans IA
+    game.state.discovered = (1 << len(game.state.map.tiles)) - 1
+    first = game.engine.spawn_unit(UnitType.SOLDIER, game.state.cities[0].center_tile_id, 0)
+    second = game.engine.spawn_unit(UnitType.SOLDIER, game.state.cities[1].center_tile_id, 1)
+
+    def frames():
+        yield []
+        yield _key(pygame.K_RETURN)
+        yield []
+        hand.engine.start_research(0, "forge")
+        hand.camera.reset()
+        yield []
+        marches, orders = hand.ui.marches, hand.engine.orders
+        goal, _ = _far_goal(hand, first)
+        yield from hand.click(hand.pos(first.tile_id))
+        yield from hand.click(hand.pos(goal))
+        assert orders.is_marching(first)
+        yield from hand.click(hand.pos(first.tile_id))
+        assert marches.selector.selected_unit is first and marches.rect.width
+        place = first.tile_id
+        yield _key(pygame.K_SPACE)
+        yield []
+        assert hand.ui.handoff.visible and not marches.selector.chosen
+        yield _key(pygame.K_RETURN)
+        yield []
+        yield []
+        assert hand.state.current_player == 1
+        assert not marches.rect.width and not marches.preview.routes
+        assert not hand.ui.renderer.march_tiles
+        orders.get(first).halt = "foe"
+        yield _key(pygame.K_g)  # les touches ne touchent pas aux ordres de l'autre
+        yield _key(pygame.K_x)
+        yield []
+        assert orders.get(first).halt and not marches.rect.width
+        orders.get(first).halt = ""
+        hand.engine.start_research(1, "forge")
+        yield _key(pygame.K_SPACE)
+        yield []
+        yield _key(pygame.K_RETURN)
+        yield []
+        assert hand.state.current_player == 0 and first.tile_id == place
+        assert second.tile_id == hand.state.cities[1].center_tile_id
+        done.append(True)
+
+    _play([game], frames(), hand.watch)
+    assert done
+
+
+def the_tutorial_accepts_the_new_gestures():
+    """Glisser la carte, rectangle et ordre lointain valident leurs étapes ; le reste suit."""
+    pupil, hand, done = Pupil(), Hand(), []
+
+    def watch(ui):
+        hand.watch(ui)
+        pupil.watch(ui)
+
+    def frames():
+        yield []
+        yield from pupil.until("camera")
+        area = hand.ui.map_area()
+        with _modifier(pygame.KMOD_LCTRL):
+            yield from hand.drag((area.right - 250, 200), (area.right - 300, 170))
+        assert dict((label, ok) for label, ok in pupil.guide.tutorial.goals)[
+            next(label for label, _ in pupil.guide.tutorial.goals if "Ctrl" in label)
+        ]
+        yield from pupil.until("selection")
+        colon = hand.state.units[0]
+        yield from hand.drag(*_around(hand, [colon]))
+        assert hand.ui.selected_unit is colon
+        yield from pupil.until("deplacement")
+        hand.state.discovered = (1 << len(hand.state.map.tiles)) - 1
+        # Le colon part pour plusieurs tours au lieu d'un seul, par un endroit où fonder une ville
+        goal, _ = _far_goal(hand, colon, 2, lambda t: hand.engine.found_city_error(t) is None)
+        yield from hand.click(hand.pos(goal))
+        assert hand.engine.orders.is_marching(colon)
+        yield from pupil.until("fin")
+        done.append(True)
+
+    with _window((1280, 720)):
+        _play(None, frames(), watch, start=pygame.K_t)
+    assert done
+
+
 SCENARIOS = {
     scenario.__name__: scenario
     for scenario in (
         dragging_the_map_keeps_the_point_under_the_cursor,
         gestures_end_cleanly,
         a_rectangle_selects_units,
+        an_order_lasts_several_turns,
+        a_group_spreads_out_and_halts,
+        orders_survive_save_and_load,
+        two_humans_keep_their_orders_apart,
+        the_tutorial_accepts_the_new_gestures,
     )
 }
 

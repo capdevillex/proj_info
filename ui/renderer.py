@@ -16,7 +16,9 @@ from ui.animation_sprites import TransformCache, effect_image
 from ui.camera import world_to_screen
 from ui.city_sites import CitySites
 from ui.control_marks import ControlMarks
+from ui.glyphs import glyph
 from ui.labels import kingdom_map_label
+from ui.palette import C_GOLD, SHADOW
 from ui.sprites import load_image, scaled_team_image, shade, team_image
 from ui.terrain import PIXELS_PER_CELL
 from ui.view_mode import is_kingdom_known, is_tile_known, visible_units
@@ -41,6 +43,7 @@ _UNKNOWN_OWNER_COLOR = (150, 150, 150)  # propriétaire sans royaume enregistré
 _HOVER = ((255, 255, 255, 60), (255, 255, 255, 190))
 _REACHABLE = ((90, 160, 255, 95), (190, 222, 255, 230))
 _ATTACKABLE = ((255, 70, 60, 105), (255, 170, 150, 240))
+_ARRIVAL = ((158, 214, 116, 70), (214, 246, 180, 235))  # arrivées des unités envoyées au loin
 _GUIDE = ((244, 196, 92, 70), (255, 224, 130, 255))  # tuiles que désigne le tutoriel
 
 # Dimensions liées aux unités, en pixels de l'image du monde
@@ -111,6 +114,7 @@ class RenderPipeline:
         self.show_centers = False
 
         self.world = WorldImage(self.get_owner_color)
+        self.version = 0  # change avec chaque clear_cache()
         self._stale = True  # l'état du jeu a pu changer depuis la dernière image
         self._buffer = None  # dernière image du monde agrandie, réutilisée d'une image à l'autre
         self._buffer_key = None
@@ -118,6 +122,7 @@ class RenderPipeline:
         self._still_frames = 0
 
         self.framed_units = frozenset()  # unités sélectionnées ensemble (ui/march_desk.py)
+        self.march_tiles = frozenset()  # leurs tuiles d'arrivée
         self.guide_tiles = frozenset()  # tuiles désignées par le tutoriel
         self._highlights = {}  # usage -> (clé, surface, position)
         self._city_sites = CitySites()  # hachures affichées avec un colon sélectionné
@@ -140,6 +145,7 @@ class RenderPipeline:
         seront refaites, à la prochaine image.
         Author : Victor
         """
+        self.version += 1
         self._stale = True
         self._supplied_tiles = None
         self._city_sites.mark_stale()
@@ -242,6 +248,8 @@ class RenderPipeline:
                 self._control_marks.draw(screen, game_state, self.world.ids, view, unit)
             if unit.unit_type is UnitType.COLON:
                 self._city_sites.draw(screen, game_state, self.world.ids, view, unit.owner)
+        if self.march_tiles:
+            self._draw_highlight(screen, view, "march", self.march_tiles, tiles, _ARRIVAL)
         if self.guide_tiles:
             self._draw_highlight(screen, view, "guide", self.guide_tiles, tiles, _GUIDE)
         if hovered_tile is not None and is_tile_known(game_state, hovered_tile.id):
@@ -313,6 +321,18 @@ class RenderPipeline:
             self._supply_icons[factor] = pygame.transform.scale_by(icon, factor)
         icon = self._supply_icons[factor]
         screen.blit(icon, icon.get_rect(center=(unit_rect.right, unit_rect.top + factor)))
+
+    @staticmethod
+    def _draw_order_mark(screen, game_state, unit, unit_rect, factor: int):
+        """Signale un ordre du joueur, dans le coin haut gauche : flèches en marche, barres en halte."""
+        order = game_state.orders.get(unit.id)
+        if order is None or unit.owner != game_state.current_player:
+            return
+        name = "pause" if order.halt or order.cut else "march"
+        center = unit_rect.left, unit_rect.top + factor
+        for color, shift in ((SHADOW, factor), (C_GOLD, 0)):
+            icon = glyph(name, color, factor)
+            screen.blit(icon, icon.get_rect(center=(center[0] + shift, center[1] + shift)))
 
     def _draw_hp_bar(self, screen, cx, top, unit, factor: int, is_enemy, hp=None):
         """
@@ -402,6 +422,7 @@ class RenderPipeline:
                 )
                 if self.is_out_of_supply(game_state, unit):
                     self._draw_supply_icon(screen, rect, factor)
+                self._draw_order_mark(screen, game_state, unit, rect, factor)
         if actors:
             self._render_actors(screen, game_state, cam, tile_size, factor, selected)
 

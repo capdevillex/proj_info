@@ -43,6 +43,8 @@ MOUSE_HINTS = (
     "Clic gauche : choisir, déplacer, attaquer",
     "Glisser : choisir plusieurs unités",
     "Maj + clic : ajouter ou retirer une unité",
+    "X : annuler un ordre de marche",
+    "G : repartir après une halte",
     "ZQSD : déplacer la vue",
     "Ctrl + glisser : déplacer la carte",
     "Molette : zoomer",
@@ -64,6 +66,9 @@ _TEXTS = {
     "Déplacements": (
         "Clic gauche sur une unité, puis sur une tuile bleue. Une unité agit une fois par tour ; "
         "pâle, elle a déjà agi.",
+        "Plus loin que les tuiles bleues, le clic donne un ordre de marche : l'unité avance aussitôt, "
+        "puis à la fin de chaque tour. Un groupe se répartit autour de la tuile.",
+        "Ennemi proche, attaque ou guerre : elle fait halte et attend votre avis (G ou X).",
         "Coût d'entrée par terrain : {terrain_costs}. Une route le divise par {road_divisor}.",
         "Toute troupe traverse l'eau, sans port ni bateau, à {water_cost} par tuile. Y passent "
         "tout leur tour : {slow_sailors}.",

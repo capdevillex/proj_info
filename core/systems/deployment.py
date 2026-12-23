@@ -23,11 +23,25 @@ from core.systems.routes import Pathfinder
 _TENTH, _TURN, _HOP, _HUNGRY, _LEFT_OUT = 1, 10**7, 10**13, 10**18, 10**22
 
 
+def finish(work):
+    """Mène d'une traite un calcul qui rend la main de temps en temps, et rend son résultat."""
+    while True:
+        try:
+            next(work)
+        except StopIteration as end:
+            return end.value
+
+
 def assign(costs: Sequence[Sequence[int]]) -> List[int]:
     """Colonne donnée à chaque ligne pour un coût total minimal (méthode hongroise).
 
     Il faut au moins autant de colonnes que de lignes.
     """
+    return finish(_assigning(costs))
+
+
+def _assigning(costs):
+    """Comme assign(), en rendant la main après chaque ligne."""
     rows, columns = len(costs), len(costs[0]) if costs else 0
     row_price, column_price = [0] * (rows + 1), [0] * (columns + 1)
     owner, back = [0] * (columns + 1), [0] * (columns + 1)  # lignes et colonnes comptées à partir de 1
@@ -56,6 +70,7 @@ def assign(costs: Sequence[Sequence[int]]) -> List[int]:
         while column:
             owner[column] = owner[back[column]]
             column = back[column]
+        yield
     result = [0] * rows
     for j in range(1, columns + 1):
         if owner[j]:
@@ -119,16 +134,18 @@ def deploying(finder: Pathfinder, units, goal: int, passing: Collection, reserve
                             key=lambda t: (rings[t], t))
             for field in fields:
                 yield from field.searching(places)
-            placed = _match(finder, able, fields, places, rings, goal)
-            yield
+            placed = yield from _matching(finder, able, fields, places, rings, goal)
             if len(placed) == len(able) or radius >= widest:
                 break
             radius += 2
     return placed, [u for u in units if u not in placed]
 
 
-def _match(finder, units, fields, places, rings, goal) -> Dict:
-    """Donne à chaque unité une des places qu'elle peut atteindre, au mieux pour l'ensemble."""
+def _matching(finder, units, fields, places, rings, goal) -> Dict:
+    """Donne à chaque unité une des places qu'elle peut atteindre, au mieux pour l'ensemble.
+
+    Rend la main de temps en temps ; {unité: tuile} est StopIteration.value.
+    """
     costs = []
     for unit, field in zip(units, fields):
         line, supplied = [], finder.supplied(unit)
@@ -141,16 +158,12 @@ def _match(finder, units, fields, places, rings, goal) -> Dict:
             line.append(hungry * _HUNGRY + rings[tile_id] * _HOP + turns * _TURN
                         + round(10 * cost) * _TENTH)
         costs.append(line + [_LEFT_OUT] * len(units))
+    chosen = yield from _assigning(costs)
     return {
-        unit: places[column] for unit, column in zip(units, assign(costs)) if column < len(places)
+        unit: places[column] for unit, column in zip(units, chosen) if column < len(places)
     }
 
 
 def deploy(*args) -> Tuple[Dict, list]:
     """Comme deploying(), d'une traite."""
-    search = deploying(*args)
-    while True:
-        try:
-            next(search)
-        except StopIteration as end:
-            return end.value
+    return finish(deploying(*args))
