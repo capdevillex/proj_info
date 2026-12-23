@@ -6,6 +6,7 @@ from core.systems import Movement, Combat, Economy, Visibility, Research, Logist
 from core.systems.control_zone import ControlZone
 from core.systems.diplomacy import Diplomacy
 from core.systems.forecast import warehouse_plan
+from core.systems.unrest import appease_cost, unrest_in
 from core.systems.networks import Network, city_networks, network_of
 from core.relations import Status, can_capture
 from core.treasury import MATERIALS
@@ -433,6 +434,33 @@ class GameEngine:
         """
         cities, _ = warehouse_plan(self.state, owner)
         return sum(self.upgrade_warehouse(city, owner) for city in cities)
+
+    # ========== RÉVOLTES ==========
+
+    def appease_error(self, city: City, owner: int) -> Optional[str]:
+        """Raison pour laquelle un royaume ne peut pas apaiser une ville, ou None."""
+        if city.owner != owner or city not in self.state.cities:
+            return "Cette ville n'est pas à vous"
+        cost = appease_cost(self.state, city)
+        if cost is None:
+            return f"{city.name} est calme"
+        gold = self.state.player_resources[owner]["gold"]
+        if gold < cost["gold"]:
+            return f"Il faut {cost['gold']} or pour apaiser {city.name}, le trésor en a {gold:g}"
+        return None
+
+    def appease_city(self, city: City, owner: int) -> bool:
+        """Paie pour mettre fin à la révolte d'une ville, ou pour l'éviter pendant l'alerte.
+
+        Returns:
+            False si c'est refusé (rien n'est alors débité, voir appease_error).
+        """
+        if self.appease_error(city, owner) is not None:
+            return False
+        network_of(self.state, city).pay(appease_cost(self.state, city))
+        self.state.active_events.remove(unrest_in(self.state, city))
+        self._log(f"La ville '{city.name}' est apaisée")
+        return True
 
     # ========== GESTION DES TOURS ==========
 

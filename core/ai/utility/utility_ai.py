@@ -5,6 +5,7 @@ from typing import Optional
 
 from core.ai.base_ai import BaseAI
 from core.ai.diplomat import Diplomat
+from core.ai.unrest import calm_revolt
 from core.ai.utility.economy import Economy
 from core.ai.utility.military import Military
 from core.ai.utility.weights import resolve
@@ -34,6 +35,7 @@ class UtilityAI(BaseAI):
         self.negotiate()
         self.economy.begin_turn()
         self.economy.plan_research()
+        calm_revolt(state, engine, self.kingdom_id)
         self.economy.plan_buildings()
         self.military.assess()
         self.military.emergency_garrisons()

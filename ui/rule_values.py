@@ -171,6 +171,9 @@ def rule_values(wealth_goal: int = None) -> dict:
         "tribute": gc.CITY_STATE_TRIBUTE,
         # Événements et victoires
         "event_grace": count(gc.EVENT_GRACE_TURNS, "tour"),
+        "revolt_turns": count(gc.EVENT_DURATIONS["revolt"], "tour"),
+        "appease_base": gc.APPEASE_BASE_GOLD,
+        "appease_inhabitants": count(gc.APPEASE_INHABITANTS_PER_GOLD, "habitant"),
         "wealth_gold": MapSize.LARGE.wealth_goal if wealth_goal is None else wealth_goal,
         "wealth_turns": count(gc.VICTORY_WEALTH_TURNS, "tour"),
     }

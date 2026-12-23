@@ -19,6 +19,7 @@ from ui.diplomacy_content import owner_color, relation_line
 from ui.labels import biome_label, kingdom_kind_label, names_label, resource_label, tile_resource_label, unit_label
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM
 from ui.sea_lanes import is_route_known
+from ui.unrest_content import unrest_lines
 from ui.view_mode import (
     ViewMode, can_control, is_kingdom_known, is_tile_known, is_tile_visible, visible_units,
 )
@@ -185,6 +186,7 @@ def city_section(state, city, mode: ViewMode = ViewMode.PLAYER) -> TooltipSectio
     lines = [
         (kingdom_kind_label(kingdom), color) if kingdom else _owner_line(state, city.owner),
         *_relation_lines(state, city.owner),
+        *(unrest_lines(state, city) if city.owner == state.current_player else ()),
         (f"Population : {city.population}{level}", C_TEXT),
         (f"Âge : {_turns(city.age)}", C_TEXT),
     ]

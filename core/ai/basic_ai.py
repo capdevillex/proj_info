@@ -21,6 +21,7 @@ from config import GameConfig as gc
 from core.ai.base_ai import BaseAI
 from core.ai.diplomat import BASIC, Diplomat
 from core.ai.local_economy import link_cities, recruit, upgrade_warehouses
+from core.ai.unrest import calm_revolt
 from core.placement import hop_distances, resource_level
 from core.relations import are_hostile, can_capture, friends_of
 from core.systems.combat import Combat
@@ -122,6 +123,7 @@ class BasicAI(BaseAI):
         self._wealth.clear()
         self.observe()
         self.negotiate()
+        calm_revolt(state, engine, self.kingdom_id)
         self.manage_constructions()
         self.manage_trade()
         self.manage_purchases()

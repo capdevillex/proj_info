@@ -22,6 +22,7 @@ from core.ai.economy_planning import EconomyMixin
 from core.ai.march_planning import MarchMixin
 from core.ai.strategy import Phase, Situation, adapt_params, choose_technology, phase_of
 from core.ai.tactics import Tactics, power
+from core.ai.unrest import calm_revolt
 from core.ai.war_planning import WarMixin
 from core.placement import hop_distances
 from core.systems.logistics import Logistics
@@ -78,6 +79,7 @@ class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
         self.negotiate()
         self.assess()
         self.manage_research()
+        calm_revolt(state, engine, self.kingdom_id)
         self.manage_roads()
         self.manage_purchases()
         self.manage_constructions()

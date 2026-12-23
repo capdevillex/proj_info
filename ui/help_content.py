@@ -144,6 +144,9 @@ _TEXTS = {
         "Une fois la partie finie, vous pouvez continuer à jouer.",
         "Après {event_grace}, des événements peuvent survenir : âge d'or, famine, "
         "révolte, tempête ou incendie. Aucun ne détruit un royaume à lui seul.",
+        "Une révolte s'annonce un tour avant. Elle coûte un habitant, puis l'or et les matériaux de "
+        "la ville pendant {revolt_turns}. Payer l'évite ou y met fin : {appease_base} or par tour "
+        "évité, plus 1 or tous les {appease_inhabitants}. Une ville pauvre n'en vaut pas la peine.",
     ),
 }
 

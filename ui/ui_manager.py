@@ -24,10 +24,11 @@ from ui.frames import RAIL, panel as _draw_panel, rail, wood
 from config import GameConfig as gc
 from core.game_engine import GameEngine
 from core.game_state import TurnPhase
-from core.systems.events import visible_events
+from core.systems.events import UNREST, visible_events
 from core.systems.movement import Movement
 from core.systems.networks import Network, network_of
 from core.systems.research import Research
+from core.systems.unrest import appease_cost, troubled_city
 from ui.camera import Camera, world_to_screen
 from ui.city_panel import CityPanel
 from ui.control_marks import control_sections
@@ -77,6 +78,7 @@ from ui.tooltip_content import (
 )
 from ui.tutorial_guide import TutorialGuide
 from ui.ui_utils import compute_tile_size
+from ui.unrest_content import loss_text, unrest_label, unrest_title
 from ui.view_mode import (
     ViewMode,
     can_control,
@@ -209,6 +211,9 @@ class UIManager:
 
         #  Bouton de la diplomatie, sous l'indicateur de tour
         self.diplomacy_button = Button(x=0, y=0, width=200, height=26, text="Diplomatie (P)")
+
+        #  Ville révoltée ou sur le point de l'être, sous la diplomatie ; masqué sinon
+        self.unrest_button = Button(x=0, y=0, width=200, height=40)
 
         #  Bouton du menu pause, d'où l'on quitte la partie
         self.quit_button = Button(
@@ -458,7 +463,11 @@ class UIManager:
     def notify_events(self) -> None:
         """Annonce les événements du dernier round que le joueur subit ou peut voir."""
         for event in visible_events(self.game_engine.state, self.game_engine.last_events):
-            self.notifications.push(f"{event.title} : {event.description}", event.level)
+            text = f"{event.title} : {event.description}"
+            city = self._troubled_city()
+            if event.kind == UNREST and city is not None:
+                text += f" Prix : {appease_cost(self.game_engine.state, city)['gold']} or."
+            self.notifications.push(text, event.level)
 
     def _apply_visibility(self) -> None:
         """Reporte l'état des bascules FoW/TI sur la partie et force un nouveau rendu."""
@@ -548,6 +557,8 @@ class UIManager:
         self.help_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.diplomacy_button.rect.topright = sw - 12, self._turn_indicator_rect().bottom + 6
 
+        self.unrest_button.rect.topright = sw - 12, self.diplomacy_button.rect.bottom + 6
+
         # Fin du tour, bas droite
         self.next_turn_button.set_position(
             sw - self.next_turn_button.rect.width - 12,
@@ -606,6 +617,7 @@ class UIManager:
         self.diplomacy_button.primary = self.diplomacy.pending() > 0
         self.diplomacy_button.update(mouse_pos, dt)
         self.diplomacy.dialog.update(mouse_pos, dt)
+        self.unrest_button.update(mouse_pos, dt)
 
         # Mettre à jour les boutons du menu contextuel
         if self._context_menu_visible:
@@ -655,6 +667,7 @@ class UIManager:
         self.quit_button.draw(screen)
         self.help_button.draw(screen)
         self.diplomacy_button.draw(screen)
+        self._draw_unrest_button(screen)
 
         # Menu contextuel, au-dessus des boutons qu'il peut recouvrir
         self._draw_context_menu(screen)
@@ -737,6 +750,9 @@ class UIManager:
                 _, error = payload
                 text, color = (error, C_RED) if error else ("Le colon devient une ville", C_TEXT)
                 return [TooltipSection(btn.text, ((text, color),))]
+            if action_type == "appease":
+                extra = ((unrest_title(self.game_engine.state, payload), C_RED),
+                         (loss_text(self.game_engine.state, payload), C_TEXT))
             if not cost:
                 return [TooltipSection(btn.text, (("Inventaire, conversion en or et entrepôt", C_TEXT),))]
             stock = self._paying_stock(action_type, payload)
@@ -803,7 +819,11 @@ class UIManager:
             raw_cats.append(("Colon", [("found_city", (colon, error), None, "Fonder une ville")]))
         if owned_by_player:
             label = f"Gérer {owning_city.name}"
-            raw_cats.append(("Ville", [("manage_city", owning_city, None, label)]))
+            opts = [("manage_city", owning_city, None, label)]
+            cost = appease_cost(state, owning_city)
+            if cost is not None:
+                opts.append(("appease", owning_city, cost, "Apaiser la ville"))
+            raw_cats.append(("Ville", opts))
         if tile.biome != Biome.WATER and (owned_by_player or owned_by_nobody):
             opts = self._construction_options(tile)
             if opts:
@@ -1023,6 +1043,8 @@ class UIManager:
         color = tuple(self.renderer.get_owner_color(state, owner))
         if action_type == "buy_tile":
             return glyph("flag", color, 2)
+        if action_type == "appease":
+            return glyph("peace", C_GOLD, 2)
         if action_type == "build" and payload not in BUILDING_SPRITES:
             return glyph("road", C_TEXT_DIM, 2)
         if action_type == "buy_unit":
@@ -1042,6 +1064,8 @@ class UIManager:
         state = self.game_engine.state
         if action_type == "buy_tile":
             return network_of(state, payload[1])
+        if action_type == "appease":
+            return network_of(state, payload)
         network = self.game_engine.paying_network(self._context_menu_tile.id, state.current_player)
         return self._get_resources() if network is None else network
 
@@ -1287,6 +1311,9 @@ class UIManager:
                         elif action_type == "manage_city":
                             self.city_panel.open(payload)
                             return "city_panel"
+                        elif action_type == "appease":
+                            self._appease(payload)
+                            return "city_panel"
                 return None  # clic sur le fond du menu : consommer sans action
             else:
                 self._context_menu_visible = False
@@ -1302,6 +1329,11 @@ class UIManager:
         if self.diplomacy_button.is_clicked(mouse_pos):
             self.toggle_diplomacy_panel()
             return "diplomacy_panel"
+
+        troubled = self._troubled_city()
+        if troubled is not None and self.unrest_button.is_clicked(mouse_pos):
+            self.open_city_panel(troubled)
+            return "city_panel"
 
         if self.help_button.is_clicked(mouse_pos):
             self.toggle_help_panel()
@@ -1340,6 +1372,42 @@ class UIManager:
             return "help_panel"
 
         return None
+
+    def open_city_panel(self, city) -> None:
+        """Montre une ville du joueur et ouvre son panneau à la place des autres."""
+        self.close_panel()
+        self.close_construction_menu()
+        self.show_tile(city.center_tile_id)
+        self.city_panel.open(city)
+
+    def _troubled_city(self):
+        """Ville du joueur courant révoltée ou sur le point de l'être, ou None."""
+        state = self.game_engine.state
+        return troubled_city(state, state.current_player)
+
+    def _appease(self, city) -> None:
+        """Apaise une ville aux frais du trésor, ou dit pourquoi c'est impossible."""
+        engine = self.game_engine
+        player = engine.state.current_player
+        error = engine.appease_error(city, player)
+        if error is not None:
+            self.notifications.push(error, "danger")
+        elif engine.appease_city(city, player):
+            self.audio.play("coins")
+            self.notifications.push(f"{city.name} est apaisée", "success")
+            self.mark_dirty()
+
+    def _draw_unrest_button(self, screen) -> None:
+        """Alerte permanente tant qu'une ville est troublée."""
+        state, city = self.game_engine.state, self._troubled_city()
+        if city is None:
+            return
+        face, color = self.unrest_button.draw_face(screen)
+        icon = draw_glyph(screen, "danger", C_RED, 2, midleft=(face.x + 8, face.centery))
+        left, width = icon.right + 8, face.right - icon.right - 14
+        draw_text(screen, city.name, color, max_width=width, midleft=(left, face.y + 11))
+        draw_text(screen, unrest_label(state, city), C_RED, max_width=width,
+                  midleft=(left, face.y + 26))
 
     def toggle_help_panel(self) -> None:
         """Ouvre l'aide à la place des autres panneaux, ou la ferme."""
@@ -1422,6 +1490,8 @@ class UIManager:
         elif action == "warehouse":
             if self.game_engine.upgrade_warehouse(city, player):
                 self.mark_dirty()
+        elif action == "appease":
+            self._appease(city)
         elif action is not None:
             _, resource, amount = action
             self.game_engine.set_reserve(city, resource, amount, player)
@@ -1539,6 +1609,8 @@ class UIManager:
         if self.quit_button.rect.collidepoint(mouse_pos):
             return True
         if self.diplomacy_button.rect.collidepoint(mouse_pos):
+            return True
+        if self.unrest_button.rect.collidepoint(mouse_pos) and self._troubled_city() is not None:
             return True
         if self.help_button.rect.collidepoint(mouse_pos) or self.tutorial.contains(mouse_pos):
             return True

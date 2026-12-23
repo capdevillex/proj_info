@@ -94,6 +94,13 @@ Partitions, crédits, licences et façon de refaire les fichiers : [audio/README
 - Une dépense est payée par l'inventaire de la ville la plus proche, donc celui de son réseau, et par l'or du royaume.
 - Une ville prise emporte sa part des inventaires communs, proportionnelle à sa capacité.
 
+## Révoltes
+
+- Une révolte s'annonce un tour avant d'éclater. Seul le royaume concerné est prévenu, par une annonce et par un bouton d'alerte sous la diplomatie, qui mène à la ville.
+- Elle fait perdre un habitant (jamais le dernier), puis l'or et les matériaux que produit la ville pendant 3 tours.
+- Payer pendant l'alerte l'évite ; payer ensuite y met fin sur-le-champ. Le prix est de 6 or par tour de révolte évité, plus 1 or tous les 2 habitants. Il est proche de la perte moyenne : comparez-le à la perte affichée avant de payer.
+- Le bouton « Apaiser » est dans le panneau de la ville et dans le menu du clic droit. Les IA paient quand la perte dépasse le prix.
+
 ## Diplomatie
 
 **P**, ou le bouton sous l'indicateur de tour, ouvre l'écran de diplomatie : les royaumes que vous avez rencontrés, votre relation, ce que vous pouvez faire et, sinon, pourquoi.

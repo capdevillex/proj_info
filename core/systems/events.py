@@ -8,6 +8,9 @@ Aucun événement ne peut détruire un royaume : une tempête ne tue pas d'unit�
 révolte ou une famine n'enlèvent jamais le dernier habitant, et aucune ville ne change
 de mains. Rien ne se produit par ailleurs pendant les tours de grâce.
 
+Une révolte est tirée un tour à l'avance : sa ville gronde d'abord (UNREST), et son royaume,
+seul prévenu, peut encore l'apaiser (voir core/systems/unrest.py).
+
 Les événements à durée sont dans GameState.active_events. Leurs effets sont recalculés
 à chaque production des villes (voir apply_to_production) : il n'y a rien à annuler
 quand ils expirent.
@@ -34,6 +37,7 @@ DANGER = "danger"
 GOLDEN_AGE = "golden_age"
 FAMINE = "famine"
 REVOLT = "revolt"
+UNREST = "unrest"  # alerte, le tour qui précède une révolte
 STORM = "storm"
 FIRE = "fire"
 
@@ -71,7 +75,8 @@ def visible_events(state: GameState, events: Iterable[GameEvent]) -> List[GameEv
     """Événements à annoncer au joueur courant : ceux qui le touchent ou qu'il voit.
 
     Un événement étranger n'est visible que s'il a un lieu, découvert et hors du
-    brouillard : l'âge d'or ou la famine d'un rival restent ignorés.
+    brouillard : l'âge d'or ou la famine d'un rival restent ignorés. Seul un royaume sait
+    qu'une révolte couve chez lui.
     """
     player = state.current_player
     return [
@@ -79,7 +84,7 @@ def visible_events(state: GameState, events: Iterable[GameEvent]) -> List[GameEv
         for event in events
         if player == event.kingdom_id
         or player in event.affected
-        or (event.tile_id is not None and _is_visible(state, event.tile_id))
+        or (event.tile_id is not None and event.kind != UNREST and _is_visible(state, event.tile_id))
     ]
 
 
@@ -115,6 +120,7 @@ class Events:
             GOLDEN_AGE: self._golden_age,
             FAMINE: self._famine,
             REVOLT: self._revolt,
+            UNREST: self._unrest,
             STORM: self._storm,
             FIRE: self._fire,
         }
@@ -147,7 +153,7 @@ class Events:
         weights = dict(gc.EVENT_WEIGHTS)
         while weights:
             [kind] = self.rng.choices(list(weights), list(weights.values()))
-            event = self.trigger(state, kind, kingdom_id)
+            event = self.trigger(state, UNREST if kind == REVOLT else kind, kingdom_id)
             if event is not None:
                 return event
             del weights[kind]
@@ -155,7 +161,10 @@ class Events:
 
     @staticmethod
     def _expire(state: GameState) -> List[GameEvent]:
-        """Décompte un tour aux événements en cours et annonce ceux qui se terminent."""
+        """Décompte un tour aux événements en cours et annonce ceux qui se terminent.
+
+        Une ville qui gronde encore à la fin du tour d'alerte se soulève.
+        """
         ended, remaining = [], []
         for active in state.active_events:
             city = state.get_city_by_id(active.city_id) if active.city_id is not None else None
@@ -164,6 +173,10 @@ class Events:
             active.turns_left -= 1
             if active.turns_left > 0:
                 remaining.append(active)
+                continue
+            if active.kind == UNREST:
+                remaining.append(_revolt_in(city))
+                ended.append(_break_out(city))
                 continue
             where = f"La ville {city.name}" if city else _kingdom_name(state, active.kingdom_id)
             ended.append(GameEvent(
@@ -217,23 +230,27 @@ class Events:
             kingdom_id, DANGER,
         )
 
-    def _revolt(self, state: GameState, kingdom_id: int) -> Optional[GameEvent]:
+    def _strike_city(self, state: GameState, kind: str, kingdom_id: int) -> Optional[City]:
+        """Démarre un événement dans une ville du royaume tirée au sort, None si c'est impossible."""
         cities = state.get_cities_by_owner(kingdom_id)
         if not cities:
             return None
         city = self.rng.choice(cities)
-        turns = self._start(state, REVOLT, kingdom_id, city.id)
-        if turns is None:
-            return None
-        percent = round((1 - gc.EVENT_REVOLT_FACTOR) * 100)
-        effect = f"-{percent} % d'or et de matériaux pendant {turns} tours"
-        if city.population > 1:
-            city.population -= 1
-            effect = f"un habitant perdu, {effect}"
-        return GameEvent(
-            REVOLT, "Révolte", f"La ville {city.name} se soulève : {effect}.",
+        return None if self._start(state, kind, kingdom_id, city.id) is None else city
+
+    def _unrest(self, state: GameState, kingdom_id: int) -> Optional[GameEvent]:
+        """Annonce au royaume qu'une ville se soulèvera à la fin du prochain tour."""
+        city = self._strike_city(state, UNREST, kingdom_id)
+        return city and GameEvent(
+            UNREST, "Révolte imminente",
+            f"{city.name} se soulèvera à la fin de ce tour si vous ne l'apaisez pas.",
             kingdom_id, DANGER, city.center_tile_id,
         )
+
+    def _revolt(self, state: GameState, kingdom_id: int) -> Optional[GameEvent]:
+        """Révolte sans alerte ; celles que tire le jeu passent par _unrest()."""
+        city = self._strike_city(state, REVOLT, kingdom_id)
+        return city and _break_out(city)
 
     def _storm(self, state: GameState, kingdom_id: int) -> Optional[GameEvent]:
         """Blesse toutes les unités, amies ou non, autour d'une unité du royaume."""
@@ -280,6 +297,23 @@ class Events:
             for tile_id in city.tile_ids
             if tile_id in state.map.tiles and state.map.tiles[tile_id].biome == Biome.FOREST
         ]
+
+
+def _revolt_in(city: City) -> ActiveEvent:
+    return ActiveEvent(REVOLT, city.owner, gc.EVENT_DURATIONS[REVOLT], city.id)
+
+
+def _break_out(city: City) -> GameEvent:
+    """Fait éclater une révolte : un habitant est perdu, sauf si c'est le dernier."""
+    percent = round((1 - gc.EVENT_REVOLT_FACTOR) * 100)
+    effect = f"-{percent} % d'or et de matériaux pendant {gc.EVENT_DURATIONS[REVOLT]} tours"
+    if city.population > 1:
+        city.population -= 1
+        effect = f"un habitant perdu, {effect}"
+    return GameEvent(
+        REVOLT, "Révolte", f"La ville {city.name} se soulève : {effect}.",
+        city.owner, DANGER, city.center_tile_id,
+    )
 
 
 def _kingdom_name(state: GameState, kingdom_id: int) -> str:

@@ -13,17 +13,20 @@ import pygame
 from config import GameConfig as gc
 from core.systems.forecast import gold_change, material_change
 from core.systems.networks import network_of
+from core.systems.unrest import appease_cost
 from core.treasury import MATERIALS
 from ui.fonts import HEADING, TEXT, draw_text
 from ui.frames import panel
+from ui.glyphs import draw_glyph
 from ui.labels import names_label, resource_label
 from ui.palette import (
-    C_BORDER_LIT, C_GOLD, C_PANEL_BG, C_PANEL_BG2, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM,
+    C_BORDER_LIT, C_GOLD, C_PANEL_BG, C_PANEL_BG2, C_RED, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM,
 )
 from ui.sprites import load_image
 from ui.stock_widgets import (
     change_color, draw_step, next_reserve, reserve_label, warehouse_label,
 )
+from ui.unrest_content import loss_text, unrest_title
 from ui.widgets import button_face, gauge, small_button
 
 _SIZE = (500, 370)
@@ -33,6 +36,7 @@ _ROW_TOP, _ROW_H = 96, 32
 # Bords droits des colonnes chiffrées, puis centre de celle des réglages
 _STOCK_X, _CHANGE_X, _RESERVE_X = 244, 318, 408
 _STEP_SIZE = 22
+_UNREST_Y, _UNREST_H = 290, 54  # bandeau d'une ville troublée, qui allonge le panneau
 _NAMES_CHARS = 42  # longueur de l'énumération des villes reliées
 
 
@@ -57,6 +61,7 @@ class CityPanel:
     def set_bounds(self, bounds) -> None:
         """Centre le panneau dans la zone de carte (gauche, haut, droite, bas)."""
         left, top, right, bottom = bounds
+        self.rect.height = _SIZE[1] + (_UNREST_H + 6 if self.appease_rect() else 0)
         self.rect.center = ((left + right) // 2, (top + bottom) // 2)
 
     def contains(self, pos) -> bool:
@@ -69,6 +74,16 @@ class CityPanel:
 
     def warehouse_rect(self) -> pygame.Rect:
         return pygame.Rect(self.rect.x + _PAD, self.rect.bottom - 58, _SIZE[0] - 2 * _PAD, 44)
+
+    def _unrest_rect(self) -> pygame.Rect:
+        return pygame.Rect(self.rect.x + _PAD, self.rect.y + _UNREST_Y, _SIZE[0] - 2 * _PAD, _UNREST_H)
+
+    def appease_rect(self) -> pygame.Rect | None:
+        """Bouton pour apaiser la ville, None si elle est calme."""
+        if self.city is None or appease_cost(self.city.state, self.city) is None:
+            return None
+        band = self._unrest_rect()
+        return pygame.Rect(band.right - 118, band.y + 6, 112, _UNREST_H - 12)
 
     def step_rects(self) -> dict:
         """Boutons − et + : {(ressource, -1 ou 1): Rect}."""
@@ -87,11 +102,14 @@ class CityPanel:
         return network_of(self.city.state, self.city)
 
     def action_at(self, pos):
-        """Ce que demande un clic : ("reserve", ressource, quantité), "warehouse", "close" ou None."""
+        """Ce que demande un clic : ("reserve", ressource, quantité), "warehouse", "appease", "close" ou None."""
         if self._close_rect().collidepoint(pos):
             return "close"
         if self.warehouse_rect().collidepoint(pos):
             return "warehouse"
+        appease = self.appease_rect()
+        if appease is not None and appease.collidepoint(pos):
+            return "appease"
         for (resource, direction), box in self.step_rects().items():
             if box.collidepoint(pos):
                 return "reserve", resource, next_reserve(self.network, resource, direction)
@@ -138,7 +156,28 @@ class CityPanel:
             screen, self._small, text, C_TEXT_DIM,
             (self.rect.centerx, y + _ROW_TOP + 5 * _ROW_H + 16),
         )
+        if self.appease_rect() is not None:
+            self._draw_unrest(screen, network, mouse_pos, draw_cost)
         self._draw_warehouse(screen, network, mouse_pos, draw_cost)
+
+    def _draw_unrest(self, screen, network, mouse_pos, draw_cost) -> None:
+        """Bandeau d'une ville troublée : situation, perte prévue et bouton pour l'apaiser."""
+        state, city, band = self.city.state, self.city, self._unrest_rect()
+        pygame.draw.rect(screen, C_PANEL_BG, band)
+        pygame.draw.rect(screen, C_RED, band, 1)
+        icon = draw_glyph(screen, "danger", C_RED, 2, midleft=(band.x + 6, band.centery))
+        box, cost = self.appease_rect(), appease_cost(state, city)
+        left, width = icon.right + 6, box.x - icon.right - 12
+        draw_text(screen, unrest_title(state, city), C_RED, max_width=width,
+                  midleft=(left, band.y + 17))
+        draw_text(screen, loss_text(state, city), C_TEXT, max_width=width,
+                  midleft=(left, band.y + 36))
+        payable = network.can_pay(cost)
+        hovered = payable and box.collidepoint(mouse_pos)
+        pressed = hovered and pygame.mouse.get_pressed()[0]
+        face, color = button_face(screen, box, float(hovered), pressed, muted=not payable)
+        draw_text(screen, "Apaiser", color, center=(face.centerx, face.y + 11))
+        draw_cost(screen, face, cost, network)
 
     @staticmethod
     def _write(screen, role, text, color, pos, anchor="center") -> None:

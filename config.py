@@ -157,7 +157,10 @@ class GameConfig:
     EVENT_GRACE_TURNS = 15  # tours sans événement en début de partie
     EVENT_CHANCE = 0.04  # probabilité par royaume et par tour
     EVENT_WEIGHTS = {"golden_age": 3, "famine": 2, "revolt": 2, "storm": 2, "fire": 1}
-    EVENT_DURATIONS = {"golden_age": 5, "famine": 4, "revolt": 3}  # en tours
+    EVENT_DURATIONS = {"golden_age": 5, "famine": 4, "revolt": 3, "unrest": 1}  # en tours
+    # Or pour apaiser une ville, par tour de révolte évité (voir core/systems/unrest.py)
+    APPEASE_BASE_GOLD = 6
+    APPEASE_INHABITANTS_PER_GOLD = 2  # habitants qui ajoutent 1 or
     EVENT_GOLDEN_AGE_FACTOR = 1.5  # production de toutes les villes
     EVENT_FAMINE_FOOD_FACTOR = 0.5  # nourriture produite par toutes les villes
     EVENT_REVOLT_FACTOR = 0.0  # or et matériaux produits par la ville révoltée
