@@ -174,7 +174,7 @@ class DiplomacyPanel:
         self._exchanges = exchanges(state, player, other)
         if self._exchanges:
             y += 4
-            add("heading", 22, f"Échanges par lot de {gc.EXCHANGE_LOT}")
+            add("heading", 22, f"Échanges par lot de {gc.EXCHANGE_LOT}, au prix selon leurs stocks")
             columns = len(MATERIALS)
             side = max(text_width(SELL), text_width(BUY)) + 6
             cell = (width - side) // columns

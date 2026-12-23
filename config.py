@@ -149,8 +149,15 @@ class GameConfig:
     TRADE_BASE_GOLD = 2  # or par tour pour chacun
     TRADE_CITIES_PER_GOLD = 4  # villes du plus petit signataire qui rapportent 1 or de plus
     EXCHANGE_LOT = 10  # unités d'un matériau par échange
-    EXCHANGE_PRICES = {"food": 5, "wood": 5, "stone": 5, "iron": 10}  # or par lot
+    EXCHANGE_PRICES = {"food": 5, "wood": 5, "stone": 5, "iron": 10}  # or de référence par lot
     EXCHANGE_COOLDOWN = 3
+    MARKET_MARGIN = 0.2  # une IA vend ce prix plus cher que sa valeur, et l'achète d'autant moins
+    MARKET_RESALE_TURNS = 5  # délai avant de revendre un matériau acheté, et inversement
+    MARKET_NEEDS = {"food": 20, "wood": 25, "stone": 25, "iron": 15}  # réserve que veut une IA
+    MARKET_PLANNED_MAX = 40  # part des bâtiments à venir qui compte dans ses besoins
+    MARKET_FOOD_HORIZON = 8  # tours de déficit de nourriture qu'elle veut couvrir
+    MARKET_FAMINE_TURNS = 4  # en deçà de cette autonomie, un royaume est affamé
+    MARKET_UPKEEP_TURNS = 3  # trésor sous ce nombre de tours d'entretien : il manque d'or
     # Cités-états : influence d'un royaume sur chacune, de -INFLUENCE_MAX à INFLUENCE_MAX. Elle
     # tend vers 0 d'un point par tour, ou augmente d'autant avec un accord commercial.
     INFLUENCE_MAX = 100

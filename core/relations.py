@@ -70,6 +70,7 @@ class Proposal:
     gold: int = 0  # or que donne l'expéditeur
     resource: str = ""  # échange : matériau concerné
     selling: bool = False  # échange : l'expéditeur donne le matériau et reçoit l'or
+    price: int = 0  # échange : or du lot, fixé à l'envoi ; 0 pour le prix de référence
 
 
 def _pair(a: int, b: int) -> Tuple[int, int]:
@@ -91,6 +92,9 @@ class DiplomacyState:
     # Nouvelles qui attendent le tour de chaque joueur humain : (texte, niveau)
     news: Dict[int, List[Tuple[str, str]]] = field(default_factory=dict)
     default: Status = Status.NEUTRAL  # état des paires sans relation enregistrée
+    # (royaume, matériau) -> tour du dernier achat ou de la dernière vente
+    bought: Dict[Tuple[int, str], int] = field(default_factory=dict)
+    sold: Dict[Tuple[int, str], int] = field(default_factory=dict)
 
     def relation(self, a: int, b: int) -> Relation:
         """Relation de deux royaumes, à ne modifier que par edit()."""
@@ -120,6 +124,8 @@ class DiplomacyState:
             "proposals": [asdict(proposal) for proposal in self.proposals],
             "refusals": [[*key, turn] for key, turn in self.refusals.items()],
             "news": [[kid, [list(entry) for entry in news]] for kid, news in self.news.items()],
+            "bought": [[*key, turn] for key, turn in self.bought.items()],
+            "sold": [[*key, turn] for key, turn in self.sold.items()],
         }
 
     @classmethod
@@ -142,6 +148,8 @@ class DiplomacyState:
             proposals=[Proposal(**proposal) for proposal in data["proposals"]],
             refusals={(a, b, topic): turn for a, b, topic, turn in data["refusals"]},
             news={kid: [tuple(entry) for entry in news] for kid, news in data["news"]},
+            bought={(kid, res): turn for kid, res, turn in data.get("bought", ())},
+            sold={(kid, res): turn for kid, res, turn in data.get("sold", ())},
         )
 
 

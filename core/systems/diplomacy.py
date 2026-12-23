@@ -38,6 +38,7 @@ from config import GameConfig as gc
 from core.history import WAR
 from core.map_size import MapSize
 from core.relations import ALLIED, Proposal, Status, are_allied, are_hostile, status_of
+from core.systems import market
 from core.systems.movement import Movement
 from core.systems.networks import Network, city_networks
 from core.systems.victory import Victory
@@ -295,6 +296,28 @@ def _trade_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
     return None
 
 
+def exchange_price(state, proposal: Proposal) -> int:
+    """Or que coûte le lot d'un échange : le prix de l'IA concernée, sinon celui de référence.
+
+    Entre deux IA, c'est celle qui reçoit l'offre qui fixe le prix.
+    """
+    if proposal.price:
+        return proposal.price
+    humans = state.human_ids
+    ai = next((k for k in (proposal.receiver, proposal.sender) if k not in humans), None)
+    if ai is None:
+        return gc.EXCHANGE_PRICES[proposal.resource]
+    seller = proposal.sender if proposal.selling else proposal.receiver
+    return market.quote(state, ai, proposal.resource, sells=seller == ai)
+
+
+def _resale_error(state, kingdom_id: int, resource: str, selling: bool) -> Optional[int]:
+    """Tour à partir duquel un royaume peut vendre (ou acheter) ce matériau, None s'il le peut."""
+    past = state.diplomacy.bought if selling else state.diplomacy.sold
+    again = past.get((kingdom_id, resource), -gc.MARKET_RESALE_TURNS) + gc.MARKET_RESALE_TURNS
+    return again if state.turn < again else None
+
+
 def _exchange_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
     relation = state.diplomacy.relation(a, b)
     if relation.status is Status.WAR:
@@ -307,7 +330,11 @@ def _exchange_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
         return "Votre stock est insuffisant" if seller == a else f"Stock insuffisant : {name_of(state, b)}"
     if room is None or _room(room, proposal.resource) < gc.EXCHANGE_LOT:
         return "La place manque dans vos villes" if buyer == a else f"Place insuffisante : {name_of(state, b)}"
-    price = gc.EXCHANGE_PRICES[proposal.resource]
+    for kingdom_id, selling, deed in ((seller, True, "acheté"), (buyer, False, "vendu")):
+        if again := _resale_error(state, kingdom_id, proposal.resource, selling):
+            who = "Vous venez" if kingdom_id == a else f"{name_of(state, b)} vient"
+            return f"{who} d'en avoir {deed} : possible au tour {again}"
+    price = exchange_price(state, proposal)
     if state.player_resources[buyer]["gold"] < price:
         return f"Il faut {price} or" if buyer == a else f"Or insuffisant : {name_of(state, b)}"
     return None
@@ -475,6 +502,8 @@ class Diplomacy:
         if error is not None:
             return Reply(False, error)
         a, b = proposal.sender, proposal.receiver
+        if proposal.kind == EXCHANGE:
+            proposal.price = exchange_price(self.state, proposal)
         self._introduce(b, a)
         if b in self.state.human_ids:
             self._data.proposals.append(proposal)
@@ -564,7 +593,9 @@ class Diplomacy:
         seller, buyer = (a, b) if proposal.selling else (b, a)
         _seller_network(state, seller, resource).pay({resource: gc.EXCHANGE_LOT})
         _buyer_network(state, buyer, resource).deposit(resource, gc.EXCHANGE_LOT)
-        self._transfer_gold(buyer, seller, gc.EXCHANGE_PRICES[resource])
+        self._transfer_gold(buyer, seller, exchange_price(state, proposal))
+        self._data.bought[buyer, resource] = state.turn
+        self._data.sold[seller, resource] = state.turn
         self._data.edit(a, b).last_exchange = state.turn
         if self.on_event is not None:
             self.on_event(EXCHANGE, a, b)

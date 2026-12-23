@@ -205,7 +205,9 @@ Deux royaumes sont dans un des cinq états suivants, affiché partout avec son p
 
 Les IA déclarent la guerre quand elles y ont intérêt : une armée plus forte, une proie voisine, ou un rival proche de la victoire. L'écran de diplomatie signale un rival qui approche des trois quarts de l'or ou des technologies requis.
 
-**Commerce** : hors guerre, un accord rapporte de l'or à chaque tour aux deux royaumes, contre 20 or perdus si la guerre éclate. Les matériaux s'échangent aussi contre de l'or, par lots de 10.
+**Commerce** : hors guerre, un accord rapporte de l'or à chaque tour aux deux royaumes, contre 20 or perdus si la guerre éclate. Les matériaux s'échangent aussi contre de l'or, par lots de 10 (voir ci-dessous).
+
+**Prix des matériaux** : une IA estime chaque matériau d'après ses réserves et ses besoins (famine, bâtiments et entrepôts à venir, or et entretien). Un royaume qui déborde de bois le vend peu cher et n'en achète pas ; un royaume affamé paie la nourriture au prix fort et refuse d'en vendre. Le bouton montre le prix avant de proposer. Une IA vend toujours plus cher qu'elle n'achète, et un matériau acheté ne se revend pas avant 5 tours (et inversement). Entre deux joueurs, le prix de référence s'applique (5 or, 10 pour le fer).
 
 La victoire par domination exige d'éliminer aussi ses alliés. À plusieurs joueurs, une offre attend le tour de l'autre ; sans réponse, elle est refusée. Une partie sauvegardée avant l'état neutre garde ses guerres ; une paix devient une trêve si sa durée court encore, sinon une neutralité.
 

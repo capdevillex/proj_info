@@ -20,7 +20,9 @@ from config import GameConfig as gc
 from core.ai.tactics import power
 from core.relations import Proposal, Status, are_hostile
 from core.systems import diplomacy as rules
+from core.systems import market
 from core.systems.diplomacy import ALLIANCE, EXCHANGE, PEACE, TRADE
+from core.treasury import MATERIALS
 from world.unit import Soldier
 
 UNIT_POWER = Soldier.BASE_ATTACK + Soldier.BASE_DEFENSE
@@ -43,6 +45,7 @@ CITY_STATE_WAR_TURNS = 15  # siège sans succès après lequel on accepte la pai
 # Dépenses
 GOLD_RESERVE = 60  # or gardé quand on fait un don ou qu'on ouvre un accord
 SCARCE_STOCK = 5
+SURPLUS_FILL = 0.95  # réserves presque pleines : le reste serait perdu
 HUMAN_PATIENCE = 20  # tours entre deux offres de même nature à un joueur humain
 
 # Initiatives de chaque niveau d'IA
@@ -162,6 +165,7 @@ class Diplomat:
             self._cooperate(other)
         if EXCHANGE in self.initiatives:
             self._buy_materials()
+            self._sell_surplus()
 
     def _choose_focus(self) -> None:
         """Retient la proie la plus proche et la plus faible, s'il en faut une."""
@@ -272,14 +276,40 @@ class Diplomat:
             self._offer(ALLIANCE, other)
 
     def _buy_materials(self) -> None:
-        """Achète un matériau qui manque à un royaume en paix, IA ou cité-état."""
-        state = self.state
-        stock = state.player_resources[self.kingdom_id]
-        for resource in ("wood", "stone", "iron"):
-            if stock[resource] >= SCARCE_STOCK or self._gold() < GOLD_RESERVE:
+        """Achète au moins cher ce qui lui manque : un royaume affamé paie bien plus qu'un autre."""
+        state, me = self.state, self.kingdom_id
+        stock = state.player_resources[me]
+        for resource in MATERIALS:
+            hungry = resource == "food" and market.starving(state, me)
+            if not hungry and (resource == "food" or stock[resource] >= SCARCE_STOCK):
                 continue
-            for other in rules.known_kingdoms(state, self.kingdom_id):
-                if other not in state.human_ids and self._offer(EXCHANGE, other, resource=resource):
+            limit = market.quote(state, me, resource, sells=True)
+            sellers = sorted(
+                (rules.exchange_price(state, Proposal(EXCHANGE, me, k, resource=resource)), k)
+                for k in rules.known_kingdoms(state, me)
+            )
+            for price, other in sellers:
+                if price > limit or self._gold() < price + (0 if hungry else GOLD_RESERVE):
+                    break
+                if self._offer(EXCHANGE, other, resource=resource):
+                    break
+
+    def _sell_surplus(self) -> None:
+        """Vend à un grand royaume ou à une cité-état ce qui déborderait de ses réserves."""
+        state, me = self.state, self.kingdom_id
+        stock = state.player_resources[me]
+        for resource in MATERIALS:
+            if stock[resource] < SURPLUS_FILL * stock.capacity(resource):
+                continue
+            buyers = sorted(
+                (-rules.exchange_price(
+                    state, Proposal(EXCHANGE, me, k, resource=resource, selling=True)), k)
+                for k in rules.known_kingdoms(state, me)
+            )
+            for price, other in buyers:
+                if -price < market.quote(state, me, resource, sells=False):
+                    break
+                if self._offer(EXCHANGE, other, resource=resource, selling=True):
                     break
 
     def _gold(self) -> float:
@@ -307,10 +337,7 @@ class CityStateDiplomat(Diplomat):
 
 
 def exchange_refusal(state, kingdom_id: int, proposal: Proposal) -> Optional[str]:
-    """Une IA achète ce dont elle a moins de la moitié, et vend ce dont il lui reste assez."""
-    stock = state.player_resources[kingdom_id]
-    filled = stock[proposal.resource] / max(1, stock.capacity(proposal.resource))
-    if proposal.selling:
-        return "Nous en avons déjà assez" if filled >= 0.5 else None
-    left = filled - gc.EXCHANGE_LOT / max(1, stock.capacity(proposal.resource))
-    return "Nous en avons besoin nous-mêmes" if left < 0.25 else None
+    """Une IA ne vend pas ce qui lui manque, ni n'achète ce dont elle regorge."""
+    seller = proposal.sender if proposal.selling else proposal.receiver
+    price = rules.exchange_price(state, proposal)
+    return market.refusal(state, kingdom_id, proposal.resource, seller == kingdom_id, price)

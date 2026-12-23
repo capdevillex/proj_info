@@ -217,9 +217,10 @@ def test_materials_are_exchanged_for_gold(engine, selling):
     seller, buyer = (0, 1) if selling else (1, 0)
     assert "insuffisant" in offer(engine, EXCHANGE, resource="wood", selling=selling).text
     state.player_resources[seller]["wood"] = 15
+    price = rules.exchange_price(state, Proposal(EXCHANGE, 0, 1, resource="wood", selling=selling))
     assert offer(engine, EXCHANGE, resource="wood", selling=selling).accepted
     stocks = [state.player_resources[k]["wood"] for k in (seller, buyer)]
-    assert stocks == [5, 10] and (gold(engine, seller), gold(engine, buyer)) == (95, 85)
+    assert stocks == [5, 10] and (gold(engine, seller), gold(engine, buyer)) == (90 + price, 90 - price)
     assert "par tour" in offer(engine, EXCHANGE, resource="wood", selling=selling).text
 
 

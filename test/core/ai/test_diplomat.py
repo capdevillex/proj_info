@@ -180,7 +180,7 @@ def test_exchanges_follow_the_stock(engine):
     selling = Proposal(EXCHANGE, OTHER, ME, resource="wood", selling=True)
     stock["wood"] = 12
     assert "besoin" in exchange_refusal(engine.state, ME, buying)
-    assert "assez" in exchange_refusal(engine.state, ME, selling)
+    assert "regorgent" in exchange_refusal(engine.state, ME, selling)
     stock["wood"] = 18
     assert exchange_refusal(engine.state, ME, buying) is None
     stock["wood"] = 5

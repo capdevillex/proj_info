@@ -179,8 +179,9 @@ def exchanges(state, player: int, other: int) -> List[Action]:
         return []
     result = []
     for selling in (True, False):
-        for resource, price in gc.EXCHANGE_PRICES.items():
+        for resource in gc.EXCHANGE_PRICES:
             proposal = Proposal(EXCHANGE, player, other, resource=resource, selling=selling)
+            price = rules.exchange_price(state, proposal)
             verb, sign = (SELL, "+") if selling else (BUY, "-")
             result.append(Action(
                 "propose", f"{sign}{price} or",
@@ -201,7 +202,7 @@ def offer_text(state, proposal: Proposal) -> str:
         return f"Propose un accord commercial : +{gain} or par tour, {gc.TRADE_OPENING_GOLD} or à l'ouverture"
     material = f"{gc.EXCHANGE_LOT} {resource_label(proposal.resource).lower()}"
     verb = "vous vendre" if proposal.selling else "vous acheter"
-    return f"Propose de {verb} {material} pour {gc.EXCHANGE_PRICES[proposal.resource]} or"
+    return f"Propose de {verb} {material} pour {rules.exchange_price(state, proposal)} or"
 
 
 def war_lines(state, player: int, other: int) -> List[Line]:

@@ -155,8 +155,10 @@ _TEXTS = {
         "Une alliance demande {alliance_turns} de paix. Attaquer l'un, c'est attaquer l'autre.",
         "Déclarer une guerre coûte {war_reputation} de réputation, trahir un allié {betrayal}. À "
         "{distrust}, les IA ne s'engagent plus avec vous.",
-        "Un accord commercial coûte {trade_cost} or, puis rapporte à chaque tour. Les matériaux "
-        "s'échangent par {exchange_lot}.",
+        "Un accord commercial coûte {trade_cost} or, puis rapporte à chaque tour.",
+        "Les matériaux s'échangent par {exchange_lot}, au prix que leurs stocks et leurs besoins "
+        "dictent ; l'IA peut refuser. Acheté, un matériau ne se revend pas avant {resale_turns}, et "
+        "inversement.",
         "Cités-états : {gift_gold} or offerts donnent {gift_influence} d'influence. "
         "{influence_trade} ouvrent le commerce, {influence_protector} la protection : {tribute} or "
         "par tour, tant que l'influence reste à {influence_keep}.",
