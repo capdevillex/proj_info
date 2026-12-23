@@ -116,6 +116,15 @@ Partitions, crédits, licences et façon de refaire les fichiers : [audio/README
 6. Les unités peuvent de nouveau agir ; victoire et statistiques sont relevées. Seule la domination qu'un joueur obtient pendant son tour est déclarée aussitôt, dès la chute du dernier rival.
 7. La sauvegarde automatique se fait en dernier : elle contient toujours un tour entier.
 
+## Fin de partie
+
+Un écran plein donne le résultat, le type de victoire, le classement des royaumes et un aperçu du bilan. Il ignore les touches et les clics pendant un court instant, pour ne pas disparaître avant d'être lu.
+
+- **Échap** montre la carte, que l'on peut parcourir (glisser, ZQSD, molette) sans rien y changer, puis revient au résultat.
+- **Entrée** continue à jouer, si un joueur a encore une ville ou un colon.
+- **B** ouvre le bilan complet ; son bouton « Voir le résultat » rouvre l'écran de fin, même après avoir continué.
+- **R** lance une nouvelle partie, et le bouton « Accueil » y ramène.
+
 ## Fonder une ville
 
 - Un clic droit sur la tuile d'un colon ouvre son menu, dont le bouton « Fonder une ville » est le seul moyen de fonder. Il est grisé si l'emplacement est interdit, et son infobulle dit pourquoi.

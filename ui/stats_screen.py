@@ -58,6 +58,7 @@ _BUCKET = 14  # largeur d'un pictogramme : les moments plus proches n'en font qu
 _LABEL_GAP = 15  # entre deux noms au bout des courbes
 _TIP_W, _TIP_MOMENTS = 330, 5
 _CLOSE = 24
+_RESULT_W = 150  # bouton « Voir le résultat »
 
 _MOMENT_GLYPHS = {ELIMINATION: "cross", WAR: "swords", CAPTURE: "flag"}  # du plus au moins marquant
 
@@ -198,6 +199,7 @@ class StatsScreen:
 
     def __init__(self):
         self.visible = False
+        self.on_result = None  # rouvre l'écran de fin ; sans elle, pas de bouton
         self.metric = GOLD
         self.with_city_states = False
         self.rect = pygame.Rect(0, 0, 0, 0)
@@ -236,6 +238,9 @@ class StatsScreen:
             zone = self.zone_at(event.pos)
             if zone == "close":
                 self.close()
+            elif zone == "result":
+                self.close()
+                self.on_result()
             elif zone == "city_states":
                 self.with_city_states = not self.with_city_states
             elif zone in METRICS:
@@ -246,6 +251,9 @@ class StatsScreen:
         """Boutons, à l'écran : onglets, cités-états et fermeture."""
         rect = self.rect
         zones = {"close": pygame.Rect(rect.right - _PAD - _CLOSE, rect.y + 11, _CLOSE, _CLOSE)}
+        if self.on_result:
+            close = zones["close"]
+            zones["result"] = pygame.Rect(close.x - 8 - _RESULT_W, close.y, _RESULT_W, _CLOSE)
         y, toggle_w = rect.y + _HEAD_H, 0
         if self._state is not None and any(k.is_city_state for k in self._state.kingdoms):
             toggle_w = 176
@@ -327,7 +335,7 @@ class StatsScreen:
         note = f"Tours {first} à {last}"
         if first > 1:
             note += " : la sauvegarde d'origine ne retenait pas les tours précédents"
-        draw_text(surface, note, C_TEXT_DIM, max_width=surface.get_width() - title.right - 80,
+        draw_text(surface, note, C_TEXT_DIM, max_width=surface.get_width() - title.right - 80 - _RESULT_W,
                   midleft=(title.right + 16, _HEAD_H // 2 + 3))
 
         plot = self.plot.move(shift)
@@ -388,6 +396,11 @@ class StatsScreen:
             hovered = box.collidepoint(mouse_pos)
             if name == "close":
                 small_button(screen, box, "cross", hovered)
+                continue
+            if name == "result":
+                face, color = button_face(screen, box, float(hovered))
+                draw_text(screen, "Voir le résultat", color, max_width=face.width - 6,
+                          center=face.center)
                 continue
             if name == "city_states":
                 active = self.with_city_states

@@ -1,5 +1,6 @@
 """
 Gestes de souris sur la carte : Ctrl + glisser déplace la vue, glisser sélectionne des unités.
+Quand on ne fait que regarder la carte d'une partie finie, glisser la déplace.
 
 La boucle de jeu montre chaque entrée à MapMouse avant tout autre traitement. Un clic sans
 mouvement lui échappe et garde ses usages. Un geste commencé sur l'interface ne touche pas la
@@ -76,7 +77,7 @@ class MapMouse:
         self._anchor = self._cell(pos)
         if self._is_blocked() or self._ui.is_mouse_over_ui(pos) or self._is_on_sound(pos):
             self._state = _ON_UI
-        elif pygame.key.get_mods() & pygame.KMOD_CTRL:
+        elif self._ui.map_viewing or pygame.key.get_mods() & pygame.KMOD_CTRL:
             self._state = _PAN
         else:
             self._state = _PRESSED
@@ -142,7 +143,8 @@ class MapMouse:
     def _is_blocked(self) -> bool:
         """La carte n'est pas aux mains du joueur : panneau ouvert, écran de fin, tour des IA…"""
         ui, engine = self._ui, self._ui.game_engine
-        return (engine.input_locked or engine.game_over_pending or ui.handoff.visible
+        return (engine.input_locked or (engine.game_over_pending and not ui.map_viewing)
+                or ui.handoff.visible
                 or any(panel.visible for panel in ui.big_panels()))
 
     def _is_on_sound(self, pos) -> bool:

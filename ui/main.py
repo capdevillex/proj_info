@@ -228,6 +228,16 @@ def _announce(start_screen: StartScreen, ui_manager: UIManager) -> None:
         ui_manager.notifications.push(start_screen.notice, "danger")
 
 
+def _cover_for_end(ui_manager: UIManager, end_screen: EndScreen, window_w, window_h) -> None:
+    """Dit à l'interface ce que l'écran de fin, ou sa barre, cache de la carte."""
+    cover = None
+    if end_screen.visible:
+        cover = pygame.Rect(0, 0, window_w, window_h)
+    elif end_screen.watching:
+        cover = end_screen.layout((window_w, window_h), ui_manager.game_engine.state)
+    ui_manager.end_cover, ui_manager.map_viewing = cover, end_screen.watching
+
+
 def _escape(ui_manager: UIManager, unit_selector: UnitSelector, pause: PauseMenu) -> None:
     """Échap, un seul pas par appui : fermer, puis annuler, et enfin ouvrir le menu pause.
 
@@ -283,8 +293,9 @@ def main():
     camera = Camera()
     ui_manager = UIManager(game_engine, renderer, button_font, camera, audio)
     unit_selector = ui_manager.marches.selector = UnitSelector()
-    end_screen = EndScreen(ui_manager.stats_screen)
     pause = PauseMenu(ui_manager, session, settings_panel)
+    end_screen = EndScreen(ui_manager.stats_screen, on_home=lambda: pause.ask(HOME))
+    ui_manager.stats_screen.on_result = lambda: end_screen.recall(ui_manager.game_engine.state)
     _open_game(game_engine, ui_manager, unit_selector)
     if settings == TUTORIAL:
         _start_tutorial(ui_manager, *display.screen.get_size())
@@ -311,12 +322,21 @@ def main():
         audio.update(dt)
         if game_engine.game_over_pending and not ended:
             audio.finale(end_summary(gs).won)
+            # Rien d'ouvert ne doit rester quand on regardera la carte
+            unit_selector.deselect_unit()
+            ui_manager.close_construction_menu()
+            while ui_manager.close_panel():
+                pass
         ended = game_engine.game_over_pending
+        end_screen.sync(gs)
 
         # -------- INPUT --------
         for event in events:
             if event.type == pygame.QUIT:
                 running = False
+
+            # Ce que couvre l'écran de fin ne réagit plus à la souris
+            _cover_for_end(ui_manager, end_screen, window_w, window_h)
 
             # En premier : rien ne bouge derrière le menu pause
             if pause.handle_event(event):
@@ -333,7 +353,8 @@ def main():
             if ui_manager.stats_screen.handle_event(event):
                 continue
 
-            if game_engine.game_over_pending and end_screen.handle_event(event, game_engine):
+            if end_screen.handle_event(event, game_engine, passing=ui_manager.handoff.visible
+                                       and end_screen.watching):
                 continue
 
             if (ui_manager.handoff.visible and event.type == pygame.KEYDOWN
@@ -584,6 +605,7 @@ def main():
             dt = 0
 
         ui_manager.update_positions(window_w, window_h)
+        _cover_for_end(ui_manager, end_screen, window_w, window_h)
         quit_rect = ui_manager.quit_button.rect
         sound_panel.layout(
             (window_w, window_h), quit_rect.left - 6, quit_rect.bottom, ui_manager.is_covered
@@ -593,8 +615,7 @@ def main():
         # Entre deux joueurs humains, rien de la partie n'est mis à jour ni dessiné
         if ui_manager.handoff.visible:
             ui_manager.handoff.draw(screen, display.mouse(), dt)
-            if game_engine.game_over_pending:
-                end_screen.draw(screen, gs, display.mouse(), dt)
+            end_screen.draw(screen, gs, display.mouse(), dt)
             ui_manager.stats_screen.draw(screen, gs, display.mouse())
             if pause.active:
                 pause.take_picture(screen)
@@ -640,8 +661,7 @@ def main():
         # L'interface est dessinée en dernier, par-dessus la carte et les surbrillances
         ui_manager.draw(screen, selected_unit_type, mouse_pos)
 
-        if game_engine.game_over_pending:
-            end_screen.draw(screen, gs, mouse_pos, dt)
+        end_screen.draw(screen, gs, mouse_pos, dt)
         ui_manager.stats_screen.draw(screen, gs, mouse_pos)
         if pause.active:
             pause.take_picture(screen)

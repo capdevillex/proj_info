@@ -257,6 +257,8 @@ class UIManager:
         self.handoff = HandoffScreen()
         self.help_panel = HelpPanel()
         self.tutorial = TutorialGuide(self)
+        self.end_cover = None  # ce que l'écran de fin cache de la carte, None sinon
+        self.map_viewing = False  # partie finie, on ne fait que regarder la carte
         self.map_mouse = MapMouse(self)
         self.marches = MarchDesk(self)
         self.fps_value = 60.0
@@ -1651,6 +1653,8 @@ class UIManager:
         blocked = (self.research_panel.visible or self.inventory_panel.visible
                    or self.diplomacy.panel.visible or self.diplomacy.dialog.visible
                    or self.help_panel.visible or self.stats_screen.visible)
+        if self.end_cover is not None and self.end_cover.collidepoint(mouse_pos):
+            return True
         return blocked or self._is_over_fixed_ui(mouse_pos)
 
     def big_panels(self) -> tuple:

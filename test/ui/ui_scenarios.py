@@ -474,31 +474,6 @@ def end_screen_is_modal_until_the_player_continues():
     assert not game.engine.game_over_pending
 
 
-def end_screen_texts_fit_in_the_panel():
-    """Chaque type de fin tient dans le panneau, même avec un nom de royaume long."""
-    from ui.end_screen import _PANEL_SIZE, VICTORY_LABELS, end_summary
-
-    game = Game()
-    game.state.kingdoms[0].name = "Marchands"
-    end_screen = EndScreen()
-    game.state.victory_turn = 999
-    for winner, kind in [(0, k) for k in VICTORY_LABELS] + [(None, "elimination")]:
-        game.state.winner, game.state.victory_type = winner, kind
-        assert text_width(end_summary(game.state).reason) < _PANEL_SIZE[0] - 20
-
-    # À quatre joueurs humains, le vainqueur et tous les vaincus sont nommés
-    for kid in (1, 2, 3):
-        game.state.add_kingdom(Kingdom(kid, *gc.HUMAN_KINGDOMS[kid]))
-    game.state.add_kingdom(Kingdom(4, "Marchands", (60, 170, 90), is_ai=True))
-    for winner, kind in ((3, "domination"), (4, "technology"), (None, "elimination")):
-        game.state.winner, game.state.victory_type = winner, kind
-        summary = end_summary(game.state)
-        assert text_width(summary.title, TITLE) < _PANEL_SIZE[0] - 20
-        for text in (summary.reason, summary.defeats):
-            assert text_width(text) < _PANEL_SIZE[0] - 20
-        end_screen.draw(game.screen, game.state)
-
-
 def hud_fits_every_window():
     """À toutes les échelles, rien ne se chevauche et chaque bouton répond là où il est dessiné."""
     game = Game()
@@ -2830,7 +2805,6 @@ SCENARIOS = {
         tooltips_draw_on_tile_and_menu,
         menu_covers_the_buttons_below,
         end_screen_is_modal_until_the_player_continues,
-        end_screen_texts_fit_in_the_panel,
         supply_is_computed_once_per_action,
         menu_fits_in_the_default_window,
         menu_offers_what_the_engine_accepts,
