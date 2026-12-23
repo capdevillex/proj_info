@@ -7,6 +7,7 @@ l'équilibrage change.
 
 from config import GameConfig as gc
 from core.map_size import MapSize
+from core.saves import AUTO_COUNT
 from core.systems.combat import Combat
 from core.systems.economy import CRAFTED_MATERIALS, UNPAID_DAMAGE_RATIO
 from core.systems.logistics import Logistics
@@ -102,6 +103,7 @@ def _terrain_defense() -> str:
 def rule_values(wealth_goal: int = None) -> dict:
     """Chiffres des règles, indépendants de la partie sauf l'or de la victoire par richesse."""
     return {
+        "autosaves": AUTO_COUNT,
         # Déplacements
         "colon_move": count(UNIT_CLASS_MAP[UnitType.COLON].MAX_DISTANCE, "tuile"),
         "terrain_costs": _terrain_costs(),

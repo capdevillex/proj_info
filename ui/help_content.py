@@ -46,6 +46,17 @@ MOUSE_HINTS = (
 )
 
 _TEXTS = {
+    "Sauvegardes": (
+        "Échap ferme le panneau ouvert, puis annule la sélection, puis ouvre le menu pause : "
+        "sauvegarder, charger, paramètres, retour à l'accueil, quitter. La partie y est figée.",
+        "Sauvegarder propose un nom ; reprendre celui d'une sauvegarde la remplace, après "
+        "confirmation.",
+        "F5 fait une sauvegarde rapide, toujours la même, et F9 la recharge.",
+        "Le jeu sauvegarde aussi tout seul à la fin des tours et garde les {autosaves} dernières. "
+        "Le rythme se choisit dans les paramètres.",
+        "À l'accueil, « Continuer » reprend la plus récente de toutes.",
+        "Une question n'est posée que si vous alliez perdre ce qui n'est pas sauvegardé.",
+    ),
     "Déplacements": (
         "Clic gauche sur une unité, puis sur une tuile bleue. Une unité agit une fois par tour ; "
         "pâle, elle a déjà agi.",

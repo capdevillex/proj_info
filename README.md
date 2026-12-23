@@ -14,7 +14,7 @@ Lancer le jeu avec `python run_project.py`.
 
 **T**, ou le bouton « Tutoriel » de l'écran de départ, lance une partie guidée : toujours la même carte, des voisins qui dorment et aucun événement. Une étape est validée quand vous faites vraiment ce qu'elle demande, même en avance ; ce qui manque pour la réussir est offert. « Passer l'étape » et « Quitter le tutoriel » sont toujours proposés, et vous pouvez continuer la partie ensuite : les voisins se réveillent.
 
-Pendant le tutoriel, **R** le recommence, **F9** le quitte pour la partie sauvegardée, **F5** et **F1** sont refusées (l'ancienne sauvegarde reste intacte).
+Pendant le tutoriel, **R** le recommence, **F9** le quitte pour la sauvegarde rapide, **F5** et **F1** sont refusées (l'ancienne sauvegarde reste intacte). Il ne se sauvegarde jamais, même automatiquement, tant qu'il n'est pas fini ou quitté.
 
 Les textes et l'ordre des étapes sont dans [core/tutorial/steps.py](core/tutorial/steps.py). Les chiffres entre accolades viennent des règles du jeu.
 
@@ -26,6 +26,20 @@ L'écran de départ règle les royaumes, la difficulté, les cités-états, la s
 - **Moyenne** : environ deux tiers des tuiles de la grande, et 2 cités-états au plus.
 
 La touche **R** relance une carte de la même taille. Une partie chargée garde la sienne.
+
+## Menu pause et sauvegardes
+
+**Échap** fait un pas à la fois : fermer le panneau ouvert, puis annuler la sélection, puis ouvrir le menu pause, que propose aussi le bouton « Menu » en bas à droite. On y reprend, sauvegarde, charge, règle les paramètres, lit l'aide, revient à l'accueil ou quitte. La partie est figée pendant ce temps.
+
+- Les sauvegardes sont dans le dossier `saves/`, une par fichier, ignoré par git. La liste montre royaume, tour, carte, joueurs et date, de la plus récente à la plus ancienne. Un fichier abîmé ou d'une version inconnue y reste, avec la raison.
+- **F5** écrit la sauvegarde rapide (`saves/autosave.json`), **F9** la recharge.
+- La sauvegarde automatique a lieu à chaque fin de tour, tous les 5 tours ou jamais, au choix dans les paramètres. Les trois dernières sont gardées, à part des vôtres (`saves/auto-1.json`...). Fermer la fenêtre sauvegarde aussi le tour en cours, sauf si elle est sur « Jamais ».
+- À l'accueil, **C** ou « Continuer » reprend la plus récente de toutes, **L** ou « Charger » permet de choisir.
+- Quitter, charger, **R** et **F9** ne demandent confirmation que si quelque chose de joué n'est pas sauvegardé.
+
+## Paramètres
+
+Depuis l'accueil (**P**) ou le menu pause : volumes, son, animations, taille de l'interface et sauvegarde automatique. Ce sont les mêmes réglages que ceux des raccourcis ci-dessous, mémorisés d'une partie à l'autre.
 
 ## Affichage et recherche
 
