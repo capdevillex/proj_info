@@ -22,7 +22,7 @@ from ui.stats_screen import STATS_KEY, StatsScreen
 
 # Raccourci de la boucle principale qui lance une nouvelle partie
 NEW_GAME_KEY = pygame.K_r
-_CONTINUE_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_ESCAPE)
+_CONTINUE_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER)
 # Touches laissées à la boucle principale : nouvelle partie, sauvegarde, chargement
 PASSTHROUGH_KEYS = (NEW_GAME_KEY, pygame.K_F5, pygame.K_F9)
 INPUT_EVENTS = (
@@ -33,6 +33,7 @@ _PANEL_SIZE = (520, 280)
 _DEFEATS_HEIGHT = 30  # ligne ajoutée au panneau pour nommer les joueurs vaincus
 _BUTTON_SIZE = (220, 40)
 _BUTTON_GAP = 20
+INPUT_DELAY = 0.8  # secondes pendant lesquelles l'écran qui apparaît ignore les entrées
 _STATS_H = 46  # ligne du bouton des graphiques, sous les deux autres
 _VEIL = (16, 9, 8, 175)  # voile assombrissant la partie en arrière-plan
 
@@ -112,17 +113,33 @@ class EndScreen:
         self.continue_button = Button(0, 0, *_BUTTON_SIZE, "Continuer (Entrée)", HEADING, primary=True)
         self.new_game_button = Button(0, 0, *_BUTTON_SIZE, "Nouvelle partie (R)", HEADING)
         self._veil = None
+        self._shown = None  # état dont la fin est affichée
+        self._age = 0.0  # temps depuis lequel elle l'est
+        self._pressed = None  # où le bouton de la souris a été pressé sur cet écran
+
+    def _watch(self, state) -> None:
+        """Repart de zéro quand l'écran apparaît pour une autre partie."""
+        if state is not self._shown:
+            self._shown, self._age, self._pressed = state, 0.0, None
 
     def handle_event(self, event, engine) -> bool:
         """Traite une entrée pendant que l'écran est affiché.
 
-        La nouvelle partie passe par le raccourci clavier de la boucle principale.
+        La nouvelle partie passe par le raccourci clavier de la boucle principale. Pendant
+        INPUT_DELAY, tout est ignoré : une touche ou un clic déjà en route au moment où la
+        partie s'achève (pendant le tour des IA, par exemple) ne doit pas fermer l'écran
+        avant qu'on l'ait vu. Un clic ne compte que s'il a aussi commencé après ce délai.
 
         Returns:
             True si l'événement est consommé et ne doit pas atteindre la partie.
         """
         if event.type not in INPUT_EVENTS:
             return False
+        self._watch(engine.state)
+        if self._age < INPUT_DELAY:
+            return True
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self._pressed = event.pos
         if event.type == pygame.KEYDOWN:
             if event.key in PASSTHROUGH_KEYS:
                 return False
@@ -131,11 +148,16 @@ class EndScreen:
             elif event.key == STATS_KEY:
                 self.stats.open(engine.state)
         elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-            if self.continue_button.is_clicked(event.pos):
+            pressed, self._pressed = self._pressed, None
+            button = next((b for b in (self.continue_button, self.stats_button,
+                                       self.new_game_button) if b.is_clicked(event.pos)), None)
+            if pressed is None or button is None or not button.is_clicked(pressed):
+                return True
+            if button is self.continue_button:
                 engine.continue_after_end()
-            elif self.stats_button.is_clicked(event.pos):
+            elif button is self.stats_button:
                 self.stats.open(engine.state)
-            elif self.new_game_button.is_clicked(event.pos):
+            else:
                 pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=NEW_GAME_KEY))
         return True
 
@@ -145,6 +167,8 @@ class EndScreen:
             self._veil = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
             self._veil.fill(_VEIL)
         screen.blit(self._veil, (0, 0))
+        self._watch(state)
+        self._age += dt
 
         summary = end_summary(state)
         panel = pygame.Rect((0, 0), _PANEL_SIZE)

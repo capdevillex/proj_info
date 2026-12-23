@@ -195,13 +195,16 @@ def escape_goes_through_everything():
 
         # Fin de partie, puis bilan consulté pendant que la partie continue
         state.winner, state.victory_type, state.victory_turn = 0, "wealth", state.turn
+        yield from table.wait(60)  # l'écran qui apparaît ignore d'abord les entrées
         yield from table.press(pygame.K_b, pygame.K_F2)
         assert stats.visible
         yield from table.press(ESCAPE)
         assert stats.visible
         yield from table.press(ESCAPE)
         assert not stats.visible and ui.game_engine.game_over_pending and not pause.active
-        yield from table.press(ESCAPE)
+        yield from table.press(ESCAPE)  # Échap ne prolonge pas la partie à la place du joueur
+        yield from table.wait(60)
+        yield from table.press(pygame.K_RETURN)
         assert not ui.game_engine.game_over_pending and not pause.active
         yield from table.press(pygame.K_b, ESCAPE)
         assert not stats.visible and not pause.active

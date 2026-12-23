@@ -267,6 +267,7 @@ def stats_open_from_the_end_screen_and_after():
     def frames():
         ui = holder[0]
         stats = ui.stats_screen
+        yield from [[]] * 60  # le délai pendant lequel l'écran de fin ignore les entrées
         yield _key(pygame.K_b)
         yield []
         seen["ouvert"] = stats.visible

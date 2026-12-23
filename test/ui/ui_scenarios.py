@@ -42,7 +42,7 @@ from core.systems.logistics import Logistics
 from core.systems.movement import Movement
 from core.systems.networks import network_of
 from core.systems.sea_routes import sea_reach
-from ui import audio, main, ui_manager
+from ui import audio, end_screen, main, ui_manager
 from ui.audio import TITLES, Audio
 from ui.camera import Camera, world_to_screen
 from ui.city_sites import FOREIGN, OWN, hatch_codes
@@ -452,12 +452,13 @@ def end_screen_is_modal_until_the_player_continues():
     game.state.winner, game.state.victory_type, game.state.victory_turn = 0, "wealth", 42
     end_screen = EndScreen()
     assert game.engine.game_over_pending
-    end_screen.draw(game.screen, game.state)
+    end_screen.draw(game.screen, game.state, dt=1.0)  # le délai d'apparition est passé
 
     def send(event_type, **attributes):
         return end_screen.handle_event(pygame.event.Event(event_type, attributes), game.engine)
 
     def click(pos):
+        send(pygame.MOUSEBUTTONDOWN, button=1, pos=pos)
         return send(pygame.MOUSEBUTTONUP, button=1, pos=pos)
 
     assert send(pygame.KEYDOWN, key=pygame.K_SPACE)
@@ -2186,6 +2187,7 @@ def map_size_survives_new_games_and_reloads():
     small = {"WIDTH": 80, "HEIGHT": 60, "MEDIUM_WIDTH": 60, "MEDIUM_HEIGHT": 40}
     usual = {name: getattr(gc, name) for name in small}
     original = main.StartScreen
+    delay, end_screen.INPUT_DELAY = end_screen.INPUT_DELAY, 0  # ses images sont comptées
     medium = GameSettings(map_size=MapSize.MEDIUM, ai_kingdoms=1)
     seen, managers = [], []
 
@@ -2221,6 +2223,7 @@ def map_size_survives_new_games_and_reloads():
             ], watch)
         finally:
             main.StartScreen = original
+            end_screen.INPUT_DELAY = delay
             for name, value in usual.items():
                 setattr(gc, name, value)
     medium_map, large_map = (60, 40, 2), (80, 60, 3)
