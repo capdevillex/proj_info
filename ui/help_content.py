@@ -163,7 +163,7 @@ _TEXTS = {
         "dictent ; l'IA peut refuser. Acheté, un matériau ne se revend pas avant {resale_turns}, et "
         "inversement.",
         "Hors guerre, la carte d'un royaume s'achète : ses tuiles sont découvertes, sans les voir "
-        "en direct. Le prix suit le nombre de tuiles nouvelles pour vous.",
+        "en direct. Sa vision s'achète pour {vision_turns}, et s'arrête en cas de guerre.",
         "Cités-états : {gift_gold} or offerts donnent {gift_influence} d'influence. "
         "{influence_trade} ouvrent le commerce, {influence_protector} la protection : {tribute} or "
         "par tour, tant que l'influence reste à {influence_keep}.",

@@ -186,14 +186,7 @@ class GameState(TreasuryHolder):
     def update_fow(self):
         """Met à jour les bitmasks de visibilité pour le joueur humain (current_player).
         Author : Victor"""
-        self.visibility = 0
-        for unit in self.units:
-            if unit.owner == self.current_player:
-                self.visibility |= self._unit_vision(unit)
-        for city in self.cities:
-            if city.owner == self.current_player:
-                self.visibility |= city.get_visibility_mask(self.map)
-        self.visibility |= self.partner_vision(self.current_player)
+        self.visibility = self.get_kingdom_visibility(self.current_player)
         self.update_discovered()
         observe(self, self.current_player, self.visibility)
 
@@ -206,9 +199,20 @@ class GameState(TreasuryHolder):
         """Calcule le bitmask de visibilité d'un royaume quelconque (lecture seule).
 
         Utile pour les IA qui ont besoin de savoir ce qu'elles voient
-        sans affecter la visibilité affichée au joueur humain.
+        sans affecter la visibilité affichée au joueur humain. La vision achetée en fait partie.
         Author : Victor
         """
+        return self.own_visibility(kingdom_id) | self.bought_vision(kingdom_id)
+
+    def bought_vision(self, kingdom_id: int) -> int:
+        """Bitmask de ce que voient ceux à qui un royaume a acheté la vision."""
+        vis = 0
+        for seller in self.diplomacy.sellers(kingdom_id, self.turn):
+            vis |= self.own_visibility(seller)
+        return vis
+
+    def own_visibility(self, kingdom_id: int) -> int:
+        """Bitmask de ce que voient les unités et les villes d'un royaume."""
         vis = 0
         for unit in self.units:
             if unit.owner == kingdom_id:

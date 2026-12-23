@@ -168,6 +168,7 @@ def rule_values(wealth_goal: int = None) -> dict:
         "trade_cost": gc.TRADE_OPENING_GOLD,
         "exchange_lot": gc.EXCHANGE_LOT,
         "resale_turns": count(gc.MARKET_RESALE_TURNS, "tour"),
+        "vision_turns": count(gc.VISION_TURNS, "tour"),
         "gift_gold": gc.GIFT_GOLD,
         "gift_influence": gc.GIFT_INFLUENCE,
         "influence_trade": gc.INFLUENCE_TRADE,

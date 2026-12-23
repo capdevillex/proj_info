@@ -10,7 +10,7 @@ from config import GameConfig as gc
 from core.relations import ALLIED, Proposal, Status, are_hostile, status_of
 from core.systems import diplomacy as rules
 from core.systems import intel
-from core.systems.diplomacy import ALLIANCE, EXCHANGE, MAP, PEACE, TRADE
+from core.systems.diplomacy import ALLIANCE, EXCHANGE, MAP, PEACE, TRADE, VISION
 from ui.labels import resource_label
 from ui.rule_values import count
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_DIM
@@ -98,6 +98,10 @@ def status_lines(state, player: int, other: int) -> List[Line]:
     if relation.trade:
         gain = rules.trade_gain(state, player, other)
         lines.append((f"Accord commercial : +{gain} or par tour", C_GOLD))
+    if until := intel.vision_until(state, player, other):
+        lines.append((f"Sa vision vous est ouverte : encore {count(until - state.turn, 'tour')}", C_GOLD))
+    if until := intel.vision_until(state, other, player):
+        lines.append((f"Il voit ce que vous voyez : encore {count(until - state.turn, 'tour')}", C_TEXT))
     if rules.is_city_state(state, other):
         return lines + _city_state_lines(state, player, other)
     lines.append(_reputation_line(state, other))
@@ -198,15 +202,24 @@ def exchanges(state, player: int, other: int) -> List[Action]:
 
 
 def intel_offers(state, player: int, other: int) -> List[Action]:
-    """Achat de sa carte ; aucun en guerre."""
+    """Achats de sa carte et de sa vision ; aucun en guerre."""
     if are_hostile(state, player, other):
         return []
-    proposal = Proposal(MAP, player, other)
-    text = "Sa carte"  # rien à vendre : le prix n'a pas de sens
-    if not intel.map_error(state, player, other):
-        text += f" : {rules.intel_price(state, proposal)} or"
-    effect = "Découvrir les tuiles qu'il connaît, sans les voir en direct"
-    return [Action("propose", text, effect, rules.proposal_error(state, proposal), proposal)]
+    result = []
+    for kind, label, effect in (
+        (MAP, "Sa carte", "Découvrir les tuiles qu'il connaît, sans les voir en direct"),
+        (VISION, "Sa vision", f"Voir ce qu'il voit pendant {gc.VISION_TURNS} tours, sauf en cas de guerre"),
+    ):
+        proposal = Proposal(kind, player, other)
+        error = rules.proposal_error(state, proposal)
+        if (kind == MAP and intel.map_error(state, player, other)) or (
+            kind == VISION and intel.vision_error(state, player, other)
+        ):
+            text = label  # rien à vendre : le prix n'a pas de sens
+        else:
+            text = f"{label} : {rules.intel_price(state, proposal)} or"
+        result.append(Action("propose", text, effect, error, proposal))
+    return result
 
 
 def offer_text(state, proposal: Proposal) -> str:
@@ -221,6 +234,9 @@ def offer_text(state, proposal: Proposal) -> str:
         return f"Propose un accord commercial : +{gain} or par tour, {gc.TRADE_OPENING_GOLD} or à l'ouverture"
     if proposal.kind == MAP:
         return f"Propose d'acheter votre carte pour {rules.intel_price(state, proposal)} or"
+    if proposal.kind == VISION:
+        price = rules.intel_price(state, proposal)
+        return f"Propose d'acheter votre vision pendant {gc.VISION_TURNS} tours pour {price} or"
     material = f"{gc.EXCHANGE_LOT} {resource_label(proposal.resource).lower()}"
     verb = "vous vendre" if proposal.selling else "vous acheter"
     return f"Propose de {verb} {material} pour {rules.exchange_price(state, proposal)} or"

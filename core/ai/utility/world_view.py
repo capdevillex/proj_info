@@ -101,6 +101,8 @@ class WorldView:
             for city in state.cities:
                 if city.owner in partners:
                     visible |= self._city_masks(city)[1]
+        for seller in state.diplomacy.sellers(me, state.turn):
+            visible |= state.own_visibility(seller)
         self.visible = visible
         if self.engine is not None:
             self.engine.observe_ruins(me, visible)

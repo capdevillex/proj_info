@@ -2476,8 +2476,8 @@ def _diplomatic_action(game, label):
     return panel.zone_rect(("action", index)).center
 
 
-def maps_are_bought_in_the_panel():
-    """La carte achetée découvre sans montrer."""
+def maps_and_visions_are_bought_in_the_panel():
+    """La carte découvre sans montrer ; la vision montre, puis la guerre la referme."""
     game = _diplomatic_game(met=(1,))
     state, panel = game.state, game.ui.diplomacy.panel
     state.diplomacy.default = Status.NEUTRAL
@@ -2485,7 +2485,7 @@ def maps_are_bought_in_the_panel():
     state.update_fow()
     game.engine.register_ai(SimpleNamespace(kingdom_id=1, answer=lambda *_: None))
     game.engine.refresh_discovery(1)
-    theirs = state.get_kingdom_visibility(1)
+    theirs = state.own_visibility(1)
     game.ui.toggle_diplomacy_panel()
 
     def button(label):
@@ -2495,6 +2495,11 @@ def maps_are_bought_in_the_panel():
 
     game.click(button("Sa carte"))
     assert state.discovered & theirs == theirs and not state.visibility & theirs
+    game.click(button("Sa vision"))
+    assert state.visibility & theirs == theirs
+    assert "Vous voyez" in game.ui.notifications.messages[-1][0]
+    assert game.engine.diplomacy.declare_war(1, 0)
+    assert not state.visibility & theirs
 
 
 def diplomacy_panel_lists_only_met_kingdoms():
@@ -2910,7 +2915,7 @@ SCENARIOS = {
         hotseat_through_the_real_loop,
         diplomacy_panel_lists_only_met_kingdoms,
         diplomacy_panel_acts_and_explains,
-        maps_are_bought_in_the_panel,
+        maps_and_visions_are_bought_in_the_panel,
         diplomacy_panel_fits_every_window,
         diplomacy_panel_blocks_the_map,
         attacking_a_peaceful_kingdom_asks_first,

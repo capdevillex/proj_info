@@ -70,7 +70,7 @@ class Proposal:
     gold: int = 0  # or que donne l'expéditeur
     resource: str = ""  # échange : matériau concerné
     selling: bool = False  # échange : l'expéditeur donne le matériau et reçoit l'or
-    price: int = 0  # échange, carte : or demandé, fixé à l'envoi
+    price: int = 0  # échange, carte, vision : or demandé, fixé à l'envoi
 
 
 def _pair(a: int, b: int) -> Tuple[int, int]:
@@ -95,6 +95,8 @@ class DiplomacyState:
     # (royaume, matériau) -> tour du dernier achat ou de la dernière vente
     bought: Dict[Tuple[int, str], int] = field(default_factory=dict)
     sold: Dict[Tuple[int, str], int] = field(default_factory=dict)
+    # (acheteur, vendeur) -> tour où s'arrête la vision achetée
+    vision: Dict[Tuple[int, int], int] = field(default_factory=dict)
 
     def relation(self, a: int, b: int) -> Relation:
         """Relation de deux royaumes, à ne modifier que par edit()."""
@@ -103,6 +105,10 @@ class DiplomacyState:
     def edit(self, a: int, b: int) -> Relation:
         """Relation enregistrée, que l'appelant peut modifier."""
         return self.relations.setdefault(_pair(a, b), Relation(self.default))
+
+    def sellers(self, buyer: int, turn: int) -> List[int]:
+        """Royaumes dont l'acheteur voit en ce moment tout ce qu'ils voient."""
+        return [b for (a, b), until in self.vision.items() if a == buyer and until > turn]
 
     def knows(self, a: int, b: int) -> bool:
         """Le royaume a a rencontré b, qui ne le sait pas forcément."""
@@ -126,6 +132,7 @@ class DiplomacyState:
             "news": [[kid, [list(entry) for entry in news]] for kid, news in self.news.items()],
             "bought": [[*key, turn] for key, turn in self.bought.items()],
             "sold": [[*key, turn] for key, turn in self.sold.items()],
+            "vision": [[*key, turn] for key, turn in self.vision.items()],
         }
 
     @classmethod
@@ -150,6 +157,7 @@ class DiplomacyState:
             news={kid: [tuple(entry) for entry in news] for kid, news in data["news"]},
             bought={(kid, res): turn for kid, res, turn in data.get("bought", ())},
             sold={(kid, res): turn for kid, res, turn in data.get("sold", ())},
+            vision={(a, b): turn for a, b, turn in data.get("vision", ())},
         )
 
 

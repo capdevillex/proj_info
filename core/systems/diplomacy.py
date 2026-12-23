@@ -45,7 +45,7 @@ from core.systems.victory import Victory
 from world.technology import TECH_TREE
 
 PEACE, ALLIANCE, TRADE, EXCHANGE = "peace", "alliance", "trade", "exchange"
-MAP = "map"  # l'expéditeur achète la carte du destinataire
+MAP, VISION = "map", "vision"  # l'expéditeur achète la carte ou la vision du destinataire
 
 
 class Reply(NamedTuple):
@@ -342,23 +342,25 @@ def _exchange_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
 
 
 def intel_price(state, proposal: Proposal) -> int:
-    """Or demandé pour une carte : celui de l'offre envoyée, sinon le prix du jour."""
-    return proposal.price or intel.map_price(state, proposal.sender, proposal.receiver)
+    """Or demandé pour une carte ou une vision : celui de l'offre envoyée, sinon le prix du jour."""
+    price = intel.map_price if proposal.kind == MAP else intel.vision_price
+    return proposal.price or price(state, proposal.sender, proposal.receiver)
 
 
 def _intel_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
     if status_of(state, a, b) is Status.WAR:
         return "Il faut d'abord faire la paix"
-    if error := intel.map_error(state, a, b):
+    check = intel.map_error if proposal.kind == MAP else intel.vision_error
+    if error := check(state, a, b):
         return error
     price = intel_price(state, proposal)
     return f"Il faut {price} or" if state.player_resources[a]["gold"] < price else None
 
 
-_INTEL = (MAP,)
+_INTEL = (MAP, VISION)
 _TERMS = {
     PEACE: _peace_error, ALLIANCE: _alliance_error, TRADE: _trade_error, EXCHANGE: _exchange_error,
-    MAP: _intel_error,
+    MAP: _intel_error, VISION: _intel_error,
 }
 
 
@@ -474,6 +476,8 @@ class Diplomacy:
         self._data.influence.pop((a, b), None)
         self._data.influence.pop((b, a), None)
         self._data.proposals = [p for p in self._data.proposals if {p.sender, p.receiver} != {a, b}]
+        if any([self._data.vision.pop(key, None) for key in ((a, b), (b, a))]):
+            self._refresh_view()
 
     def _damage_reputation(self, kingdom_id: int, loss: int) -> None:
         self._data.reputation[kingdom_id] = max(gc.REPUTATION_MIN, reputation(self.state, kingdom_id) - loss)
@@ -597,6 +601,8 @@ class Diplomacy:
             self._announce(TRADE, a, b, f"Accord commercial entre {names}", "success")
         elif proposal.kind == MAP:
             self._sell_map(proposal)
+        elif proposal.kind == VISION:
+            self._sell_vision(proposal)
         else:
             self._exchange(proposal)
 
@@ -633,6 +639,31 @@ class Diplomacy:
         self.tell(b, f"{name_of(state, a)} a votre carte", "info")
         if self.on_event is not None:
             self.on_event(MAP, a, b)
+
+    def _sell_vision(self, proposal: Proposal) -> None:
+        a, b, state = proposal.sender, proposal.receiver, self.state
+        self._transfer_gold(a, b, intel_price(state, proposal))
+        self._data.vision[a, b] = state.turn + gc.VISION_TURNS
+        self._refresh_view()
+        self.tell(a, f"Vous voyez ce que voit {name_of(state, b)} pendant {gc.VISION_TURNS} tours", "success")
+        self.tell(b, f"{name_of(state, a)} voit ce que vous voyez pendant {gc.VISION_TURNS} tours", "info")
+        if self.on_event is not None:
+            self.on_event(VISION, a, b)
+
+    def _refresh_view(self) -> None:
+        """La vision achetée a changé : le joueur courant ne voit plus la même chose."""
+        state = self.state
+        if state.current_player in state.human_ids:
+            state.update_fow()
+            self.look(state.current_player, state.visibility)
+
+    def _end_visions(self) -> None:
+        """Oublie les visions qui s'achèvent avec ce tour, ou dont un des deux a disparu."""
+        state = self.state
+        for (a, b), until in list(self._data.vision.items()):
+            if until <= state.turn + 1 or not (in_play(state, a) and in_play(state, b)):
+                del self._data.vision[a, b]
+                self.tell(a, f"Fin de la vision de {name_of(state, b)}", "info")
 
     # ---------- Cités-états ----------
 
@@ -708,6 +739,7 @@ class Diplomacy:
                 change = min(1, -value)
             data.influence[kingdom_id, city_state] = min(gc.INFLUENCE_MAX, value + change)
         self._end_truces()
+        self._end_visions()
         for kingdom in state.kingdoms:
             if kingdom.is_city_state:
                 self._check_protection(kingdom.kingdom_id)
