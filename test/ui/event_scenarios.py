@@ -229,6 +229,30 @@ def revolt_stays_until_appeased():
         assert not game.renderer.events.scenes and not game.renderer.events._frame
 
 
+def _lasts_then_ends(game, kind, sounds):
+    """Un moment fort, une marque sur les villes tant que dure l'événement, puis une petite fin."""
+    calm = _picture(game)
+    _trigger(game, kind)
+    _frames(game, 16, 0.25)
+    assert not game.renderer.events.scenes and game.sounds == sounds
+    assert _picture(game) != calm, f"{kind} : la marque reste"
+    for active in game.state.active_events:
+        active.turns_left = 1
+    events = Events._expire(game.state)
+    game.renderer.clear_cache()
+    game.renderer.events.announce(game.state, events)
+    assert [s.phase for s in game.renderer.events.scenes] == ["outro"]
+    assert _picture(game, 0.5) != calm
+    _frames(game, 10, 0.25)
+    assert not game.renderer.events.scenes and not game.renderer.events._frame
+
+
+def famine_dulls_the_city():
+    """Les terres se ternissent tant que dure la famine."""
+    game = _game()
+    _lasts_then_ends(game, FAMINE, [])
+
+
 def offscreen_effects_wait_to_be_seen():
     """Hors de l'écran, un moment fort attend qu'on y regarde ; la caméra ne bouge pas."""
     game = _game()
@@ -257,6 +281,7 @@ SCENARIOS = {
         storm_passes,
         forest_burns,
         revolt_stays_until_appeased,
+        famine_dulls_the_city,
         offscreen_effects_wait_to_be_seen,
     )
 }

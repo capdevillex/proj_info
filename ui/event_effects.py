@@ -27,6 +27,7 @@ from core.systems.events import (
 )
 from ui import event_art
 from ui.event_brush import Brush, noise
+from ui.event_famine import PAINTERS as FAMINE_PAINTERS
 from ui.event_fire import PAINTERS as FIRE_PAINTERS
 from ui.event_revolt import PAINTERS as REVOLT_PAINTERS
 from ui.event_storm import PAINTERS as STORM_PAINTERS
@@ -55,7 +56,7 @@ class Scene:
 
 
 # (sorte, phase) -> Painter ; chaque module de dessin apporte les siens
-PAINTERS = {**STORM_PAINTERS, **FIRE_PAINTERS, **REVOLT_PAINTERS}
+PAINTERS = {**STORM_PAINTERS, **FIRE_PAINTERS, **REVOLT_PAINTERS, **FAMINE_PAINTERS}
 
 
 class EventEffects:
