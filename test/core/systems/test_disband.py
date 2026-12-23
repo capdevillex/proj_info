@@ -60,7 +60,7 @@ def test_refused_after_acting_or_next_to_an_enemy(engine):
     foreign = engine.spawn_unit(UnitType.SOLDIER, 7, 1)
     assert "contact" in disband_error(state, soldier, 0)
     assert "pas à vous" in disband_error(state, foreign, 0)
-    state.diplomacy.edit(0, 1).status = Status.PEACE
+    state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     assert disband_error(state, soldier, 0) is None
     soldier.has_moved = True
     assert "déjà agi" in disband_error(state, soldier, 0)

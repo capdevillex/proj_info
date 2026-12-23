@@ -367,7 +367,7 @@ class DiplomacyPanel:
         if any(p.sender == kingdom_id for p in self._offers):
             right = draw_glyph(surface, "letter", C_GOLD, midright=(right, face.y + 11)).left - 5
         draw_text(surface, kingdom.name, color, max_width=right - x, midleft=(x, face.y + 11))
-        symbol, tint = STATUS_LOOK[relation.status]
+        symbol, tint = STATUS_LOOK[relation.at(state.turn)]
         y = face.y + 28
         x = draw_glyph(surface, symbol, tint, midleft=(x, y)).right + 5
         label = relation_label(state, self._player, kingdom_id)

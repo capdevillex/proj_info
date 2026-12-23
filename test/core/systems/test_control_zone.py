@@ -238,7 +238,7 @@ def set_status(engine, a, b, status, since=0):
     relation.status, relation.since = status, since
 
 
-@pytest.mark.parametrize("status", [Status.PEACE, Status.ALLIANCE])
+@pytest.mark.parametrize("status", [Status.NEUTRAL, Status.ALLIANCE])
 def test_no_zone_between_kingdoms_at_peace(engine, status):
     """Ni unité ni fort n'arrête un royaume ami, qui les traverse sans s'y arrêter."""
     add_fort(engine, at(3))
@@ -257,8 +257,8 @@ def test_no_zone_between_kingdoms_at_peace(engine, status):
 def test_a_third_kingdom_at_war_keeps_its_zone(engine):
     engine.spawn_unit(UnitType.SOLDIER, at(4), owner=2)
     knight = engine.spawn_unit(UnitType.CAVALRY, at(0, 1), owner=0)
-    set_status(engine, 0, 1, Status.PEACE)
-    set_status(engine, 1, 2, Status.PEACE)
+    set_status(engine, 0, 1, Status.NEUTRAL)
+    set_status(engine, 1, 2, Status.NEUTRAL)
     assert at(5, 1) not in reach(engine, knight)
 
 
@@ -266,7 +266,7 @@ def test_zones_follow_war_and_peace_at_once(engine):
     engine.spawn_unit(UnitType.SOLDIER, at(4), owner=1)
     knight = engine.spawn_unit(UnitType.CAVALRY, at(0, 1), owner=0)
     at_war = reach(engine, knight)
-    set_status(engine, 0, 1, Status.PEACE)
+    set_status(engine, 0, 1, Status.NEUTRAL)
     assert at(5, 1) in reach(engine, knight)
     set_status(engine, 0, 1, Status.WAR, since=engine.state.turn)
     assert reach(engine, knight) == at_war
@@ -286,7 +286,7 @@ def test_peaceful_garrison_does_not_neutralise_a_fort(engine):
 def test_hidden_neighbours_at_peace_are_not_betrayed(engine):
     """Ni l'unité ni la ville cachées d'un royaume ami ne se devinent aux tuiles accessibles."""
     knight = engine.spawn_unit(UnitType.CAVALRY, at(0), owner=0)
-    set_status(engine, 0, 1, Status.PEACE)
+    set_status(engine, 0, 1, Status.NEUTRAL)
     hide_everything_but_own_vision(engine)
     engine.state.discovered = engine.state.visibility | 1 << at(5)
     expected = reach(engine, knight)
@@ -297,7 +297,7 @@ def test_hidden_neighbours_at_peace_are_not_betrayed(engine):
     engine.state.use_ti = False
     plane = engine.spawn_unit(UnitType.PLANE, at(0, 1), owner=2)
     engine.state.kingdom_discovered[2] = 0
-    set_status(engine, 1, 2, Status.PEACE)
+    set_status(engine, 1, 2, Status.NEUTRAL)
     before = reach(engine, plane)
     add_city(engine.state, 1, at(8, 1))
     assert at(8, 1) in before and reach(engine, plane) == before
@@ -314,7 +314,7 @@ def test_plane_lands_beside_what_the_fog_hid(engine):
 
 def test_turning_back_on_a_hidden_obstacle_costs_the_move(engine):
     """Derrière une unité amie, un ennemi caché renvoie au départ : on ne le sonde pas pour rien."""
-    set_status(engine, 0, 2, Status.PEACE)
+    set_status(engine, 0, 2, Status.NEUTRAL)
     for y in (1, 3):  # un couloir : seule la tuile de l'ami mène plus loin
         for x in range(W):
             engine.state.map.tiles[at(x, y)].biome = Biome.WATER

@@ -83,7 +83,7 @@ def test_only_warships_blockade(engine, unit_type):
 def test_only_enemies_blockade(engine):
     close_detour(engine)
     strait(engine, 13)
-    engine.state.diplomacy.edit(0, 1).status = Status.PEACE
+    engine.state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     assert groups(engine) == [[10, 16]]
     engine.state.diplomacy.edit(0, 1).status = Status.WAR
     assert groups(engine) == [[10], [16]]

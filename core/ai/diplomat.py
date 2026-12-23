@@ -5,6 +5,9 @@ Il ne raisonne que sur ce que son royaume a vu : les armées aperçues ces derni
 villes connues. Toutes les IA partagent les mêmes réponses ; leur niveau décide des initiatives
 qu'elles prennent, et leur bellicisme (de 0 à 1) du goût qu'elles ont pour la guerre.
 
+Tous commencent neutres : la guerre se déclare, contre une proie que le rapport de force et le
+voisinage désignent, ou contre un rival près de gagner.
+
 Un royaume qui veut conquérir se fixe une proie et cherche la paix avec les autres : mieux vaut
 gagner une guerre que d'en mener trois. Il n'attaque ensuite de nouveau qu'après la trêve, et
 seulement avec l'avantage, ce qui évite d'alterner guerre et paix sans raison.
@@ -31,6 +34,8 @@ CRUSHING_RATIO = 2.5
 FOCUS_LOYALTY = 0.7  # évite de changer de proie pour un léger avantage
 MIN_WAR_ARMY = 5
 WAR_WILL = -0.3  # envie de paix en dessous de laquelle on déclare la guerre
+URGENCY = 0.3  # un rival près de gagner passe devant des proies plus faciles
+DESPERATE_RATIO = 0.7  # rapport de force qui suffit pour l'arrêter
 CITY_STATE_DISTANCE = 14  # trajet au-delà duquel une cité-état n'est pas une proie
 CITY_STATE_RATIO = 1.5
 CITY_STATE_WAR_TURNS = 15  # siège sans succès après lequel on accepte la paix
@@ -113,6 +118,8 @@ class Diplomat:
     def peace_will(self, state, other: int, gold: int = 0) -> Tuple[float, str]:
         """Envie de faire la paix (positive : accepte) et principale raison de refuser."""
         ratio = self.ratio(state, other)
+        if rules.near_victory(state, other):
+            return -1.0, "Nous ne vous laisserons pas l'emporter"
         if rules.is_city_state(state, other):
             lasted = state.turn - state.diplomacy.relation(self.kingdom_id, other).since
             tired = lasted >= CITY_STATE_WAR_TURNS or ratio < 1
@@ -163,9 +170,11 @@ class Diplomat:
             distance, ratio = self.distance(other), self.ratio(self.state, other)
             if math.isinf(distance):
                 continue
-            if self.belligerence < FOCUS_BELLIGERENCE and ratio < CRUSHING_RATIO:
+            winning = rules.near_victory(self.state, other) is not None
+            if not winning and self.belligerence < FOCUS_BELLIGERENCE and ratio < CRUSHING_RATIO:
                 continue
             score = distance / 10 + 1 / ratio
+            score *= URGENCY if winning else 1
             options.append((score * (FOCUS_LOYALTY if other == self.focus else 1), other))
         self.focus = min(options)[1] if options else None
 
@@ -193,7 +202,11 @@ class Diplomat:
         state, me, prey = self.state, self.kingdom_id, self.focus
         if prey is None or self._wars(state) or self._army() < MIN_WAR_ARMY:
             return
-        if self.ratio(state, prey) <= 1 or self.peace_will(state, prey)[0] > WAR_WILL:
+        if rules.near_victory(state, prey):
+            # Mieux vaut une guerre incertaine que de le laisser gagner
+            if self.ratio(state, prey) < DESPERATE_RATIO:
+                return
+        elif self.ratio(state, prey) <= 1 or self.peace_will(state, prey)[0] > WAR_WILL:
             return
         # Un dernier rival allié empêcherait toute Domination
         if state.diplomacy.relation(me, prey).status is Status.ALLIANCE:

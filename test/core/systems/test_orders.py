@@ -131,7 +131,7 @@ def test_boat_refuses_the_land_and_foreign_units_obey_nobody():
 
 def test_peaceful_city_center_is_refused_but_crossed():
     engine = make_engine(height=1)
-    engine.state.diplomacy.edit(0, 1).status = Status.PEACE
+    engine.state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     add_city(engine.state, 1, at(4))
     soldier = spawn(engine, at(0))
     assert "ville étrangère" in engine.orders.give([soldier], at(4)).error
@@ -234,7 +234,7 @@ def test_attacking_cancels_the_order():
 @pytest.mark.parametrize("city_at, halts", [(at(8), True), (at(8, 4), False)])
 def test_new_war_only_halts_when_it_threatens_the_route(city_at, halts):
     engine = make_engine(height=5)
-    engine.state.diplomacy.edit(0, 1).status = Status.PEACE
+    engine.state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     add_city(engine.state, 1, city_at)
     for x in range(12):  # la route la plus courte passe par la première ligne
         tile = engine.state.map.tiles[at(x)]
@@ -271,7 +271,7 @@ def test_orders_belong_to_their_player():
     engine.state.settled_kingdoms = set()
     add_city(engine.state, 0, at(0, 1))
     add_city(engine.state, 1, at(0, 3))
-    engine.state.diplomacy.edit(0, 1).status = Status.PEACE
+    engine.state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     engine.orders.give([first], at(9))
     assert engine.orders.give([second], at(9, 4)).error  # pas à son tour
     engine.end_turn()

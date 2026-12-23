@@ -5,9 +5,23 @@ Ce module ne contient que les données, gardées dans GameState.diplomacy, et le
 posent les autres systèmes. La principale est are_hostile() : combat, déplacement, capture et
 IA s'en servent tous. Les règles pour changer une relation sont dans core/systems/diplomacy.py.
 
-Deux royaumes sans relation enregistrée sont en guerre. C'est l'état de départ des grands
-royaumes et celui des parties sauvegardées avant la diplomatie ; seules les cités-états d'une
-nouvelle partie commencent en paix avec tous.
+Une paire de royaumes est dans un des cinq états de Status. Voici les seuls passages permis
+(en ligne l'état de départ, en colonne l'état d'arrivée) :
+
+    de \\ vers   Neutre              Guerre           Trêve              Alliance        Protecteur
+    Neutre      -                   déclaration      -                  offre acceptée  protection
+    Guerre      -                   -                paix conclue       -               -
+    Trêve       son échéance        -                -                  offre acceptée  protection
+    Alliance    -                   -                rupture            -               -
+    Protecteur  influence perdue,   -                départ du          -               -
+                autre protecteur                     protecteur
+
+Une alliance, une protection ou une trêve ne passe donc jamais directement à la guerre : il faut
+la rompre puis attendre la fin de la trêve. L'état Protecteur ne concerne qu'un grand royaume
+et une cité-état : le premier est le protecteur, la seconde sa protégée.
+
+Toutes les paires d'une nouvelle partie commencent neutres. Une partie sauvegardée avant l'état
+neutre garde la guerre pour les paires sans relation enregistrée (DiplomacyState.default).
 """
 
 from dataclasses import asdict, dataclass, field
@@ -18,20 +32,31 @@ from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 class Status(Enum):
     """Relation de deux royaumes ; la valeur est le libellé affiché."""
 
+    NEUTRAL = "Neutre"
     WAR = "Guerre"
-    PEACE = "Paix"
+    TRUCE = "Trêve"
     ALLIANCE = "Alliance"
+    PROTECTOR = "Protecteur"
+
+
+ALLIED = (Status.ALLIANCE, Status.PROTECTOR)  # qui se défendent et se ravitaillent
 
 
 @dataclass
 class Relation:
     """Relation, toujours réciproque, entre deux royaumes."""
 
-    status: Status = Status.WAR
+    status: Status = Status.NEUTRAL
     since: int = -1  # tour du dernier changement, -1 avant le début de la partie
-    truce_until: int = 0  # tour avant lequel aucun des deux ne peut durcir la relation
+    truce_until: int = 0  # fin de la trêve, ou de l'engagement d'une alliance
     trade: bool = False  # accord commercial en cours
     last_exchange: int = -1  # tour du dernier échange de matériaux
+
+    def at(self, turn: int) -> Status:
+        """État à un tour donné : une trêve échue laisse les deux royaumes neutres."""
+        if self.status is Status.TRUCE and turn >= self.truce_until:
+            return Status.NEUTRAL
+        return self.status
 
 
 @dataclass
@@ -65,14 +90,15 @@ class DiplomacyState:
     refusals: Dict[Tuple[int, int, str], int] = field(default_factory=dict)
     # Nouvelles qui attendent le tour de chaque joueur humain : (texte, niveau)
     news: Dict[int, List[Tuple[str, str]]] = field(default_factory=dict)
+    default: Status = Status.NEUTRAL  # état des paires sans relation enregistrée
 
     def relation(self, a: int, b: int) -> Relation:
         """Relation de deux royaumes, à ne modifier que par edit()."""
-        return self.relations.get(_pair(a, b)) or Relation()
+        return self.relations.get(_pair(a, b)) or Relation(self.default)
 
     def edit(self, a: int, b: int) -> Relation:
         """Relation enregistrée, que l'appelant peut modifier."""
-        return self.relations.setdefault(_pair(a, b), Relation())
+        return self.relations.setdefault(_pair(a, b), Relation(self.default))
 
     def knows(self, a: int, b: int) -> bool:
         """Le royaume a a rencontré b, qui ne le sait pas forcément."""
@@ -83,6 +109,7 @@ class DiplomacyState:
     def serialize(self) -> dict:
         """Forme compatible avec le JSON."""
         return {
+            "default": self.default.name,
             "relations": [
                 [*pair, {**asdict(r), "status": r.status.name}] for pair, r in self.relations.items()
             ],
@@ -97,12 +124,15 @@ class DiplomacyState:
 
     @classmethod
     def deserialize(cls, data: Optional[dict]) -> "DiplomacyState":
-        """Relit une sauvegarde ; sans données, tous les royaumes sont en guerre."""
+        """Relit une sauvegarde. Sans données, ou d'avant l'état neutre, les paires sans
+        relation enregistrée restent en guerre ; l'ancienne paix devient une trêve."""
         if not data:
-            return cls()
+            return cls(default=Status.WAR)
+        old_names = {"PEACE": "TRUCE"}
         return cls(
+            default=Status[data.get("default", "WAR")],
             relations={
-                (a, b): Relation(**{**r, "status": Status[r["status"]]})
+                (a, b): Relation(**{**r, "status": Status[old_names.get(r["status"], r["status"])]})
                 for a, b, r in data["relations"]
             },
             met={kid: set(others) for kid, others in data["met"]},
@@ -115,13 +145,22 @@ class DiplomacyState:
         )
 
 
+    def upgrade(self, turn: int, city_states: Set[int]) -> None:
+        """Met au goût du jour les relations d'une ancienne partie : une paix dont la trêve est
+        finie devient neutre, et l'alliance avec une cité-état une protection."""
+        for pair, relation in self.relations.items():
+            relation.status = relation.at(turn)
+            if relation.status is Status.ALLIANCE and city_states.intersection(pair):
+                relation.status = Status.PROTECTOR
+
+
 # ---------- Questions des autres systèmes ----------
 
 
 def status_of(state, a: int, b: int) -> Status:
-    """Relation de deux royaumes ; guerre pour un état de test sans diplomatie."""
+    """État de deux royaumes ce tour-ci ; guerre pour un état de test sans diplomatie."""
     diplomacy = getattr(state, "diplomacy", None)
-    return Status.WAR if diplomacy is None else diplomacy.relation(a, b).status
+    return Status.WAR if diplomacy is None else diplomacy.relation(a, b).at(state.turn)
 
 
 def are_hostile(state, a: int, b: int) -> bool:
@@ -131,18 +170,17 @@ def are_hostile(state, a: int, b: int) -> bool:
 
 def are_allied(state, a: int, b: int) -> bool:
     """Indique si deux royaumes sont alliés, ou une cité-état et son protecteur."""
-    return a != b and status_of(state, a, b) is Status.ALLIANCE
+    return a != b and status_of(state, a, b) in ALLIED
 
 
 def friends_of(state, kingdom_id: int) -> FrozenSet[int]:
-    """Royaumes en paix ou alliés avec celui-ci, pour les calculs qui ne reçoivent que la carte."""
-    diplomacy = getattr(state, "diplomacy", None)
-    if diplomacy is None:
+    """Royaumes qui ne sont pas en guerre avec celui-ci, pour les calculs qui ne reçoivent que
+    la carte."""
+    if getattr(state, "diplomacy", None) is None:
         return frozenset()
     return frozenset(
-        b if a == kingdom_id else a
-        for (a, b), relation in diplomacy.relations.items()
-        if kingdom_id in (a, b) and relation.status is not Status.WAR
+        k.kingdom_id for k in state.kingdoms
+        if k.kingdom_id != kingdom_id and not are_hostile(state, kingdom_id, k.kingdom_id)
     )
 
 
@@ -160,7 +198,8 @@ def can_capture(state, kingdom_id: int, owner: int) -> bool:
 
 def closed_centers(state, kingdom_id: int) -> Set[int]:
     """Centres des villes étrangères où les unités d'un royaume n'ont pas le droit de s'arrêter."""
-    if not getattr(getattr(state, "diplomacy", None), "relations", None):
+    diplomacy = getattr(state, "diplomacy", None)
+    if diplomacy is None or (diplomacy.default is Status.WAR and not diplomacy.relations):
         return set()
     return {
         city.center_tile_id for city in state.cities

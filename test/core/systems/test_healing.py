@@ -93,7 +93,7 @@ def test_a_starving_city_or_unpaid_army_gets_nothing(engine):
 def test_allies_share_their_cities(engine):
     guest = wounded(engine, 8)
     assert not planned_healing(engine.state, guest).sheltered
-    engine.state.diplomacy.edit(0, 1).status = Status.PEACE
+    engine.state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     assert not planned_healing(engine.state, guest).sheltered
     engine.state.diplomacy.edit(0, 1).status = Status.ALLIANCE
     assert planned_healing(engine.state, guest).amount > 0

@@ -479,7 +479,7 @@ def a_group_attacks_together():
 
 def a_group_attack_may_declare_war():
     """En paix, la confirmation de guerre suffit ; un allié ne s'attaque pas."""
-    for status in (Status.PEACE, Status.ALLIANCE):
+    for status in (Status.NEUTRAL, Status.ALLIANCE):
         hand, game, done = Hand(), Game(), []
         foe, units = _besiege(game, [UnitType.SOLDIER, UnitType.ARCHER], status)
 
@@ -494,11 +494,11 @@ def a_group_attack_may_declare_war():
                 yield []
                 yield []
                 line = marches.tooltip()[0].lines[0][0]
-                assert ("déclarer la guerre" in line) is (status is Status.PEACE)
+                assert ("déclarer la guerre" in line) is (status is Status.NEUTRAL)
                 assert ("alliance" in line) is (status is Status.ALLIANCE)
             yield from hand.click(hand.pos(foe.tile_id))
             assert foe.hp == foe.BASE_HP and state.diplomacy.relation(0, 1).status is status
-            assert dialog.visible is (status is Status.PEACE)
+            assert dialog.visible is (status is Status.NEUTRAL)
             if dialog.visible:
                 assert dialog._title.startswith("Guerre contre")
                 assert any("2 coups" in text for text, *_ in dialog._lines)

@@ -273,6 +273,8 @@ def load_game(path: str) -> GameState:
         for k in data["kingdoms"]
     ]
 
+    state.diplomacy.upgrade(state.turn, {k.kingdom_id for k in state.kingdoms if k.is_city_state})
+
     # Unités : on les recrée via la factory, en restaurant leur id exact.
     state.units = []
     for tile in state.map.tiles.values():

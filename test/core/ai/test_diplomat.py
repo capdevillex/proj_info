@@ -38,7 +38,7 @@ def engine():
         state.diplomacy.met[owner] = set(range(4)) - {owner}
     state.turn = 30
     for owner in range(3):
-        state.diplomacy.edit(owner, CITY_STATE).status = Status.PEACE
+        state.diplomacy.edit(owner, CITY_STATE).status = Status.NEUTRAL
     return GameEngine(state)
 
 
@@ -96,16 +96,16 @@ def test_traitors_are_not_trusted(engine):
 
 def test_an_alliance_needs_a_common_enemy(engine):
     state = engine.state
-    state.diplomacy.edit(ME, OTHER).status = Status.PEACE
+    state.diplomacy.edit(ME, OTHER).status = Status.NEUTRAL
     diplomat = advise(engine, 0.2)
     assert ask(diplomat, ALLIANCE) is None
-    state.diplomacy.edit(OTHER, THIRD).status = Status.PEACE
+    state.diplomacy.edit(OTHER, THIRD).status = Status.NEUTRAL
     assert "ennemi commun" in ask(diplomat, ALLIANCE)
 
 
 def test_the_prey_gets_no_agreement(engine):
     state = engine.state
-    state.diplomacy.edit(ME, OTHER).status = Status.PEACE
+    state.diplomacy.edit(ME, OTHER).status = Status.NEUTRAL
     raise_army(engine, ME, 3)
     raise_army(engine, THIRD, 6)
     diplomat = advise(engine, 0.8)
@@ -125,7 +125,7 @@ def test_a_conqueror_fights_one_war_at_a_time(engine):
     # En paix avec tous, il attend la fin de la trêve puis attaque sa proie
     for other in (OTHER, THIRD):
         relation = state.diplomacy.edit(ME, other)
-        relation.status, relation.truce_until = Status.PEACE, state.turn + 1
+        relation.status, relation.truce_until = Status.TRUCE, state.turn + 1
     state.diplomacy.edit(ME, CITY_STATE).truce_until = 1000
     conqueror.plan()
     assert not are_hostile(state, ME, OTHER)
@@ -197,7 +197,7 @@ def test_every_ai_leaves_a_kingdom_in_peace_alone(strategy):
     engine.spawn_unit(UnitType.ARCHER, 22, 1)
     engine.spawn_unit(UnitType.SOLDIER, 34, 1)
     relation = state.diplomacy.edit(0, 1)
-    relation.status, relation.truce_until = Status.PEACE, 100
+    relation.status, relation.truce_until = Status.TRUCE, 100
     register_controllers(engine, random.Random(0))
     for _ in range(4):
         engine.end_turn()
@@ -221,7 +221,7 @@ def test_zones_are_forgotten_as_soon_as_peace_is_signed(strategy):
 
     def make_peace():
         assert are_hostile(state, 0, 1)
-        state.diplomacy.edit(0, 1).status = Status.PEACE
+        state.diplomacy.edit(0, 1).status = Status.NEUTRAL
 
     if strategy != "utility":
         ai.diplomat = ai.make_diplomat()
@@ -235,12 +235,13 @@ def test_zones_are_forgotten_as_soon_as_peace_is_signed(strategy):
         assert ai.tactics._enemies == []
 
 
-def test_new_city_states_start_in_peace_with_everyone():
+def test_a_new_game_starts_neutral_for_everyone():
     engine = GameEngine(make_state(make_grid_map(30, 30), ai_kingdoms=1))
+    engine.state.diplomacy.default = Status.NEUTRAL  # comme dans une partie neuve
     engine.spawn_unit(UnitType.SOLDIER, 0, 0)
     created = [k.kingdom_id for k in engine.setup_city_states(2)]
     assert len(created) == 2
     for city_state in created:
         others = [k.kingdom_id for k in engine.state.kingdoms if k.kingdom_id != city_state]
         assert not any(are_hostile(engine.state, city_state, k) for k in others)
-    assert are_hostile(engine.state, 0, 1)
+    assert not are_hostile(engine.state, 0, 1)

@@ -5,7 +5,7 @@ from world.city import City
 from world.unit import UnitType, Soldier, Baby, Artillery
 from core.game_engine import GameEngine
 from core.history import History
-from core.relations import DiplomacyState
+from core.relations import DiplomacyState, Status
 from core.systems.logistics import Logistics
 from helpers import make_linear_map, MockGameState
 
@@ -19,7 +19,7 @@ class EngineState(MockGameState):
         self.turn_order = self.human_ids = [0]
         self.settled_kingdoms = set()
         self.kingdoms = []
-        self.diplomacy = DiplomacyState()
+        self.diplomacy = DiplomacyState(default=Status.WAR)
         self.history = History()
         self.orders = {}
         self.visibility = 0

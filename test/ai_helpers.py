@@ -2,6 +2,7 @@
 from collections import deque
 from unittest.mock import patch
 
+from core.relations import Status
 from core.game_state import GameState
 from helpers import MockMap, make_tile
 from world.biome import Biome
@@ -44,9 +45,13 @@ def make_grid_map(width: int, height: int, water=()) -> GraphMap:
 
 
 def make_state(map_, ai_kingdoms: int = 0, **ai_params) -> GameState:
-    """GameState réel sur map_, avec ai_kingdoms royaumes IA (ids 1, 2, ...)."""
+    """GameState réel sur map_, avec ai_kingdoms royaumes IA (ids 1, 2, ...).
+
+    Les royaumes y sont en guerre, contrairement à une partie neuve : la plupart des tests
+    portent sur le combat et les manœuvres contre un ennemi."""
     with patch("core.game_state.Map", return_value=map_):
         state = GameState(10, 10, 42, 5, False)
+    state.diplomacy.default = Status.WAR
     for kid in range(1, ai_kingdoms + 1):
         state.add_kingdom(
             Kingdom(kid, f"IA {kid}", (0, 0, 0), is_ai=True, ai_params=dict(ai_params))

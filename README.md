@@ -67,7 +67,7 @@ Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, c
 - Avec plusieurs unités sélectionnées, un clic gauche sur une unité étrangère visible prépare une attaque. Au survol : l'ordre des coups, l'état de la cible après eux, la riposte, les pertes prévues et les unités hors de portée.
 - Après **une seule confirmation**, les unités à portée frappent l'une après l'autre : d'abord celles qui ne subiront pas de riposte, puis les moins exposées, enfin celles qui en mourraient, toujours annoncées. Pour en épargner une, retirez-la d'abord avec **Maj + clic**.
 - Les coups cessent dès que la cible tombe, et les autres unités gardent leur attaque. Aucune ne se déplace pour frapper.
-- En paix, la confirmation est celle de la déclaration de guerre. Un allié ne s'attaque pas.
+- Contre un neutre, la confirmation est celle de la déclaration de guerre. Ni un allié ni un royaume en trêve ne s'attaquent.
 
 ## Ruines à explorer
 
@@ -145,7 +145,7 @@ Un écran plein donne le résultat, le type de victoire, le classement des royau
 - Un fort fait de même sur les terres voisines, même sans garnison, pour le royaume qui possède le territoire. De plus, une unité armée ne passe pas d'une tuile qu'il contrôle à une autre : elle contourne la zone, ou entre dans le fort s'il est vide. Tant qu'elle l'occupe, le fort est neutralisé. Une unité sans autre issue passe quand même.
 - Les avions ignorent ces zones. Ni eux ni les colons n'en exercent.
 - Quand une unité est sélectionnée, les tuiles contrôlées par les ennemis visibles portent des points (unité) ou de petites croix (fort), et leur infobulle dit qui les contrôle. Un ennemi caché par le brouillard n'est pas annoncé : il arrête l'unité en chemin.
-- Seuls les royaumes avec qui vous êtes en guerre exercent une zone de contrôle contre vous. En paix, unités et forts se laissent traverser ; une déclaration de guerre rétablit leurs zones aussitôt.
+- Seuls les royaumes avec qui vous êtes en guerre exercent une zone de contrôle contre vous. Hors guerre, unités et forts se laissent traverser ; une déclaration de guerre rétablit leurs zones aussitôt.
 
 ## Traverser la mer
 
@@ -195,13 +195,19 @@ Un écran plein donne le résultat, le type de victoire, le classement des royau
 
 **P**, ou le bouton sous l'indicateur de tour, ouvre l'écran de diplomatie : les royaumes que vous avez rencontrés, votre relation, ce que vous pouvez faire et, sinon, pourquoi.
 
-- **Guerre** : état de départ entre grands royaumes. La paix se négocie après 8 tours de guerre ; 50 or peuvent aider. Déclarer la guerre coûte 15 de réputation, et aucune ville de la victime ne peut être prise ce tour-là. Attaquer un royaume en paix demande d'abord confirmation.
-- **Paix** : trêve de 10 tours. Chacun traverse les unités, les forts et le territoire de l'autre, sans s'arrêter au centre de ses villes ni y bâtir. Les dégâts de zone épargnent ceux avec qui vous n'êtes pas en guerre.
-- **Alliance** : possible après 10 tours de paix, pour 10 tours au moins. Attaquer l'un, c'est attaquer l'autre, et chacun ravitaille les unités de l'autre. La vue n'est pas partagée. La rompre coûte 30 de réputation. À -25, plus aucune IA ne s'engage avec vous ; la réputation remonte de 1 par tour.
-- **Commerce** : en paix, un accord rapporte de l'or à chaque tour aux deux royaumes, contre 20 or perdus si la guerre éclate. Les matériaux s'échangent aussi contre de l'or, par lots de 10.
-- **Cités-états** : en paix avec tous au départ. Dons, commerce et ennemis abattus près d'elles donnent de l'influence : 20 ouvrent le commerce, 60 permettent de les protéger. Le protecteur touche 4 or par tour et se ravitaille chez elles, mais doit les défendre et garder 30 d'influence. En prendre une coûte cher en réputation et fâche les autres.
+Deux royaumes sont dans un des cinq états suivants, affiché partout avec son pictogramme ; une trêve dit aussi le nombre de tours restants.
 
-La victoire par domination exige d'éliminer aussi ses alliés. À plusieurs joueurs, une offre attend le tour de l'autre ; sans réponse, elle est refusée. Une partie sauvegardée avant la diplomatie reprend avec tout le monde en guerre.
+- **Neutre** : l'état de départ de tous. Chacun traverse les unités, les forts et le territoire de l'autre, sans s'arrêter au centre de ses villes ni y bâtir. Les dégâts de zone épargnent ceux avec qui vous n'êtes pas en guerre. Attaquer un neutre demande d'abord confirmation.
+- **Guerre** : la déclarer coûte 15 de réputation, et aucune ville de la victime ne peut être prise ce tour-là. La paix se négocie après 8 tours ; 50 or peuvent aider.
+- **Trêve** : ouverte par une paix, pour 10 tours pendant lesquels la guerre ne peut pas être déclarée ; puis les deux royaumes redeviennent neutres.
+- **Alliance** : possible après 10 tours de paix, pour 10 tours au moins. Attaquer l'un, c'est attaquer l'autre, et chacun ravitaille les unités de l'autre. La vue n'est pas partagée. La rompre coûte 30 de réputation et ouvre une trêve de 5 tours. À -25, plus aucune IA ne s'engage avec vous ; la réputation remonte de 1 par tour.
+- **Protecteur** : propre aux cités-états. Dons, commerce et ennemis abattus près d'elles donnent de l'influence : 20 ouvrent le commerce, 60 permettent de les protéger. Le protecteur touche 4 or par tour et se ravitaille chez elles, mais doit les défendre et garder 30 d'influence, faute de quoi elles redeviennent neutres. En prendre une coûte cher en réputation et fâche les autres.
+
+Les IA déclarent la guerre quand elles y ont intérêt : une armée plus forte, une proie voisine, ou un rival proche de la victoire. L'écran de diplomatie signale un rival qui approche des trois quarts de l'or ou des technologies requis.
+
+**Commerce** : hors guerre, un accord rapporte de l'or à chaque tour aux deux royaumes, contre 20 or perdus si la guerre éclate. Les matériaux s'échangent aussi contre de l'or, par lots de 10.
+
+La victoire par domination exige d'éliminer aussi ses alliés. À plusieurs joueurs, une offre attend le tour de l'autre ; sans réponse, elle est refusée. Une partie sauvegardée avant l'état neutre garde ses guerres ; une paix devient une trêve si sa durée court encore, sinon une neutralité.
 
 ## Crédits graphiques
 

@@ -162,7 +162,7 @@ STEPS = (
     ),
     Step(
         "diplomatie", "Se faire des amis",
-        "{city_state} est une cité-état : en paix avec vous, et sensible aux cadeaux. Avec assez "
+        "{city_state} est une cité-état : neutre envers vous, et sensible aux cadeaux. Avec assez "
         "d'influence, elle commerce, puis se place sous votre protection.",
         goals=(("diplomacy", "Ouvrir la diplomatie : touche P"),
                ("gift", "Faire un don à {city_state}")),

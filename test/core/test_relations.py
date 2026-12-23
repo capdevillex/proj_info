@@ -29,7 +29,7 @@ def test_everyone_is_hostile_by_default(engine):
     assert are_hostile(MockGameState(make_linear_map(2)), 0, 1)  # sans diplomatie
 
 
-@pytest.mark.parametrize("status", [Status.PEACE, Status.ALLIANCE])
+@pytest.mark.parametrize("status", [Status.NEUTRAL, Status.ALLIANCE])
 def test_peace_is_mutual_and_concerns_one_pair(engine, status):
     state = engine.state
     set_status(state, 1, 0, status)
@@ -44,7 +44,7 @@ def test_units_in_peace_let_each_other_through_without_fighting(engine):
     mine = engine.spawn_unit(UnitType.SOLDIER, 0, 0)
     engine.spawn_unit(UnitType.SOLDIER, 1, 1)
     assert 2 not in Movement.get_reachable_tiles(state, mine)
-    set_status(state, 0, 1, Status.PEACE)
+    set_status(state, 0, 1, Status.NEUTRAL)
     assert Movement.get_reachable_tiles(state, mine) >= {2}
     assert 1 not in Movement.get_reachable_tiles(state, mine)
     assert not engine.attack_unit(mine, 1)["success"]
@@ -56,7 +56,7 @@ def test_splash_spares_a_kingdom_in_peace(engine):
     target = engine.spawn_unit(UnitType.SOLDIER, 2, 1)
     bystander = engine.spawn_unit(UnitType.SOLDIER, 3, 2)
     assert [unit for unit, _ in Combat.compute_splash(state, gun, target)] == [bystander]
-    set_status(state, 0, 2, Status.PEACE)
+    set_status(state, 0, 2, Status.NEUTRAL)
     assert Combat.compute_splash(state, gun, target) == []
 
 
@@ -64,7 +64,7 @@ def test_a_city_is_only_entered_during_an_older_war(engine):
     state = engine.state
     add_city(state, 1, 1)
     unit = engine.spawn_unit(UnitType.SOLDIER, 0, 0)
-    set_status(state, 0, 1, Status.PEACE)
+    set_status(state, 0, 1, Status.NEUTRAL)
     assert closed_centers(state, 0) == {1} and closed_centers(state, 1) == set()
     assert not engine.move_unit(unit, 1)
     set_status(state, 0, 1, Status.WAR, since=state.turn)
@@ -88,4 +88,4 @@ def test_serialization_keeps_everything():
     import json
 
     assert DiplomacyState.deserialize(json.loads(json.dumps(diplomacy.serialize()))) == diplomacy
-    assert DiplomacyState.deserialize(None) == DiplomacyState()
+    assert DiplomacyState.deserialize(None) == DiplomacyState(default=Status.WAR)

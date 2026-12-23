@@ -18,7 +18,7 @@ from core.systems.networks import Network, city_networks, network_of
 from core.systems.orders import Orders
 from core.systems.ruins import claim, place_ruins
 from core.systems.unrest import appease_cost, unrest_in
-from core.relations import Status, can_capture
+from core.relations import can_capture
 from core.treasury import MATERIALS
 from core.ai.base_ai import BaseAI
 from core.placement import hop_distances, pick_city_state_tile, too_close_tiles, viable_start_tiles
@@ -1023,7 +1023,7 @@ class GameEngine:
     def setup_city_states(self, count: int) -> List[Kingdom]:
         """Crée des cités-états : royaumes IA dont l'unique ville est déjà fondée et gardée.
 
-        Elles commencent en paix avec tous les royaumes.
+        Comme tous les royaumes, elles commencent neutres.
 
         À appeler après setup_start_units(), car elles sont placées loin des unités et
         des villes existantes. Les contrôleurs sont enregistrés à part.
@@ -1049,8 +1049,6 @@ class GameEngine:
                 ai_params=dict(gc.CITY_STATE_AI_PARAMS),
             )
             self.state.add_kingdom(kingdom)
-            for other in self.state.kingdoms[:-1]:
-                self.state.diplomacy.edit(kingdom.kingdom_id, other.kingdom_id).status = Status.PEACE
             # Sans contrôle : sur une carte exiguë, la place manque pour l'écart entre villes
             self._create_city(self.spawn_unit(UnitType.COLON, tile_id, kingdom.kingdom_id), name)
             self.spawn_unit(UnitType.SOLDIER, tile_id, kingdom.kingdom_id)

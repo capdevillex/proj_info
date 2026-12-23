@@ -41,7 +41,7 @@ def random_engine(rng, size=6):
                                 + [Biome.WATER] * 2)
         if not tile.is_water() and rng.random() < 0.2:
             tile.constructions.append(Road(tile))
-    state.diplomacy.edit(0, 2).status = Status.PEACE
+    state.diplomacy.edit(0, 2).status = Status.NEUTRAL
     land = [t for t in sorted(tiles) if not tiles[t].is_water()]
     rng.shuffle(land)
     fort, peaceful, own, *land = land

@@ -206,14 +206,14 @@ class TestRelations:
         fort = state.map.tiles[center]
         fort.constructions = [Fort(fort)]
         state.use_fow = state.use_ti = False
-        for status in (Status.PEACE, Status.WAR):
+        for status in (Status.NEUTRAL, Status.WAR):
             relation = state.diplomacy.edit(0, 1)
             relation.status, relation.since = status, state.turn
             save_game(state, path)
             loaded = load_game(path)
             assert loaded.diplomacy == state.diplomacy
             zone = ControlZone(loaded, 0)
-            assert zone.forts == ({} if status is Status.PEACE else {center: 1})
+            assert zone.forts == ({} if status is Status.NEUTRAL else {center: 1})
             assert zone.closed == {center}  # en paix, ou au tour même de la déclaration
             assert zone.tiles_held_by_forts() == ControlZone(state, 0).tiles_held_by_forts()
 

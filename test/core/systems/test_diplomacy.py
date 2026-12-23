@@ -43,13 +43,15 @@ def engine():
         game.register_ai(Clerk(owner, {}))
     state.diplomacy.met = {k: set(range(4)) - {k} for k in range(4)}
     state.turn = 20
-    set_status(state, 0, CITY_STATE, Status.PEACE)
+    set_status(state, 0, CITY_STATE, Status.NEUTRAL)
     return game
 
 
 def set_status(state, a, b, status, since=0, truce=0):
     relation = state.diplomacy.edit(a, b)
     relation.status, relation.since, relation.truce_until = status, since, truce
+    if truce and status is Status.NEUTRAL:
+        relation.status = Status.TRUCE
 
 
 def offer(engine, kind, sender=0, receiver=1, **details):
@@ -118,7 +120,7 @@ def test_eliminated_kingdoms_are_out_of_diplomacy(engine):
 def test_alliance_needs_a_long_peace(engine):
     state = engine.state
     assert "paix" in offer(engine, ALLIANCE).text
-    set_status(state, 0, 1, Status.PEACE, since=state.turn)
+    set_status(state, 0, 1, Status.NEUTRAL, since=state.turn)
     assert "Trop tôt" in offer(engine, ALLIANCE).text
     state.turn += gc.ALLIANCE_PEACE_TURNS
     assert offer(engine, ALLIANCE).accepted
@@ -127,7 +129,7 @@ def test_alliance_needs_a_long_peace(engine):
 
 def test_attacking_a_kingdom_brings_its_allies_in(engine):
     state = engine.state
-    for a, b, status in ((0, 1, Status.PEACE), (0, 2, Status.PEACE), (1, 2, Status.ALLIANCE)):
+    for a, b, status in ((0, 1, Status.NEUTRAL), (0, 2, Status.NEUTRAL), (1, 2, Status.ALLIANCE)):
         set_status(state, a, b, status)
     assert engine.diplomacy.declare_war(0, 1)
     assert are_hostile(state, 0, 1) and are_hostile(state, 0, 2) and are_allied(state, 1, 2)
@@ -139,16 +141,16 @@ def test_attacking_a_kingdom_brings_its_allies_in(engine):
 
 def test_the_ally_of_an_ally_is_protected(engine):
     state = engine.state
-    for a, b, status in ((0, 1, Status.PEACE), (0, 2, Status.ALLIANCE), (1, 2, Status.ALLIANCE)):
+    for a, b, status in ((0, 1, Status.NEUTRAL), (0, 2, Status.ALLIANCE), (1, 2, Status.ALLIANCE)):
         set_status(state, a, b, status)
     assert "votre allié" in rules.war_error(state, 0, 1)
-    set_status(state, 0, 2, Status.PEACE, truce=state.turn + 4)
+    set_status(state, 0, 2, Status.NEUTRAL, truce=state.turn + 4)
     assert "trêve" in rules.war_error(state, 0, 1)
 
 
 def test_no_alliance_with_the_enemy_of_an_ally(engine):
     state = engine.state
-    set_status(state, 0, 1, Status.PEACE)
+    set_status(state, 0, 1, Status.NEUTRAL)
     set_status(state, 1, 2, Status.ALLIANCE)
     assert "Guerre entre" in offer(engine, ALLIANCE).text
 
@@ -159,7 +161,7 @@ def test_breaking_an_alliance_is_possible_but_costly(engine):
     assert not engine.diplomacy.break_alliance(0, 1)
     state.turn += 1
     assert engine.diplomacy.break_alliance(0, 1)
-    assert state.diplomacy.relation(0, 1).status is Status.PEACE
+    assert state.diplomacy.relation(0, 1).status is Status.TRUCE
     assert rules.is_distrusted(state, 0) and not rules.is_distrusted(state, 1)
     assert not engine.diplomacy.declare_war(0, 1)
     state.turn += gc.BREAK_TRUCE_TURNS
@@ -168,7 +170,7 @@ def test_breaking_an_alliance_is_possible_but_costly(engine):
 
 def test_allies_supply_each_other(engine):
     state = engine.state
-    set_status(state, 0, 1, Status.PEACE)
+    set_status(state, 0, 1, Status.NEUTRAL)
     assert 8 + W not in Logistics.get_supplied_tiles(state, 0)
     set_status(state, 0, 1, Status.ALLIANCE)
     assert 8 + W in Logistics.get_supplied_tiles(state, 0)
@@ -189,7 +191,7 @@ def test_domination_requires_the_end_of_allies_too(engine):
 
 def test_trade_pays_both_sides_until_war(engine):
     state = engine.state
-    set_status(state, 0, 1, Status.PEACE)
+    set_status(state, 0, 1, Status.NEUTRAL)
     before = gold_change(state, 0)
     assert offer(engine, TRADE).accepted
     assert (gold(engine, 0), gold(engine, 1)) == (70, 70)
@@ -202,7 +204,7 @@ def test_trade_pays_both_sides_until_war(engine):
 
 
 def test_trade_can_be_ended_freely(engine):
-    set_status(engine.state, 0, 1, Status.PEACE)
+    set_status(engine.state, 0, 1, Status.NEUTRAL)
     assert offer(engine, TRADE).accepted
     assert engine.diplomacy.end_trade(1, 0) and not engine.diplomacy.end_trade(1, 0)
     assert rules.reputation(engine.state, 1) == 0
@@ -211,7 +213,7 @@ def test_trade_can_be_ended_freely(engine):
 @pytest.mark.parametrize("selling", [True, False])
 def test_materials_are_exchanged_for_gold(engine, selling):
     state = engine.state
-    set_status(state, 0, 1, Status.PEACE)
+    set_status(state, 0, 1, Status.NEUTRAL)
     seller, buyer = (0, 1) if selling else (1, 0)
     assert "insuffisant" in offer(engine, EXCHANGE, resource="wood", selling=selling).text
     state.player_resources[seller]["wood"] = 15
@@ -223,7 +225,7 @@ def test_materials_are_exchanged_for_gold(engine, selling):
 
 def test_an_exchange_needs_room_and_gold(engine):
     state = engine.state
-    set_status(state, 0, 1, Status.PEACE)
+    set_status(state, 0, 1, Status.NEUTRAL)
     state.player_resources[0]["iron"] = state.player_resources[1]["iron"] = 15
     assert "Place" in offer(engine, EXCHANGE, resource="iron", selling=True).text
     state.player_resources[1].update(iron=0, gold=3)
@@ -273,7 +275,7 @@ def test_a_protector_is_paid_until_neglect(engine):
 def test_a_more_influential_kingdom_takes_the_protection_over(engine):
     state = engine.state
     set_status(state, 0, CITY_STATE, Status.ALLIANCE)
-    set_status(state, 1, CITY_STATE, Status.PEACE)
+    set_status(state, 1, CITY_STATE, Status.NEUTRAL)
     befriend(engine, 0, 60)
     befriend(engine, 1, 69)
     assert not offer(engine, ALLIANCE, 1, CITY_STATE).accepted
@@ -285,7 +287,7 @@ def test_a_more_influential_kingdom_takes_the_protection_over(engine):
 def test_attacking_a_city_state_has_consequences(engine):
     state = engine.state
     set_status(state, 1, CITY_STATE, Status.ALLIANCE)
-    set_status(state, 0, 1, Status.PEACE)
+    set_status(state, 0, 1, Status.NEUTRAL)
     befriend(engine, 0, 50)
     assert engine.diplomacy.declare_war(0, CITY_STATE)
     assert are_hostile(state, 0, 1) and are_hostile(state, 0, CITY_STATE)
@@ -298,7 +300,7 @@ def test_attacking_a_city_state_has_consequences(engine):
 def test_a_city_state_stays_out_of_its_protector_wars(engine):
     state = engine.state
     set_status(state, 1, CITY_STATE, Status.ALLIANCE)
-    set_status(state, 0, 1, Status.PEACE)
+    set_status(state, 0, 1, Status.NEUTRAL)
     assert engine.diplomacy.declare_war(0, 1)
     assert not are_hostile(state, 0, CITY_STATE)
 

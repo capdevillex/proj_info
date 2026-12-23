@@ -445,9 +445,7 @@ class Stage:
         state = self.state
         if marauder(state) is not None:
             return True
-        rival = next((k.kingdom_id for k in state.kingdoms
-                      if k.is_ai and not k.is_city_state
-                      and are_hostile(state, PLAYER, k.kingdom_id)), None)
+        rival = self._hostile_rival()
         if rival is None:
             return False
         tiles = state.map.tiles
@@ -471,6 +469,20 @@ class Stage:
         foe.hp = max(1, round(foe.BASE_HP * _MARAUDER_HP))
         self.engine.diplomacy.look(PLAYER, state.visibility)
         return True
+
+    def _hostile_rival(self) -> Optional[int]:
+        """Grand royaume en guerre avec le joueur ; à défaut, l'un d'eux la lui déclare."""
+        state = self.state
+        rivals = [k.kingdom_id for k in state.kingdoms if k.is_ai and not k.is_city_state]
+        rival = next((k for k in rivals if are_hostile(state, PLAYER, k)), None)
+        if rival is not None:
+            return rival
+        for k in rivals:
+            state.diplomacy.met.setdefault(k, set()).add(PLAYER)
+            if self.engine.diplomacy.declare_war(k, PLAYER):
+                state.diplomacy.met.setdefault(PLAYER, set()).add(k)
+                return k
+        return None
 
     def _zone(self) -> bool:
         return gc.UNIT_CONTROL_ZONE and self._marauder(closest=2)

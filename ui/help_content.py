@@ -75,7 +75,7 @@ _TEXTS = {
         "voisine. Il repart au tour suivant. La terre et l'eau ne se contrôlent pas l'une l'autre.",
         "Un fort fait de même, sans garnison, et interdit en plus de longer son enceinte. Il faut "
         "le contourner, ou l'occuper s'il est vide.",
-        "Les avions ignorent ces zones ; ni eux ni les colons n'en ont. En paix, chacun passe.",
+        "Les avions ignorent ces zones ; ni eux ni les colons n'en ont. Hors guerre, chacun passe.",
     ),
     "Manœuvres": (
         "Plus loin que les tuiles bleues, le clic donne un ordre de marche : l'unité avance aussitôt, "
@@ -134,7 +134,7 @@ _TEXTS = {
         "Défense selon le terrain : {terrain_defense}. Un fort réduit les dégâts de {fort_cut}, "
         "sauf ceux de l'artillerie, qui blesse aussi les voisins de sa cible ({splash}).",
         "Sur l'eau, une troupe attaque et riposte à {embarked} de sa force, sauf un bateau.",
-        "Attaquer un royaume en paix lui déclare la guerre, après confirmation.",
+        "Attaquer un royaume neutre lui déclare la guerre, après confirmation.",
     ),
     "Intendance": (
         "Une unité est ravitaillée à {supply_range} au plus de vos villes, de celles de vos "
@@ -150,8 +150,8 @@ _TEXTS = {
         "l'entretien reste impayé.",
     ),
     "Diplomatie": (
-        "Touche P. Les grands royaumes commencent en guerre ; la paix se négocie après {war_turns}, "
-        "avec une trêve de {truce_turns}.",
+        "Touche P. Tous commencent neutres. La paix se négocie après {war_turns} de guerre et ouvre "
+        "une trêve de {truce_turns}, sans guerre possible, puis on redevient neutre.",
         "Une alliance demande {alliance_turns} de paix. Attaquer l'un, c'est attaquer l'autre.",
         "Déclarer une guerre coûte {war_reputation} de réputation, trahir un allié {betrayal}. À "
         "{distrust}, les IA ne s'engagent plus avec vous.",

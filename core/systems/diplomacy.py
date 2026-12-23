@@ -1,26 +1,28 @@
 """
 Diplomatie : guerre, paix, alliances, commerce et cités-états.
 
-Règles, chiffrées dans config.py :
+Les cinq états et leurs passages permis sont décrits dans core/relations.py. Règles, chiffrées
+dans config.py :
 
-    Guerre      État de départ entre grands royaumes. Déclarer la guerre à un royaume en paix
-                coûte de la réputation et attire ses alliés dans le conflit. Aucune ville de la
-                victime ne peut être prise le tour même. L'attaque d'une unité ne vaut pas
+    Neutre      État de départ de tous. Chacun traverse librement le territoire, les forts et
+                les unités de l'autre, sans zone de contrôle, mais ne s'arrête pas au centre de
+                ses villes et ne bâtit rien chez lui. L'attaque d'une unité ne vaut pas
                 déclaration : il faut déclarer la guerre d'abord.
-    Paix        Se négocie après quelques tours de guerre, avec de l'or si l'on veut, et ouvre
-                une trêve. Chacun traverse librement le territoire, les forts et les unités de
-                l'autre, sans zone de contrôle, mais ne s'arrête pas au centre de ses villes et
-                ne bâtit rien chez lui.
+    Guerre      La déclarer à un royaume neutre coûte de la réputation et attire ses alliés
+                dans le conflit. Aucune ville de la victime ne peut être prise le tour même.
+    Trêve       Une paix se négocie après quelques tours de guerre, avec de l'or si l'on veut.
+                Elle ouvre une trêve pendant laquelle la guerre ne peut pas être déclarée,
+                puis les deux royaumes redeviennent neutres.
     Alliance    Se noue après une assez longue paix. Les alliés se défendent (attaquer l'un, c'est
                 attaquer l'autre) et ravitaillent leurs unités. Ils ne partagent pas leur vue, et
                 l'un n'est pas entraîné dans une guerre que l'autre déclare. La rompre coûte
-                cher en réputation et ramène à la paix.
+                cher en réputation et ouvre une courte trêve.
     Commerce    Un accord rapporte de l'or à chaque tour aux deux signataires, contre des frais
                 d'ouverture perdus si la guerre éclate. Les matériaux s'échangent aussi par lots.
-    Cité-état   Commence en paix avec tous. Dons, accord commercial et ennemis abattus près d'elle
-                donnent de l'influence ; assez d'influence permet d'en devenir le protecteur, qui
-                touche un tribut et se ravitaille chez elle. L'attaquer, c'est entrer en guerre
-                avec son protecteur. Elle reste neutre dans les guerres de celui-ci.
+    Cité-état   Dons, accord commercial et ennemis abattus près d'elle donnent de l'influence ;
+                assez d'influence permet d'en devenir le protecteur, qui touche un tribut et se
+                ravitaille chez elle. L'attaquer, c'est entrer en guerre avec son protecteur.
+                Elle reste neutre dans les guerres de celui-ci.
 
 Toute trêve a une fin et une paix ne se signe qu'à deux : la guerre redevient toujours possible,
 donc la Domination aussi, qui exige d'éliminer même ses alliés (voir victory.py).
@@ -34,10 +36,12 @@ from typing import Callable, List, NamedTuple, Optional
 
 from config import GameConfig as gc
 from core.history import WAR
-from core.relations import Proposal, Status, are_allied, are_hostile
+from core.map_size import MapSize
+from core.relations import ALLIED, Proposal, Status, are_allied, are_hostile, status_of
 from core.systems.movement import Movement
 from core.systems.networks import Network, city_networks
 from core.systems.victory import Victory
+from world.technology import TECH_TREE
 
 PEACE, ALLIANCE, TRADE, EXCHANGE = "peace", "alliance", "trade", "exchange"
 
@@ -110,6 +114,23 @@ def influence(state, kingdom_id: int, city_state: int) -> int:
     return state.diplomacy.influence.get((kingdom_id, city_state), 0)
 
 
+def near_victory(state, kingdom_id: int) -> Optional[str]:
+    """Victoire dont un grand royaume s'approche (« richesse » ou « technologie »), ou None.
+
+    C'est une rumeur que tous ceux qui le connaissent entendent : le joueur la lit dans l'écran
+    de diplomatie, et les IA en tiennent compte.
+    """
+    kingdom = state.get_kingdom(kingdom_id)
+    if kingdom is None or kingdom.is_city_state:
+        return None
+    if len(kingdom.researched) >= gc.VICTORY_RUMOR_SHARE * len(TECH_TREE):
+        return "technologie"
+    gold = state.player_resources[kingdom_id].get("gold", 0)
+    if gold >= gc.VICTORY_RUMOR_SHARE * MapSize.of(state.map).wealth_goal:
+        return "richesse"
+    return None
+
+
 def trade_gain(state, a: int, b: int) -> int:
     """Or que rapporte à chacun, par tour, un accord commercial entre deux royaumes."""
     smallest = min(len(state.get_cities_by_owner(a)), len(state.get_cities_by_owner(b)))
@@ -126,7 +147,7 @@ def income(state, kingdom_id: int) -> int:
             continue
         if relation.trade:
             total += trade_gain(state, kingdom_id, other)
-        if kingdom.is_city_state and relation.status is Status.ALLIANCE and in_play(state, other):
+        if relation.status is Status.PROTECTOR and kingdom.is_city_state and in_play(state, other):
             total += gc.CITY_STATE_TRIBUTE
     return total
 
@@ -140,28 +161,31 @@ def contact_error(state, a: int, b: int) -> Optional[str]:
 
 def war_error(state, a: int, b: int) -> Optional[str]:
     """Raison pour laquelle a ne peut pas déclarer la guerre à b, ou None."""
-    relation = state.diplomacy.relation(a, b)
+    status = status_of(state, a, b)
     if error := contact_error(state, a, b):
         return error
-    if relation.status is Status.WAR:
+    if status is Status.WAR:
         return "Vous êtes déjà en guerre"
-    if relation.status is Status.ALLIANCE:
+    if status is Status.ALLIANCE:
         return "Rompez d'abord l'alliance"
-    if state.turn < relation.truce_until:
-        return f"Trêve jusqu'au tour {relation.truce_until}"
+    if status is Status.PROTECTOR:
+        return "Quittez d'abord le protectorat"
+    if status is Status.TRUCE:
+        return f"Trêve jusqu'au tour {state.diplomacy.relation(a, b).truce_until}"
     for ally in defenders_of(state, b):
-        link = state.diplomacy.relation(a, ally)
-        if link.status is Status.ALLIANCE:
+        link = status_of(state, a, ally)
+        if link is Status.ALLIANCE:
             return f"Défendu par {name_of(state, ally)}, votre allié"
-        if link.status is Status.PEACE and state.turn < link.truce_until:
-            return f"Défendu par {known_name(state, a, ally)} : trêve jusqu'au tour {link.truce_until}"
+        if link is Status.TRUCE:
+            until = state.diplomacy.relation(a, ally).truce_until
+            return f"Défendu par {known_name(state, a, ally)} : trêve jusqu'au tour {until}"
     return None
 
 
 def break_error(state, a: int, b: int) -> Optional[str]:
     """Raison pour laquelle a ne peut pas rompre son alliance avec b, ou None."""
     relation = state.diplomacy.relation(a, b)
-    if relation.status is not Status.ALLIANCE:
+    if relation.status not in ALLIED:
         return "Vous n'êtes pas alliés"
     if state.turn < relation.truce_until:
         return f"Engagement jusqu'au tour {relation.truce_until}"
@@ -225,7 +249,7 @@ def _peace_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
 
 def _alliance_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
     relation = state.diplomacy.relation(a, b)
-    if relation.status is Status.ALLIANCE:
+    if relation.status in ALLIED:
         return "Vous êtes déjà alliés"
     if relation.status is Status.WAR:
         return "Il faut d'abord faire la paix"
@@ -344,7 +368,7 @@ class Diplomacy:
     def _introduce(self, kingdom_id: int, other: int) -> None:
         if not self._data.knows(kingdom_id, other):
             self._data.met.setdefault(kingdom_id, set()).add(other)
-            status = self._data.relation(kingdom_id, other).status
+            status = status_of(self.state, kingdom_id, other)
             self.tell(
                 kingdom_id, f"Rencontre : {name_of(self.state, other)} ({status.value.lower()})", "info"
             )
@@ -419,12 +443,10 @@ class Diplomacy:
         self._data.influence[kingdom_id, city_state] = max(-gc.INFLUENCE_MAX, min(gc.INFLUENCE_MAX, value))
 
     def break_alliance(self, a: int, b: int) -> bool:
-        """Rompt une alliance, ou une protection : retour à la paix, avec une courte trêve."""
+        """Rompt une alliance, ou une protection : une courte trêve s'ensuit."""
         if break_error(self.state, a, b) is not None:
             return False
-        relation = self._data.edit(a, b)
-        relation.status, relation.since = Status.PEACE, self.state.turn
-        relation.truce_until = self.state.turn + gc.BREAK_TRUCE_TURNS
+        self._set_status(a, b, Status.TRUCE, gc.BREAK_TRUCE_TURNS)
         if is_city_state(self.state, b):
             self._add_influence(a, b, -gc.INFLUENCE_AGGRESSION_LOSS)
         else:
@@ -510,7 +532,7 @@ class Diplomacy:
         self._introduce(b, a)
         self._transfer_gold(a, b, proposal.gold)
         if proposal.kind == PEACE:
-            self._set_status(a, b, Status.PEACE, gc.TRUCE_TURNS)
+            self._set_status(a, b, Status.TRUCE, gc.TRUCE_TURNS)
             self._announce(PEACE, a, b, f"Paix entre {names}", "success")
         elif proposal.kind == ALLIANCE and is_city_state(state, b):
             self._protect(a, b)
@@ -566,9 +588,9 @@ class Diplomacy:
         """Fait d'un royaume le protecteur d'une cité-état, à la place du précédent."""
         state, former = self.state, protector_of(self.state, city_state)
         if former is not None:
-            self._set_status(former, city_state, Status.PEACE, 0)
+            self._set_status(former, city_state, Status.NEUTRAL, 0)
             self.tell(former, f"{name_of(state, city_state)} se choisit un autre protecteur", "danger")
-        self._set_status(a, city_state, Status.ALLIANCE, 0)
+        self._set_status(a, city_state, Status.PROTECTOR, 0)
         self._announce(
             "protect", a, city_state,
             f"Protecteur de {name_of(state, city_state)} : {name_of(state, a)}", "success",
@@ -621,17 +643,29 @@ class Diplomacy:
             else:
                 change = min(1, -value)
             data.influence[kingdom_id, city_state] = min(gc.INFLUENCE_MAX, value + change)
+        self._end_truces()
         for kingdom in state.kingdoms:
             if kingdom.is_city_state:
                 self._check_protection(kingdom.kingdom_id)
             else:
                 self._transfer_gold(None, kingdom.kingdom_id, income(state, kingdom.kingdom_id))
 
+    def _end_truces(self) -> None:
+        """Les trêves qui s'achèvent avec ce tour laissent les royaumes neutres."""
+        for (a, b), relation in self._data.relations.items():
+            if relation.status is Status.TRUCE and self.state.turn + 1 >= relation.truce_until:
+                relation.status = Status.NEUTRAL
+                if in_play(self.state, a) and in_play(self.state, b):
+                    self._announce(
+                        "truce_end", a, b,
+                        f"Fin de la trêve entre {name_of(self.state, a)} et {name_of(self.state, b)}",
+                    )
+
     def _check_protection(self, city_state: int) -> None:
         """Une cité-état négligée quitte son protecteur."""
         protector = protector_of(self.state, city_state)
         if protector is not None and influence(self.state, protector, city_state) < gc.INFLUENCE_KEEP:
-            self._set_status(protector, city_state, Status.PEACE, 0)
+            self._set_status(protector, city_state, Status.NEUTRAL, 0)
             self._announce(
                 "protect_end", protector, city_state,
                 f"{name_of(self.state, city_state)} n'est plus sous la protection de "

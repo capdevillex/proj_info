@@ -171,12 +171,12 @@ def test_a_declared_war_brings_its_theme(mixer):
 
     assert not after(0, 1, Status.WAR, -1)
     assert not after(1, 2, Status.WAR, 6)  # entre les autres
-    assert not after(0, 2, Status.PEACE, 6)
+    assert not after(0, 2, Status.NEUTRAL, 6)
     assert after(2, 0, Status.WAR, 6) and mixer.music.fadeouts == 1
     state.turn = 9
     audio.follow(state)
     assert audio.at_war
-    assert not after(2, 0, Status.PEACE, 9)
+    assert not after(2, 0, Status.NEUTRAL, 9)
     after(2, 0, Status.WAR, 9)
     state.turn = 13
     audio.follow(state)

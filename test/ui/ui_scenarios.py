@@ -71,6 +71,17 @@ from world.unit import UnitType
 
 SCREEN_SIZE = (1280, 720)
 main.SAVES = Path(_CONFIG.name) / "saves"  # jamais les vraies sauvegardes
+_setup_game = main._setup_game
+
+
+def _setup_at_war(*args, **kwargs):
+    """Partie neuve où tous sont ennemis, comme le supposent les scénarios de combat."""
+    state, engine = _setup_game(*args, **kwargs)
+    state.diplomacy.default = Status.WAR
+    return state, engine
+
+
+main._setup_game = _setup_at_war
 
 
 class Game:
@@ -79,6 +90,7 @@ class Game:
     def __init__(self):
         self.screen = pygame.display.set_mode(SCREEN_SIZE)
         self.state = GameState(80, 60, seed=3, tile_area=35, log=False)
+        self.state.diplomacy.default = Status.WAR
         self.engine = GameEngine(self.state)
         self.engine.setup_start_units()
         self.camera = Camera()
@@ -1289,7 +1301,7 @@ def diplomacy_is_heard():
     heard = []
     player.play = lambda name, gain=1.0: heard.append(name)
     ui.audio, ui.notifications.on_push = player, player.announce
-    state.diplomacy.edit(0, 1).status = Status.PEACE
+    state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     ui.diplomacy.ask_war(0, 1)
     assert not player.at_war and not heard
     ui.diplomacy.dialog.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
@@ -2523,7 +2535,7 @@ def diplomacy_panel_acts_and_explains():
             pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=button.rect.center))
         assert not dialog.visible and are_hostile(state, 0, 1) is confirm
 
-    state.diplomacy.edit(0, 3).status = Status.PEACE
+    state.diplomacy.edit(0, 3).status = Status.NEUTRAL
     game.click(_diplomacy_zone(game, "select", 3))
     game.click(_diplomatic_action(game, "Donner 25 or"))
     assert state.diplomacy.influence[0, 3] == gc.GIFT_INFLUENCE
@@ -2540,7 +2552,7 @@ def diplomacy_panel_fits_every_window():
     for kingdom in state.kingdoms:
         kingdom.name = f"Saint-Empire de Constantinople {kingdom.kingdom_id}"
     state.diplomacy.edit(0, 2).status = Status.ALLIANCE
-    state.diplomacy.edit(0, 3).status = Status.PEACE
+    state.diplomacy.edit(0, 3).status = Status.NEUTRAL
     state.diplomacy.proposals = [Proposal("peace", 1, 0, gold=50)]
     written, original = [], module.draw_text
 
@@ -2607,7 +2619,7 @@ def diplomacy_panel_blocks_the_map():
     ui.toggle_research_panel()
     assert ui.research_panel.visible and not panel.visible
     ui.toggle_research_panel()
-    game.state.diplomacy.edit(0, 1).status = Status.PEACE
+    game.state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     ui.diplomacy.ask_war(0, 1)
     assert ui.diplomacy.dialog.visible and ui.is_mouse_over_ui(outside)
     for event in (pygame.event.Event(pygame.MOUSEWHEEL, y=1), *_key(pygame.K_SPACE)):
@@ -2625,7 +2637,7 @@ def attacking_a_peaceful_kingdom_asks_first():
                 if not state.map.tiles[n].is_water() and not state.map.tiles[n].units)
     mine = game.engine.spawn_unit(UnitType.SOLDIER, tile.id, 0)
     other = game.engine.spawn_unit(UnitType.SOLDIER, near, 1)
-    state.diplomacy.edit(0, 1).status = Status.PEACE
+    state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     seen, managers = [], []
 
     def watch(ui):
@@ -2684,12 +2696,14 @@ def tooltips_tell_the_relation():
     ui.selected_unit = game.engine.spawn_unit(UnitType.SOLDIER, near, 0)
     ui.hovered_tile = tile
     assert unit is not None
-    for status in Status:
-        state.diplomacy.edit(0, 1).status = status
+    for status in (Status.NEUTRAL, Status.WAR, Status.TRUCE, Status.ALLIANCE):
+        relation = state.diplomacy.edit(0, 1)
+        relation.status, relation.truce_until = status, state.turn + 3
+        label = f"{status.value.lower()} (3 tours)" if status is Status.TRUCE else status.value.lower()
         ui.attackable_tiles = set()
         sections = ui._tooltip_sections((600, 300))
         texts = [text for section in sections for text, _ in section.lines]
-        assert texts.count(f"Relation : {status.value.lower()}") == 2
+        assert texts.count(f"Relation : {label}") == 2
         assert ("Il faudrait déclarer la guerre" in texts) is (status is not Status.WAR)
 
 
@@ -2699,7 +2713,7 @@ def zones_follow_the_relations():
     state, tiles = game.state, game.state.map.tiles
     knight, foe = _facing_a_soldier(game)
     around = tiles[foe.tile_id].neighbors
-    state.diplomacy.edit(0, 1).status = Status.PEACE
+    state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     game.engine.spawn_unit(UnitType.SOLDIER, max(around - {min(around)}), 0)  # il voit l'ennemi
     seen, managers = [], []
 
@@ -2761,7 +2775,7 @@ def right_click_never_declares_war():
     near = next(t for t in site.neighbors if not tiles[t].is_water() and not tiles[t].units)
     guest = game.engine.spawn_unit(UnitType.SOLDIER, site.id, 1)
     mine = game.engine.spawn_unit(UnitType.SOLDIER, near, 0)
-    state.diplomacy.edit(0, 1).status = Status.PEACE
+    state.diplomacy.edit(0, 1).status = Status.NEUTRAL
     seen, managers = [], []
 
     def watch(ui):

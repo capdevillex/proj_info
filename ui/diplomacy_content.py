@@ -7,19 +7,22 @@ infobulles ; les règles viennent de core/systems/diplomacy.py.
 from typing import List, NamedTuple, Optional, Tuple
 
 from config import GameConfig as gc
-from core.relations import Proposal, Status, are_hostile, status_of
+from core.relations import ALLIED, Proposal, Status, are_hostile, status_of
 from core.systems import diplomacy as rules
 from core.systems.diplomacy import ALLIANCE, EXCHANGE, PEACE, TRADE
 from ui.labels import resource_label
+from ui.rule_values import count
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_DIM
 
 Line = Tuple[str, tuple]  # (texte, couleur)
 
 # Relation -> (pictogramme, couleur) ; le libellé l'accompagne toujours
 STATUS_LOOK = {
+    Status.NEUTRAL: ("neutral", C_TEXT),
     Status.WAR: ("swords", C_RED),
-    Status.PEACE: ("peace", C_BLUE_ACC),
+    Status.TRUCE: ("peace", C_BLUE_ACC),
     Status.ALLIANCE: ("shield", C_GREEN),
+    Status.PROTECTOR: ("crown", C_GREEN),
 }
 
 
@@ -36,18 +39,28 @@ class Action(NamedTuple):
     proposal: Optional[Proposal] = None
 
 
+def truce_left(state, a: int, b: int) -> int:
+    """Tours de trêve qui restent entre deux royaumes, 0 hors trêve."""
+    if status_of(state, a, b) is not Status.TRUCE:
+        return 0
+    return state.diplomacy.relation(a, b).truce_until - state.turn
+
+
 def relation_label(state, player: int, other: int) -> str:
-    """« Guerre », « Paix », « Alliance », ou « Protectorat » entre une cité-état et son protecteur."""
+    """État de la relation ; une trêve dit aussi le nombre de tours qu'il lui reste."""
     status = status_of(state, player, other)
-    if status is Status.ALLIANCE and rules.is_city_state(state, other):
-        return "Protectorat"
+    if status is Status.TRUCE:
+        return f"{status.value} ({count(truce_left(state, player, other), 'tour')})"
     return status.value
 
 
 def relation_line(state, player: int, other: int) -> Line:
     """Relation d'un royaume avec le joueur, pour une infobulle."""
-    color = STATUS_LOOK[status_of(state, player, other)][1]
-    return f"Relation : {relation_label(state, player, other).lower()}", color
+    status = status_of(state, player, other)
+    text = f"Relation : {relation_label(state, player, other).lower()}"
+    if status is Status.PROTECTOR:
+        text += " (vous la protégez)" if rules.is_city_state(state, other) else " (il vous protège)"
+    return text, STATUS_LOOK[status][1]
 
 
 def owner_color(state, owner: int) -> tuple:
@@ -66,19 +79,23 @@ def _reputation_line(state, kingdom_id: int) -> Line:
 
 def status_lines(state, player: int, other: int) -> List[Line]:
     """Ce que le joueur sait d'un royaume rencontré et de leur relation."""
-    relation = state.diplomacy.relation(player, other)
-    color = STATUS_LOOK[relation.status][1]
+    relation, status = state.diplomacy.relation(player, other), status_of(state, player, other)
+    color = STATUS_LOOK[status][1]
     since = f" depuis le tour {relation.since}" if relation.since > 0 else ""
-    lines = [(f"{relation_label(state, player, other)}{since}", color)]
-    if state.turn < relation.truce_until:
-        kind = "Engagement" if relation.status is Status.ALLIANCE else "Trêve"
-        lines.append((f"{kind} jusqu'au tour {relation.truce_until}", C_TEXT))
+    lines = [(f"{status.value}{since}", color)]
+    if status is Status.TRUCE:
+        left = count(truce_left(state, player, other), "tour")
+        lines.append((f"Pas de guerre possible avant le tour {relation.truce_until} ({left})", C_TEXT))
+    elif status is Status.ALLIANCE and state.turn < relation.truce_until:
+        lines.append((f"Engagement jusqu'au tour {relation.truce_until}", C_TEXT))
     if relation.trade:
         gain = rules.trade_gain(state, player, other)
         lines.append((f"Accord commercial : +{gain} or par tour", C_GOLD))
     if rules.is_city_state(state, other):
         return lines + _city_state_lines(state, player, other)
     lines.append(_reputation_line(state, other))
+    if victory := rules.near_victory(state, other):
+        lines.append((f"Proche de la victoire par la {victory}", C_RED))
     known = state.diplomacy.met.get(player, set()) | {player}
     allies = ["vous" if k == player else rules.name_of(state, k)
               for k in rules.allies_of(state, other) if k in known]
@@ -96,7 +113,7 @@ def _city_state_lines(state, player: int, city_state: int) -> List[Line]:
     if protector is None:
         text = "Indépendante, sans protecteur"
     elif protector == player:
-        text = f"Vous la protégez : gardez {gc.INFLUENCE_KEEP} d'influence"
+        text = f"Vous êtes son protecteur : gardez {gc.INFLUENCE_KEEP} d'influence"
     else:
         text = f"Protégée par {rules.known_name(state, player, protector)}"
     mine = rules.influence(state, player, city_state)
@@ -106,17 +123,17 @@ def _city_state_lines(state, player: int, city_state: int) -> List[Line]:
 
 def actions(state, player: int, other: int) -> List[Action]:
     """Actions qui ont un sens dans la relation actuelle, possibles ou non."""
-    relation = state.diplomacy.relation(player, other)
+    relation, status = state.diplomacy.relation(player, other), status_of(state, player, other)
     city_state = rules.is_city_state(state, other)
 
     def offer(kind: str, label: str, effect: str, gold: int = 0) -> Action:
         proposal = Proposal(kind, player, other, gold=gold)
         return Action("propose", label, effect, rules.proposal_error(state, proposal), proposal)
 
-    if relation.status is Status.WAR:
+    if status is Status.WAR:
         return [
             offer(PEACE, "Proposer la paix",
-                  f"Trêve de {gc.TRUCE_TURNS} tours, passage libre et commerce possible"),
+                  f"Trêve de {gc.TRUCE_TURNS} tours, puis neutralité ; commerce possible"),
             offer(PEACE, f"Paix contre {gc.PEACE_GOLD} or",
                   "Plus convaincant ; versés seulement en cas d'accord",
                   gc.PEACE_GOLD),
@@ -135,11 +152,12 @@ def actions(state, player: int, other: int) -> List[Action]:
     else:
         result.append(offer(TRADE, "Accord commercial",
                             f"+{gain} or par tour chacun, contre {gc.TRADE_OPENING_GOLD} or à l'ouverture"))
-    if relation.status is Status.ALLIANCE:
+    if status in ALLIED:
         loss = (f"{gc.INFLUENCE_AGGRESSION_LOSS} d'influence" if city_state
                 else f"{gc.REPUTATION_BETRAYAL} de réputation")
         result.append(Action("break", "Quitter le protectorat" if city_state else "Rompre l'alliance",
-                             f"Retour à la paix : -{loss}", rules.break_error(state, player, other)))
+                             f"Trêve de {gc.BREAK_TRUCE_TURNS} tours : -{loss}",
+                             rules.break_error(state, player, other)))
         return result
     if city_state:
         effect = f"+{gc.CITY_STATE_TRIBUTE} or par tour et ravitaillement ; qui l'attaque vous attaque"
@@ -189,7 +207,7 @@ def offer_text(state, proposal: Proposal) -> str:
 def war_lines(state, player: int, other: int) -> List[Line]:
     """Conséquences d'une déclaration de guerre, à lire avant de confirmer."""
     name, relation = rules.name_of(state, other), state.diplomacy.relation(player, other)
-    lines = [(f"Vous êtes en paix avec {name}.", C_TEXT)]
+    lines = [(f"Vous êtes neutre envers {name}.", C_TEXT)]
     defenders = [rules.known_name(state, player, k) for k in rules.defenders_of(state, other)]
     if defenders:
         lines.append((f"Vous serez aussi en guerre avec {', '.join(defenders)}.", C_RED))

@@ -128,6 +128,7 @@ class GameConfig:
     VICTORY_WEALTH_GOLD = 5000
     MEDIUM_VICTORY_WEALTH_GOLD = 4000  # sur la carte « Moyenne », où les villes sont moins nombreuses
     VICTORY_WEALTH_TURNS = 10  # tours consécutifs pendant lesquels le conserver
+    VICTORY_RUMOR_SHARE = 0.75  # part des technologies ou de l'or visé qui fait parler d'un rival
 
     # Diplomatie (voir core/systems/diplomacy.py) ; durées en tours
     WAR_MIN_TURNS = 8  # guerre avant de pouvoir négocier la paix
