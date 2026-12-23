@@ -137,6 +137,14 @@ class GameEngine:
         """Poursuit la partie après sa fin, qui ne sera plus signalée."""
         self.state.end_acknowledged = True
 
+    def _check_conquest(self) -> None:
+        """Un joueur qui abat son dernier rival gagne aussitôt, sans avoir à finir son tour.
+
+        Pendant les tours des IA et les marches de fin de tour, c'est la clôture du round qui juge.
+        """
+        if not (self._ai_playing or self._marching):
+            Victory.conquer(self.state)
+
     def _log(self, message: str) -> None:
         """Trace console d'une action, muette pendant les tours IA pour ne pas l'inonder."""
         if not self._ai_playing:
@@ -256,6 +264,7 @@ class GameEngine:
             self._announce(UnitMoved, unit, origin, captured, tuple(path))
             if unit.is_boat:
                 self._check_blockades()
+            self._check_conquest()
         return bool(path)
 
     def remove_unit(self, unit: Unit) -> bool:
@@ -342,6 +351,7 @@ class GameEngine:
                 self.diplomacy.on_kill(attacker.owner, victim)
                 self.remove_unit(victim)  # Tué par les dégâts de zone
 
+        self._check_conquest()
         return result
 
     # ========== ACHATS ==========

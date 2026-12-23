@@ -167,3 +167,17 @@ def test_progress(engine):
     assert progress["wealth"]["ratio"] == 0.5
     assert progress["wealth"]["turns_held"] == 0
     assert progress["wealth"]["turns_target"] == gc.VICTORY_WEALTH_TURNS
+
+
+def test_a_player_wins_as_soon_as_the_last_rival_falls(engine):
+    """La prise de la dernière ville adverse suffit, sans finir le tour."""
+    state = engine.state
+    _raze(state, 1)
+    target = state.get_cities_by_owner(2)[0]
+    beside = next(iter(state.map.tiles[target.center_tile_id].neighbors))
+    soldier = engine.spawn_unit(UnitType.SOLDIER, beside, owner=0)
+    engine.diplomacy.declare_war(0, 2)
+    turn = state.turn
+    assert engine.move_unit(soldier, target.center_tile_id)
+    assert (state.winner, state.victory_type, state.victory_turn) == (0, "domination", turn)
+    assert engine.game_over_pending

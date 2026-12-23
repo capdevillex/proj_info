@@ -160,7 +160,7 @@ _TEXTS = {
     ),
     "Victoires": (
         "Domination : tous les autres grands royaumes sont éliminés, alliés compris. Un royaume "
-        "sans ville ni colon est éliminé.",
+        "sans ville ni colon est éliminé. La victoire est déclarée dès que le dernier tombe.",
         "Technologie : les {tech_count} technologies sont acquises.",
         "Richesse : {wealth_gold} or gardés {wealth_turns} de suite. Seuls beaucoup de villes et "
         "d'entrepôts peuvent les contenir.",

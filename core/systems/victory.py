@@ -99,6 +99,24 @@ class Victory:
         return None
 
     @staticmethod
+    def conquer(state: GameState) -> bool:
+        """Enregistre une Domination acquise en plein tour, sans attendre la fin du round.
+
+        Les autres victoires et les défaites se jugent à la clôture du round (voir update).
+
+        Returns:
+            True si la partie vient de se terminer.
+        """
+        if not Victory.great_kingdoms(state) or state.victory_type is not None:
+            return False
+        result = Victory.check(state)
+        if result is None or result[1] != DOMINATION:
+            return False
+        state.winner, state.victory_type = result
+        state.victory_turn = state.turn
+        return True
+
+    @staticmethod
     def update(state: GameState) -> bool:
         """Clôt un round : met à jour les compteurs, puis enregistre une éventuelle fin.
 

@@ -113,7 +113,7 @@ Partitions, crédits, licences et façon de refaire les fichiers : [audio/README
 3. Revenus de la diplomatie, puis récolte et entretien, réseau par réseau, selon les blocus du moment.
 4. Attrition, puis soins et réparations, là où chaque unité se trouve alors.
 5. Recherche, puis événements et révoltes.
-6. Les unités peuvent de nouveau agir ; victoire et statistiques sont relevées.
+6. Les unités peuvent de nouveau agir ; victoire et statistiques sont relevées. Seule la domination qu'un joueur obtient pendant son tour est déclarée aussitôt, dès la chute du dernier rival.
 7. La sauvegarde automatique se fait en dernier : elle contient toujours un tour entier.
 
 ## Fonder une ville
