@@ -157,3 +157,73 @@ L'IA suit un cycle de vie adaptatif :
 18. **Difficulté par adversaire.** Garder un niveau commun puis autoriser une exception pour chaque grand royaume. Permettre par exemple d’affronter des Barbares difficiles et des Marchands moyens dans la même partie.
 19. **Bilan de fin de partie.** Relever à chaque tour la population, l’or, le nombre de villes et les technologies acquises. Sur les courbes finales, repérer les conquêtes et les découvertes qui ont changé le classement.
 20. **Reprise reproductible.** Sauvegarder l’état des tirages aléatoires de la partie, y compris ceux des événements, des extensions et des IA. Tester deux parties avec les mêmes décisions sur vingt tours, dont une rechargée à mi-parcours, et comparer leurs résultats.
+
+## 13. Trente-six nouvelles pistes inspirées des forums 4X
+
+Les discussions citées donnent des exemples de ce que certains joueurs apprécient ou trouvent frustrant. Les règles et les valeurs ci-dessous sont des propositions pour Imperium Novum, à tester. Les pistes 19 à 24 supposent l’intégration de la diplomatie.
+
+### Exploration et géographie
+
+Des joueurs apprécient les ruines, les quêtes et les découvertes qui changent leur manière de jouer. Les avis sur les canaux sont plus mitigés, surtout quand un port suffit déjà à desservir une ville. [Exploration dans Endless Legend](https://steamcommunity.com/app/289130/discussions/0/613936673347277098/) · [Utilité des canaux sur CivFanatics](https://forums.civfanatics.com/threads/do-you-use-canals.655115/page-2)
+
+1. **Fouilles de ruines.** Immobiliser une unité deux tours sur un site antique pour récupérer des matériaux ou déchiffrer des archives scientifiques. La progression reste sur place si l’unité doit se retirer.
+2. **Pistes d’exploration.** Un relais abandonné donne un indice géographique, par exemple « au-delà du massif, sur la côte nord ». Retrouver la destination révèle un passage ou un mouillage utile tout en préservant le brouillard autour.
+3. **Sauvetages en mer.** Un naufrage déclenche un appel de détresse temporaire. Un bateau qui ramène les rescapés à un port peut y installer des habitants. L’itinéraire de retour rend la mission risquée en temps de guerre.
+4. **Sites naturels à préserver.** Une forêt ancienne procure de la science à une université voisine tant qu’elle reste intacte. La transformer en scierie donne un rendement immédiat en bois et fait perdre cet avantage.
+5. **Expédition de naturalistes.** Faire visiter plusieurs biomes distincts à une même unité, puis la ramener en ville pour publier ses relevés. Récompenser une seule fois chaque collection pour éviter les trajets répétitifs.
+6. **Canal sur un isthme.** Sur une terre large d’une tuile entre deux mers, construire un passage pour les bateaux. Afficher le détour évité avant de payer et conserver la tuile terrestre pour le calcul de distance entre villes.
+
+### Urbanisme et gestion des villes
+
+Sur CivFanatics, les repères servent à mémoriser les plans et à éviter de condamner un bon emplacement. D’autres joueurs apprécient les décisions qui personnalisent un bâtiment au fil de la partie. [Repères de carte](https://forums.civfanatics.com/threads/pinning-districts-on-map.686573/) · [Choix de construction dans Beyond Earth](https://forums.civfanatics.com/threads/mechanics-from-beyond-earth.569530/)
+
+7. **Repères privés.** Poser sur une tuile connue une icône et une note, par exemple « futur port » ou « surveiller le col ». Les repères appartiennent au joueur et disparaissent au passage de main.
+8. **Plan de travaux provisoire.** Placer deux ou trois constructions en aperçu, calculer leur coût cumulé par réseau et montrer les ressources manquantes avant de confirmer les chantiers un par un.
+9. **Bonus de voisinage.** Une université à côté d’une mine peut étudier les minerais et produire davantage de science. Limiter le bonus à une mine par université et le montrer pendant le placement.
+10. **Spécialistes urbains.** Affecter un habitant à la recherche ou à l’artisanat en renonçant à sa contribution fiscale. Afficher côte à côte le gain de production et le manque à gagner en or.
+11. **Budget de construction délégué.** Autoriser une ville à construire automatiquement des fermes sur les gisements alimentaires, dans une enveloppe fixée par le joueur. Suspendre les achats dès qu’ils entameraient une réserve protégée.
+12. **Choix d’orientation des bâtiments.** À la première construction d’un port, choisir pour le royaume entre des quais marchands qui valorisent les échanges et un arsenal qui réduit le coût des bateaux. Appliquer le choix aux ports suivants pour éviter de répéter la décision.
+
+### Économie et recherche
+
+Les discussions sur les économies détaillées valorisent les prix réactifs et la fiscalité tout en soulignant le risque d’opacité. Les avis sur les découvertes accélérées défendent surtout la possibilité de dévier d’un parcours de recherche habituel. [Économies 4X sur Reddit](https://www.reddit.com/r/4Xgaming/comments/18p7orw/4x_games_with_very_deep_economic_systems/) · [Débat sur les inspirations scientifiques](https://forums.civfanatics.com/threads/do-people-actually-like-eurekas-inspirations.632904/)
+
+13. **Marché régional.** Acheter un matériau manquant dans une ville reliée à une cité-État. Son prix monte avec les achats successifs puis redescend progressivement. Afficher le prix total de la commande et limiter les volumes.
+14. **Outillage consommable.** Transformer du bois et du fer en outils pour accélérer une mine ou une ferme pendant une période courte. Montrer le rendement supplémentaire prévu, déduction faite des matériaux investis.
+15. **Fiscalité modulable.** Choisir pour plusieurs tours un taux d’impôt faible, normal ou élevé. Une baisse favorise la croissance des villes, une hausse finance une dépense urgente. Prévoir l’effet sur le trésor et sur le prochain habitant.
+16. **Contrats de livraison.** Négocier avec un partenaire commercial la livraison de quantités fixes pendant plusieurs tours. Prévoir une clause de suspension si une livraison ferait passer le fournisseur sous ses réserves.
+17. **Bourses universitaires.** Financer une équipe de recherche pour quelques tours. Le joueur reçoit un apport de science à l’échéance si l’université reste ouverte. Une fermeture suspend le projet et sa date prévue se décale.
+18. **Découvertes par la pratique.** Réduire une fois le coût de Navigation lors de l’ouverture de la première liaison maritime. Garder la recherche ordinaire accessible aux royaumes enclavés et signaler à l’avance les actions qui accélèrent une découverte.
+
+### Diplomatie et cités-États
+
+Sur CivFanatics, les joueurs citent des cités qu’ils cherchent à protéger pour leurs avantages spécifiques. Dans le débat sur les congrès, un reproche concerne les votes dont la cible se décide après le scrutin. [Services des cités-États](https://forums.civfanatics.com/threads/best-city-state-suzerain-bonus.629292/) · [Votes et résolutions](https://forums.civfanatics.com/threads/world-congress-civ5-vs-civ6.642506/)
+
+19. **Commandes des cités-États.** Après un incendie, une cité propose de l’influence au premier royaume qui lui livre du bois avant la date limite. Ajuster les demandes aux besoins réels de la cité.
+20. **Services régionaux.** Une cité maritime loue une escorte à son protecteur, une cité savante accueille des étudiants. Annoncer le service dès le premier contact pour donner un motif de défendre une cité précise.
+21. **Libération d’une cité conquise.** À la reprise d’une ancienne cité-État, choisir entre l’annexion et le rétablissement de son indépendance. La libération restaure son territoire disponible et donne de l’influence au libérateur une seule fois.
+22. **Sommet régional.** L’hôte propose une résolution précise, par exemple la neutralité d’un détroit pendant huit tours. Montrer la zone, la durée et les conséquences avant de recueillir le vote de chaque participant.
+23. **Accord frontalier.** Deux voisins délimitent une zone où chacun s’engage à suspendre la fondation de villes. Le colon voit la limite et le coût en réputation d’une rupture avant de s’installer.
+24. **Échange de cartes.** Négocier le relevé d’une portion de littoral contre de l’or ou un autre relevé. L’acheteur obtient le relief daté de la région et garde à sa charge la reconnaissance des troupes et des constructions.
+
+### Combat et renseignement
+
+Des joueurs décrivent comment des archers bon marché restent utiles derrière des troupes de première ligne. D’autres apprécient la possibilité de modifier l’équipement d’une unité existante ou d’affecter durablement un espion à une mission. [Formations dans Age of Wonders 4](https://steamcommunity.com/app/1669000/discussions/0/4293692546845209375/) · [Équipement dans Endless Legend](https://steamcommunity.com/app/289130/discussions/0/613936673347277098/) · [Espionnage sur CivFanatics](https://forums.civfanatics.com/threads/espionage-is-not-fun.604124/)
+
+25. **Vétérans.** Après trois combats significatifs, choisir une spécialité permanente, par exemple la défense en forêt ou l’assaut des forts. Limiter chaque unité à une promotion pour contenir l’avantage des armées victorieuses.
+26. **Rééquipement en ville.** Dépenser du fer pour équiper une troupe existante d’un bouclier lourd qui améliore sa défense au prix d’un point de mouvement. Autoriser une seule pièce et afficher les statistiques avant et après.
+27. **Tenir la position.** Renoncer au déplacement restant pour réduire les dégâts de la première attaque subie avant le prochain tour. Montrer la posture à l’adversaire dans la prévision de combat.
+28. **Protection des archers.** Un soldat adjacent peut absorber une partie du premier coup reçu par un archer allié. Afficher les pertes prévues des deux unités et limiter l’intervention à un seul protecteur.
+29. **Repli préparé.** Une cavalerie désigne une tuile de retraite et renonce à attaquer. Si elle est engagée, elle cède sa position après le premier choc. Bloquer son issue annule le repli et donne une utilité à l’encerclement.
+30. **Réseau d’informateurs.** Affecter un agent à une ville étrangère déjà rencontrée pour apprendre périodiquement quels types de troupes y sont recrutés. Le défenseur peut affecter le sien au contre-espionnage et réduire la précision des rapports.
+
+### Identité des royaumes et rythme des parties
+
+Les joueurs citent les peuples dont le style dépend du terrain et les histoires qui émergent de leurs décisions. Certains se lassent des événements répétitifs ou du nombre de villes à administrer. [Civilisations favorites sur CivFanatics](https://forums.civfanatics.com/threads/your-favorite-civilizations-to-play.665387/) · [Choix et événements dans Old World](https://www.reddit.com/r/4Xgaming/comments/1s9jcoi/thoughts_on_old_world/) · [Formats de partie sur r/4Xgaming](https://www.reddit.com/r/4Xgaming/comments/1f6thvn/hows_old_world_compared_to_civ_vi/)
+
+31. **Tradition de départ.** Après avoir découvert les environs de sa capitale, choisir une tradition adaptée au relief. Les navigateurs obtiennent un premier port à coût réduit, les montagnards facilitent le franchissement des cols. Chaque royaume renonce aux autres traditions.
+32. **Gouverneurs itinérants.** Donner au royaume deux spécialistes, l’un capable de limiter les pertes de stockage, l’autre de soutenir une université. Le transfert entre villes prend un tour, ce qui oblige à anticiper les pénuries.
+33. **Conseil issu des décisions passées.** À quelques moments clés, proposer deux conseillers dont les candidatures découlent d’actions du joueur. Après plusieurs sauvetages, un capitaine peut offrir une flotte de secours en échange d’un entretien régulier pendant son mandat.
+34. **Défi de trente tours.** Commencer avec deux villes isolées et une réserve limitée. Fonder une troisième ville puis maintenir les trois dans un même réseau pendant cinq tours consécutifs avant l’échéance.
+35. **Coopération locale.** Deux joueurs humains conservent chacun leur royaume au passage de main. Ils remportent ensemble la partie si chacun protège une cité-État et si les deux cités survivent à une campagne commune.
+36. **Défi de la ville unique.** Limiter le joueur à une ville et lui donner pour objectif de nouer des accords durables avec plusieurs voisins tout en atteignant un palier scientifique. Les conquêtes doivent être libérées ou cédées.

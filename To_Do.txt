@@ -15,6 +15,10 @@ Pistes à arbitrer parmi les 20 propositions d’Idees.md (§ 12)
     Examiner en premier la mémoire du brouillard, le journal de tour et le registre des unités
     Tester les nouvelles règles de gestion et de combat en simulation avant de les retenir
 
+Pistes issues des forums 4X, détaillées et sourcées dans Idees.md (§ 13)
+    Examiner les 36 propositions en commençant par les fouilles, les repères privés,
+    les commandes de cités-États, la posture défensive et le défi de trente tours.
+
 Vérifier en jeu la lisibilité à faible zoom et autour des villes denses
 Vérifier la mise à l’échelle de l’interface sur un écran 4K sous Wayland
 
