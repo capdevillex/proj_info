@@ -2,14 +2,14 @@
 Trajet prévu sur la carte : celui qu'un clic donnerait, ou celui des ordres en cours.
 
 Rien n'est calculé tant que la tuile survolée, la sélection et la partie ne changent pas. Une
-longue recherche s'étale sur plusieurs images, pour ne jamais ralentir la souris.
+longue recherche s'étale sur plusieurs images, pour ne jamais ralentir la souris. Le temps qui
+reste sert à refaire les horaires que la fin du tour devrait sinon refaire d'un coup.
 """
 
 from time import perf_counter
 
 import pygame
 
-from core.systems.orders import turns_left
 from core.systems.routes import Pathfinder
 from ui.fonts import draw_text, text_width
 from ui.glyphs import draw_glyph
@@ -24,6 +24,17 @@ _DOT_GAP = 11  # pixels entre deux points du trajet
 def plural(count: int, noun: str) -> str:
     """« 1 unité », « 3 unités »."""
     return f"{count} {noun}{'s' if count > 1 else ''}"
+
+
+def work(job, seconds: float):
+    """Avance un calcul qui rend la main de temps en temps. Rend (terminé, résultat)."""
+    deadline = perf_counter() + seconds
+    try:
+        while perf_counter() < deadline:
+            next(job)
+    except StopIteration as end:
+        return True, end.value
+    return False, None
 
 
 def draw_label(screen, text: str, pos, area, color=C_TEXT_BRIGHT) -> None:
@@ -45,6 +56,7 @@ class MarchPreview:
 
     def reset(self) -> None:
         self._key = self._finder_key = self._finder = self._job = None
+        self._ahead_key = self._ahead = None  # horaires préparés pour la fin du tour
         self._wait = 0.0
         self.goal = None  # tuile survolée, None pour les ordres en cours
         self.plan = None  # Plan d'un clic sur cette tuile, None tant qu'il n'est pas prêt
@@ -60,26 +72,32 @@ class MarchPreview:
         if key != self._key:
             self._key, self.goal, self.plan, self.routes, self._job = key, goal, None, {}, None
             if units:
-                orders, finder = self._ui.game_engine.orders, self._get_finder(units[0].owner)
-                self._job = (orders.routing(units, finder) if goal is None
-                             else orders.planning(units, goal, finder))
+                orders = self._ui.game_engine.orders
+                if goal is None:
+                    routes = {unit: orders.route(unit) for unit in units}
+                    self.routes = {unit: route for unit, route in routes.items() if route}
+                else:
+                    self._job = orders.planning(units, goal, self._get_finder(units[0].owner))
             self._wait = _GROUP_DELAY if len(units) > 1 and goal is not None else 0.0
         if self._wait > 0:
             self._wait -= dt
         elif self._job is not None:
-            self._work()
+            done, plan = work(self._job, _BUDGET)
+            if done:
+                self._job, self.plan, self.routes = None, plan, plan.routes
+        else:
+            self._work_ahead()
 
-    def _work(self) -> None:
-        deadline = perf_counter() + _BUDGET
-        try:
-            while perf_counter() < deadline:
-                next(self._job)
-        except StopIteration as end:
-            self._job = None
-            if self.goal is None:
-                self.routes = end.value
-            else:
-                self.plan, self.routes = end.value, end.value.routes
+    def _work_ahead(self) -> None:
+        """Prépare la fin du tour quand il n'y a rien d'autre à calculer."""
+        engine = self._ui.game_engine
+        if engine.input_locked:
+            return
+        key = self._ui.renderer.version, engine.state.turn, engine.state.current_player
+        if key != self._ahead_key:
+            self._ahead_key, self._ahead = key, engine.orders.preparing(engine.state.current_player)
+        if self._ahead is not None and work(self._ahead, _BUDGET)[0]:
+            self._ahead = None
 
     def _get_finder(self, owner: int) -> Pathfinder:
         """Recherche de chemins de la situation présente, commune à toutes les tuiles survolées."""
@@ -88,10 +106,20 @@ class MarchPreview:
             self._finder_key, self._finder = key, Pathfinder(self._ui.game_engine.state, owner)
         return self._finder
 
-    def plan_for(self, units, goal: int):
-        """Plan déjà prêt pour ce clic, ou None."""
+    def planning(self, units, goal: int):
+        """Calcul du plan de ce clic, là où l'aperçu en est ; il se poursuit avec work()."""
         key = self._ui.renderer.version, tuple(unit.id for unit in units), goal
-        return self.plan if key == self._key else None
+        if key == self._key and self._job is not None:
+            return self._job
+        plan = self.plan if key == self._key else None
+
+        def planned():
+            if plan is not None:
+                return plan
+            finder = self._get_finder(units[0].owner)
+            return (yield from self._ui.game_engine.orders.planning(units, goal, finder))
+
+        return planned()
 
     def places(self) -> frozenset:
         """Tuiles d'arrivée à mettre en évidence."""
@@ -104,7 +132,9 @@ class MarchPreview:
     @property
     def turns(self) -> int:
         """Tours jusqu'à la dernière arrivée, celui-ci compris."""
-        return max((turns_left(u, route) for u, route in self.routes.items()), default=0)
+        if self.goal is None:
+            return max(map(self._ui.game_engine.orders.turns_left, self.routes), default=0)
+        return max((route.turns for route in self.routes.values()), default=0)
 
     # ---------- Dessin ----------
 
@@ -127,17 +157,18 @@ class MarchPreview:
             self._draw_dots(screen, at[a], at[b], area)
         alone = len(self.routes) == 1
         if alone:
-            [(unit, route)] = self.routes.items()
-            late = not unit.can_move()
-            for number, leg in enumerate(route.legs[:-1], 1 + late):
-                self._draw_stop(screen, at[leg[-1]], str(number))
+            [route] = self.routes.values()
+            first = 1 + self.turns - route.turns
+            stops = {leg[-1]: number for number, leg in enumerate(route.legs[:-1], first)}
+            for tile_id, number in stops.items():  # le dernier tour d'une attente
+                self._draw_stop(screen, self._position(tile_id), str(number))
         for tile_id in self.places():
             self._draw_stop(screen, self._position(tile_id))
         last = max(self.routes.items(), key=lambda pair: pair[1].turns)
         tip = self._position(self._end(*last) if self.goal is None else self.goal)
         text = plural(self.turns, "tour")
         if not alone:
-            text = f"{plural(len(self.routes), 'unité')}, {text} au moins"  # elles se croisent
+            text = f"{plural(len(self.routes), 'unité')}, {text}"
         if area.collidepoint(tip):
             draw_label(screen, text, tip, area)
 

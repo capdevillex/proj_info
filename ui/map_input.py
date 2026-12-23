@@ -55,6 +55,8 @@ class MapMouse:
 
     def handle_event(self, event) -> bool:
         """Suit une entrée. True si elle appartient à un geste et ne doit rien faire d'autre."""
+        if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            self._ui.marches.settle()
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self._press(event.pos)
         elif event.type == pygame.MOUSEMOTION:

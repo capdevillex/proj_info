@@ -35,8 +35,8 @@ class Route(NamedTuple):
     """Trajet vers une tuile."""
 
     legs: Tuple[Tuple[int, ...], ...]  # un tour chacune : tuiles, du départ à la halte
-    cost: float
-    risk: int  # haltes intermédiaires exposées, voir Pathfinder.stop_risks
+    cost: float = 0.0
+    risk: int = 0  # haltes intermédiaires exposées, voir Pathfinder.stop_risks
 
     @property
     def turns(self) -> int:
@@ -58,6 +58,7 @@ class Pathfinder:
         self.state, self.owner, self.tiles = state, owner, state.map.tiles
         self._steps: Dict = {}  # type d'unité -> {tuile: [(voisine, coût)]}
         self._regions: Dict = {}  # type d'unité -> {tuile: numéro de la région reliée}
+        self._origins: Dict = {}  # (type d'unité, points, tuile) -> voir origins()
         self._supplied: Optional[Set[int]] = None
         self.known: Set[int] = set()
         self._obstacles = (frozenset(),) * 4
@@ -70,6 +71,8 @@ class Pathfinder:
         """
         state = self.state
         self._fields: Dict = {}
+        self._outlook: Optional[int] = None
+        self.bonus = kingdom_effect(state, self.owner, "movement_bonus")
         self.zone = zone = ControlZone(state, self.owner)
         before, known_before = self._obstacles, self.known
         known = zone.known
@@ -93,6 +96,7 @@ class Pathfinder:
         changed = {t for old, new in zip(before, self._obstacles) for t in old ^ new}
         if changed or self.known != known_before:
             self._regions.clear()
+            self._origins.clear()
         return changed
 
     def field(self, unit, passing: Collection = ()):
@@ -106,6 +110,13 @@ class Pathfinder:
             self._fields[key] = (FlightField if unit.FLY else Field)(self, unit, passing)
         return self._fields[key]
 
+    def outlook(self, unit) -> int:
+        """Résumé de ce qui peut raccourcir un trajet : terres connues, routes, points de l'unité."""
+        if self._outlook is None:
+            roads = sum(1 << t for t in self.known if Movement.has_road(self.tiles[t]))
+            self._outlook = hash((self.zone.known, roads, self.bonus))
+        return hash((self._outlook, unit.max_distance))
+
     # ---------- Règles ----------
 
     def steps(self, unit_type, tile_id: int) -> list:
@@ -118,6 +129,32 @@ class Pathfinder:
             )
             steps[tile_id] = [(n, cost) for n, cost in costs if cost != math.inf]
         return steps[tile_id]
+
+    def origins(self, unit_type, budget: float, tile_id: int) -> Dict[int, Tuple[float, int]]:
+        """Tuiles d'où l'on arrive ici en un tour : {tuile: (coût, tuile suivante du trajet)}."""
+        key = unit_type, budget, tile_id
+        if key in self._origins:
+            return self._origins[key]
+        tiles, found, done = self.tiles, {tile_id: (0.0, tile_id)}, set()
+        heap = [(0.0, tile_id)]
+        while heap:
+            cost, current = heapq.heappop(heap)
+            if current in done:
+                continue
+            done.add(current)
+            if current != tile_id and current in self.controlled:
+                continue  # on en part, on ne la traverse pas
+            total = cost + Movement.get_tile_cost(tiles[current], unit_type)
+            if total > budget or current in self.blocked:
+                continue
+            for n in tiles[current].neighbors:
+                if (n in self.known and total < found.get(n, (math.inf,))[0]
+                        and not (n in self.by_forts and current in Movement.barred_steps(
+                            self.state.map, n, unit_type, self.zone))):
+                    found[n] = total, current
+                    heapq.heappush(heap, (total, n))
+        self._origins[key] = found
+        return found
 
     def taken(self, unit, passing: Collection = ()) -> Set[int]:
         """Tuiles où l'unité ne peut pas s'arrêter : occupées, ou centres de villes fermées."""
@@ -170,8 +207,7 @@ class Field:
 
     def __init__(self, finder: Pathfinder, unit, passing: Collection = ()):
         self.finder, self.unit = finder, unit
-        bonus = kingdom_effect(finder.state, unit.owner, "movement_bonus")
-        self.budget = self._points(unit) + bonus
+        self.budget = self._points(unit) + finder.bonus
         self.taken = finder.taken(unit, passing)
         self._risk_of = finder.stop_risks(unit)
         self.turns = 0
@@ -179,6 +215,7 @@ class Field:
         # Étapes explorées : (tuile, étape précédente, vrai si un nouveau tour commence ici)
         self._marks: List[tuple] = [(unit.tile_id, None, True)]
         self.reached = {unit.tile_id: (0, 0, 0.0, 0)}  # tuile -> (tours, risque, coût, étape)
+        self._before: Dict[int, List[int]] = {}
 
     @staticmethod
     def _points(unit) -> float:
@@ -222,6 +259,31 @@ class Field:
                 leg = []
             mark = previous
         return Route(tuple(reversed(legs)), cost, risk)
+
+    def before(self, tile_id: int) -> List[int]:
+        """Tuiles atteintes d'où l'unité peut venir ici en un tour, la meilleure d'abord.
+
+        Celle-ci en fait partie : on peut y attendre. À égalité, celle qui a le plus avancé.
+        """
+        if tile_id not in self._before:
+            reached, start, foreign = self.reached, self.unit.tile_id, self.finder.foreign
+            origins = self._origins(tile_id)
+            self._before[tile_id] = sorted(
+                (t for t in origins if t in reached and (t == start or t not in foreign)),
+                key=lambda t: (reached[t][1] + (t != start and self._risk_of(t)),
+                               round(reached[t][2] + origins[t][0], 6), -reached[t][2], t),
+            )
+        return self._before[tile_id]
+
+    def _origins(self, tile_id: int) -> Dict[int, Tuple[float, int]]:
+        return self.finder.origins(self.unit.unit_type, self.budget, tile_id)
+
+    def leg(self, start: int, end: int) -> Tuple[int, ...]:
+        """Trajet d'un tour d'une tuile à une autre, une seule tuile pour une attente."""
+        origins, leg = self._origins(end), [start]
+        while leg[-1] != end:
+            leg.append(origins[leg[-1]][1])
+        return tuple(leg)
 
     def _sources(self) -> list:
         """Départs du tour suivant : (risque, coût, tuile, étape)."""
@@ -313,6 +375,16 @@ class FlightField(Field):
                 if goal not in self.finder.foreign:
                     self._frontier.append(goal)
                 break
+
+    def _origins(self, tile_id: int) -> Dict[int, Tuple[float, int]]:
+        tiles = self.finder.tiles
+        end, found = np.array(tiles[tile_id].center), {}
+        for origin in self.reached:
+            start = np.array(tiles[origin].center)
+            length = float(np.abs(end - start).sum()) / 6
+            if length <= self.budget and self._sees_the_way(start, end):
+                found[origin] = length, tile_id
+        return found
 
     def _sees_the_way(self, start, end) -> bool:
         """Aucune terre inconnue sous une ligne droite."""

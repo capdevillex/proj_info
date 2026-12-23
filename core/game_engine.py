@@ -234,7 +234,6 @@ class GameEngine:
             captured = self._try_capture(unit)
             # Mettre à jour la visibilité après le mouvement
             self.visibility.update(self.state)
-            self.state.update_fow()
             if not self._ai_playing:
                 self.diplomacy.look(self.state.current_player, self.state.visibility)
             self._announce(UnitMoved, unit, origin, captured, tuple(path))

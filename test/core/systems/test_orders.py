@@ -350,7 +350,7 @@ def test_group_gathers_around_the_goal():
     assert len(tiles) == 9 and at(8, 2) in tiles
     # Les neuf places les plus proches : la tuile, ses 4 voisines, puis 4 des 8 suivantes
     assert sorted(engine.state.map.dist(at(8, 2), t) for t in tiles) == [0, 1, 1, 1, 1, 2, 2, 2, 2]
-    assert turns <= plan.turns + 2  # places serrées : la dernière laisse passer les autres
+    assert turns == plan.turns  # durée annoncée, départ compris : le premier end_turn ne joue rien
 
 
 def test_group_crosses_a_corridor_without_jamming():

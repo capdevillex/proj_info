@@ -18,7 +18,7 @@ from ui.button import Button
 from ui.fonts import HEADING, draw_text
 from ui.frames import panel
 from ui.labels import unit_label
-from ui.march_preview import MarchPreview, draw_label, plural
+from ui.march_preview import MarchPreview, draw_label, plural, work
 from ui.palette import (
     C_BORDER_LIT, C_GOLD, C_GREEN, C_PANEL_BG2, C_RED, C_TEXT, C_TEXT_BRIGHT, SHADOW,
 )
@@ -33,6 +33,7 @@ _PAD = 12
 _MARGIN = 12  # écart avec les bords de la carte
 _LINE_H = 19
 _BUTTON_H = 26
+_CLICK_TIME = 0.02  # secondes de calcul par image pour l'ordre qui vient d'être donné
 _UNIT_BOX = 10  # côté de la zone d'une unité que le rectangle doit toucher, en pixels du monde
 
 
@@ -59,6 +60,7 @@ class MarchDesk:
         self.cancel_button = Button(0, 0, 0, _BUTTON_H, "Annuler l'ordre (X)")
         self.resume_button = Button(0, 0, 0, _BUTTON_H, "Reprendre (G)", primary=True)
         self._buttons = []  # ceux du panneau affiché
+        self._sending = None  # ordre donné dont l'horaire n'est pas prêt : (unités, calcul)
 
     @property
     def _state(self):
@@ -70,6 +72,7 @@ class MarchDesk:
 
     def reset(self) -> None:
         """Une autre partie ou un autre joueur : plus rien n'est sélectionné."""
+        self._sending = None
         self.selector.deselect_unit()
         self.preview.reset()
         self._ui.renderer.framed_units = self._ui.renderer.march_tiles = frozenset()
@@ -130,10 +133,32 @@ class MarchDesk:
     # ---------- Ordres ----------
 
     def send(self, tile) -> None:
-        """Envoie la sélection vers une tuile, ou dit pourquoi c'est impossible."""
-        ui, units = self._ui, self.selector.chosen
+        """Envoie la sélection vers une tuile, ou dit pourquoi c'est impossible.
+
+        Si l'aperçu n'est pas prêt, le calcul finit pendant les images suivantes. Rien d'autre ne
+        peut changer la partie d'ici là : settle() le termine avant toute autre entrée.
+        """
+        units = self.selector.chosen
+        self._sending = units, self.preview.planning(units, tile.id)
+        self._go_on_sending(_CLICK_TIME)
+
+    def settle(self) -> None:
+        """Le joueur fait autre chose : l'ordre donné juste avant s'exécute d'abord."""
+        if self._sending is not None:
+            self._go_on_sending(float("inf"))
+
+    def _go_on_sending(self, seconds: float) -> None:
+        units, job = self._sending
+        done, plan = work(job, seconds)
+        if done:
+            self._sending = None
+            self._depart(units, plan)
+
+    def _depart(self, units, plan) -> None:
+        """Fait partir les unités et dit ce qu'il faut savoir."""
+        ui = self._ui
         origins = [unit.tile_id for unit in units]
-        plan = ui.game_engine.orders.give(units, tile.id, self.preview.plan_for(units, tile.id))
+        plan = ui.game_engine.orders.give(units, plan.goal, plan)
         if plan.error:
             ui.audio.play("refuse")
             ui.notifications.push(plan.error, "info")
@@ -179,7 +204,10 @@ class MarchDesk:
         ui.renderer.framed_units = frozenset(
             [*selector.group, *(self.units_in(box) if box else ())]
         )
-        self.preview.follow(self._own_chosen(), self._goal(), dt)
+        if self._sending is not None:
+            self._go_on_sending(_CLICK_TIME)
+        else:
+            self.preview.follow(self._own_chosen(), self._goal(), dt)
         ui.renderer.march_tiles = self.preview.places()
         self._layout()
 
@@ -209,8 +237,7 @@ class MarchDesk:
             lines = [(f"Clic gauche : s'y rendre en {turns}", C_GREEN)]
         else:
             what = f"{count} unités s'y répartissent" if count > 1 else "1 unité s'y rend"
-            # Elles se gênent parfois en chemin, surtout sur l'eau
-            lines = [(f"Clic gauche : {what} en {turns} au moins", C_GREEN)]
+            lines = [(f"Clic gauche : {what} en {turns}", C_GREEN)]
         if plan.left_out:
             verb = "peut" if len(plan.left_out) == 1 else "peuvent"
             lines.append((f"{plural(len(plan.left_out), 'unité')} ne {verb} pas y aller", C_RED))

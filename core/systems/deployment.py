@@ -14,7 +14,7 @@ près selon ce qu'il peut faire.
 """
 
 from collections import Counter
-from typing import Collection, Dict, List, Sequence, Tuple
+from typing import Collection, Dict, List, Sequence
 
 from config import GameConfig as gc
 from core.placement import hop_distances
@@ -163,24 +163,3 @@ def _matching(finder, units, fields, places, rings, goal) -> Dict:
     return {
         unit: places[column] for unit, column in zip(units, chosen) if column < len(places)
     }
-
-
-def deploy(*args) -> Tuple[Dict, list]:
-    """Comme deploying(), d'une traite."""
-    return finish(deploying(*args))
-
-
-def exchange(finder: Pathfinder, units, places: Dict, goal: int, passing: Collection) -> Dict:
-    """Redistribue entre des unités les places qu'elles ont déjà, {unité: tuile}, au mieux."""
-    units, tiles = sorted(units, key=lambda u: u.id), sorted(set(places.values()))
-    fields = [finder.field(unit, passing) for unit in units]
-    for field in fields:
-        field.search(tiles)
-    placed = finish(_matching(finder, units, fields, tiles, dict.fromkeys(tiles, 0), goal))
-    # Une unité momentanément sans chemin garde une place, la sienne si elle est encore libre
-    free = [t for t in tiles if t not in placed.values()]
-    for unit in units:
-        if unit not in placed and free:
-            placed[unit] = places[unit] if places[unit] in free else free[0]
-            free.remove(placed[unit])
-    return placed
