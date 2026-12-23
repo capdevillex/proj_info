@@ -157,7 +157,14 @@ def _warehouse(turn, governor, city, threats) -> bool:
     network = network_of(turn.state, city)
     full = any(network[name] >= _WAREHOUSE_FILL * network.capacity(name)
                for name in ("wood", "stone", "iron", "food"))
-    return full and turn.hand.upgrade(city)
+    if not full:
+        return False
+    needed = sum(v for name, v in city.warehouse_cost.items() if name != "gold")
+    if needed > governor.settings["budget_materials"]:
+        turn.hand.say("info", f"Entrepôt de {city.name} : il faut un budget de {needed} "
+                      "matériaux par tour", city.center_tile_id)
+        return False
+    return turn.hand.upgrade(city)
 
 
 def _roads(turn, governor, city, threats) -> bool:
