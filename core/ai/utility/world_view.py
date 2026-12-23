@@ -151,7 +151,8 @@ class WorldView:
         return [u for u in self.enemies.values() if is_armed(u)]
 
     def army(self) -> list:
-        return [u for u in self.units if is_armed(u)]
+        """Armée de terre et de l'air ; la marine a ses propres tâches (voir core/ai/navy.py)."""
+        return [u for u in self.units if is_armed(u) and not u.is_boat]
 
     def colons(self) -> list:
         return [u for u in self.units if u.unit_type == UnitType.COLON]

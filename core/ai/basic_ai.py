@@ -188,7 +188,8 @@ class BasicAI(BaseAI):
         ]
 
     def own_military(self) -> list:
-        return [u for u in self.get_own_units(self.state) if is_military(u)]
+        """Armée de terre et de l'air ; la marine a ses propres tâches (voir navy.py)."""
+        return [u for u in self.get_own_units(self.state) if is_military(u) and not u.is_boat]
 
     def threats_to(self, city) -> list:
         """Ennemis armés visibles à proximité du territoire d'une ville."""

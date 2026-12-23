@@ -5,6 +5,7 @@ from typing import Optional
 
 from core.ai.base_ai import BaseAI
 from core.ai.diplomat import Diplomat
+from core.ai.navy import play_navy
 from core.ai.unrest import calm_revolt
 from core.ai.utility.economy import Economy
 from core.ai.utility.military import Military
@@ -45,6 +46,8 @@ class UtilityAI(BaseAI):
         self.economy.plan_buildings()  # met en valeur les tuiles tout juste acquises
         self.military.fortify()
         self.military.play()
+        play_navy(engine, self.kingdom_id, self.view.known, self.economy.income - self.economy.upkeep())
+        self.view.refresh()
         for colon in idle:
             self.military.explore(colon)
 

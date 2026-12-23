@@ -162,7 +162,7 @@ class Economy:
         """Intérêt d'une technologie, en or par tour pour le royaume actuel."""
         forces = self.view.army()
         cities, army = len(self.view.cities), len(forces)
-        boats = sum(unit.unit_type == UnitType.BOAT for unit in forces)
+        boats = sum(unit.unit_type == UnitType.BOAT for unit in self.view.units)
         count, w = self._buildings.count, self.weights
         science = Research.science_per_turn(self.view.state, self.view.kingdom_id)
         values = {

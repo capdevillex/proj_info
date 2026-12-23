@@ -20,6 +20,7 @@ from core.ai.basic_ai import THREAT_RADIUS, BasicAI, is_military
 from core.ai.diplomat import ADVANCED, Diplomat
 from core.ai.economy_planning import EconomyMixin
 from core.ai.march_planning import MarchMixin
+from core.ai.navy import play_navy
 from core.ai.strategy import Phase, Situation, adapt_params, choose_technology, phase_of
 from core.ai.tactics import Tactics, power
 from core.ai.unrest import calm_revolt
@@ -85,6 +86,7 @@ class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
         self.manage_constructions()
         self.manage_trade()
         self.manage_units()
+        play_navy(engine, self.kingdom_id, self.known, self.gold_income() - self.upkeep())
 
     def make_diplomat(self) -> Diplomat:
         return Diplomat(self.kingdom_id, self.base_params["aggression"], ADVANCED)
