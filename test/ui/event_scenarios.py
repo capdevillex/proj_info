@@ -206,6 +206,29 @@ def forest_burns():
     assert game.state.map.tiles[event.tile_id].biome == Biome.PLAIN
 
 
+def revolt_stays_until_appeased():
+    """Fourche puis pancartes tant que dure le trouble, drapeau blanc quand on paie."""
+    game = _game()
+    game.renderer.animator.on_sound = None
+    state = game.state
+    state.player_resources[0]["gold"] = 1000
+    calm = _picture(game)
+    for kind, sounds in ((UNREST, []), (REVOLT, ["rattle"])):
+        state.active_events = []
+        state.get_city_by_id(game.city.id).population = 3
+        del game.sounds[:]
+        _trigger(game, kind)
+        _frames(game, 16, 0.25)  # le moment fort passé, la marque reste
+        assert not game.renderer.events.scenes and game.sounds == sounds
+        marked = _picture(game)
+        assert marked != calm and _picture(game, 0.9) != marked, f"{kind} : la marque s'anime"
+        game.ui._appease(game.city)
+        assert not state.active_events
+        assert [s.phase for s in game.renderer.events.scenes] == ["outro"]
+        _frames(game, 10, 0.25)
+        assert not game.renderer.events.scenes and not game.renderer.events._frame
+
+
 def offscreen_effects_wait_to_be_seen():
     """Hors de l'écran, un moment fort attend qu'on y regarde ; la caméra ne bouge pas."""
     game = _game()
@@ -233,6 +256,7 @@ SCENARIOS = {
         marks_come_back_after_loading,
         storm_passes,
         forest_burns,
+        revolt_stays_until_appeased,
         offscreen_effects_wait_to_be_seen,
     )
 }

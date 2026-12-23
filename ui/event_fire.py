@@ -39,7 +39,7 @@ event_art.add("squirrel2", _SQUIRREL,
 
 
 @lru_cache(maxsize=None)
-def _smoke(radius: int):
+def smoke(radius: int):
     """Bouffée de fumée ronde, plus claire en haut."""
     image = pygame.Surface((2 * radius + 1, 2 * radius + 1), pygame.SRCALPHA)
     pygame.draw.circle(image, (58, 52, 56), (radius, radius), radius)
@@ -119,7 +119,7 @@ def _sky(brush, scene, t):
             radius = 2 + int(age * 4)
             x = cx + (noise(i, 7) - 0.5) * 16 + age * 9
             y = cy - 6 - age * 24
-            brush.draw(_smoke(radius), f"smoke{radius}", x, y, 0.62 * (1 - age))
+            brush.draw(smoke(radius), f"smoke{radius}", x, y, 0.62 * (1 - age))
     for i in range(_EMBERS):
         born = noise(i, 8) * 2.0
         age = (t - born) / 0.7
