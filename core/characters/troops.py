@@ -2,6 +2,7 @@
 
 from typing import Optional, Tuple
 
+from core.ai.relief import relieve
 from core.characters.model import LIMITS
 from core.systems.forecast import gold_change
 from world.unit import UNIT_CLASS_MAP, UnitType
@@ -49,3 +50,14 @@ def affordable_upkeep(turn, character, unit_type: UnitType, urgent: bool) -> boo
     if gold_change(state, character.owner) - upkeep >= 0:
         return True
     return urgent and state.player_resources[character.owner]["gold"] >= _EMERGENCY_GOLD
+
+
+def deliver(turn, character, units, cities=None) -> set:
+    """Lance ses unités contre ceux qui occupent ces villes, même à perte : au tour de
+    l'occupant, la ville serait prise. Rend les unités employées."""
+    view = turn.view
+    return relieve(
+        turn.state, turn.hand, character.owner, units, view.reach, view.move,
+        lambda unit, tile_id: view.step(unit, view.field([tile_id], unit.unit_type)),
+        view.refresh, cities,
+    )

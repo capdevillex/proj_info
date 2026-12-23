@@ -461,3 +461,44 @@ def test_general_survives_taking_the_city_with_his_first_unit():
     play(engine, 2)  # il l'occupe, puis la prend au tour suivant
     assert turn_errors == []
     assert engine.state.cities[1].owner == 0
+
+
+# ---------- Villes occupées ----------
+
+
+def occupy(engine, city):
+    """Un soldat ennemi, blessé, tient le centre de la ville."""
+    foe = engine.spawn_unit(UnitType.SOLDIER, city.center_tile_id, 1)
+    foe.hp = 1
+    engine._occupy(city, 1)
+    return foe
+
+
+@pytest.mark.parametrize("post", ["governor", "general"])
+def test_an_occupied_city_is_delivered_before_its_fall(post):
+    engine = make_engine()
+    city = home_of(engine)
+    soldier = engine.spawn_unit(UnitType.SOLDIER, city.center_tile_id + 1, 0)
+    character = add(engine, post)
+    if post == "governor":
+        engine.characters.appoint_city(character.id, city, 0)
+        character.units = [soldier.id]
+        character.settings["recruit"] = FORBIDDEN
+    else:
+        engine.characters.appoint_group(character.id, [soldier], 0)
+    foe = occupy(engine, city)
+    play(engine)
+    assert foe not in engine.state.units and city.owner == 0
+
+
+def test_a_general_stays_in_the_city_he_occupies():
+    engine = make_engine()
+    enemy = engine.state.cities[1]
+    chief, units = group(engine, [enemy.center_tile_id - 1])
+    engine.characters.set_mission(chief.id, COMBAT, 0)
+    chief.settings.update(supply_turns=8)
+    play(engine)
+    assert units[0].tile_id == enemy.center_tile_id
+    engine.characters.set_mission(chief.id, "defense", 0)
+    play(engine)
+    assert enemy.owner == 0

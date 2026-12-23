@@ -10,7 +10,7 @@ import math
 
 from config import GameConfig as gc
 from core.characters.model import ATTACK, COMBAT, DEFENSE, EXPLORE, FLEE, FORBIDDEN, LIMITS, PATROL
-from core.characters.troops import affordable_upkeep, strength, wanted_type
+from core.characters.troops import affordable_upkeep, deliver, strength, wanted_type
 from core.relations import are_hostile
 from core.systems.healing import healing_places
 from core.systems.logistics import Logistics
@@ -46,6 +46,11 @@ def play(turn, leader) -> None:
     free = [u for u in group if turn.state.orders.get(u.id) is None and u.can_move()]
     free = _hold_sieges(turn, leader, free)
     free = _care(turn, leader, free, supply)
+    if mission != EXPLORE and leader.settings["posture"] != FLEE:
+        view.limit = None
+        used = deliver(turn, leader, free)
+        view.limit = supply[0]
+        free = [u for u in free if u.id not in used and u in turn.state.units]
 
     if mission == EXPLORE:
         _explore(turn, leader, free, anchor)

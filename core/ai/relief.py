@@ -4,7 +4,7 @@ Délivrance des villes occupées, commune aux IA : abattre l'occupant avant qu'i
 Une IA voit toujours le centre de ses propres villes : elle ne lit rien qu'elle ne voie.
 """
 
-from typing import Callable, Set
+from typing import Callable, Optional, Set
 
 from core.occupation import occupier
 from core.placement import hop_distances
@@ -16,7 +16,7 @@ RELIEF_RADIUS = 8  # tuiles au-delà desquelles une unité ne peut plus rien pou
 
 def relieve(
     state, engine, kingdom_id: int, units: list, reach: Callable, move: Callable,
-    approach: Callable, refresh: Callable[[], None],
+    approach: Callable, refresh: Callable[[], None], cities: Optional[list] = None,
 ) -> Set[int]:
     """Envoie des unités contre ceux qui occupent les villes du royaume.
 
@@ -26,6 +26,7 @@ def relieve(
         move: (unité, tuile) la déplace.
         approach: (unité, tuile) la rapproche d'une tuile trop lointaine.
         refresh: rafraîchit ce que l'IA sait après une attaque.
+        cities: villes à délivrer, toutes celles du royaume par défaut.
 
     Returns:
         Identifiants des unités qui ont été employées.
@@ -38,7 +39,7 @@ def relieve(
             state.map, unit, friends
         )
 
-    for city in [c for c in state.cities if c.owner == kingdom_id]:
+    for city in [c for c in (state.cities if cities is None else cities) if c.owner == kingdom_id]:
         if occupier(state, city) is None:
             continue
         distances = hop_distances(state.map, [city.center_tile_id], limit=RELIEF_RADIUS)

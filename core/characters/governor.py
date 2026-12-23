@@ -9,7 +9,8 @@ from config import GameConfig as gc
 from core.ai.local_economy import _shortest_link
 from core.ai.utility.economy import MIN_TILE_VALUE, resource_kind
 from core.characters.model import FORBIDDEN, LIMITS, NEEDS
-from core.characters.troops import affordable_upkeep, strength, wanted_type
+from core.characters.troops import affordable_upkeep, deliver, strength, wanted_type
+from core.occupation import occupier
 from core.placement import resource_level
 from core.systems.movement import Movement
 from core.systems.networks import city_networks, network_of
@@ -100,6 +101,12 @@ def _defend(turn, governor, city, threats) -> None:
     zone = view.near(center, governor.settings["radius"])
     view.limit = lambda unit: zone
     own = [u for u in view.units if u.id in governor.units]
+    occupied = occupier(turn.state, city) is not None
+    if occupied:
+        view.limit = None
+        used = deliver(turn, governor, [u for u in own if u.id not in turn.state.orders], [city])
+        own = [u for u in own if u.id not in used and u in turn.state.units]
+        view.limit = lambda unit: zone
     field = view.field([center])
     for unit in sorted(own, key=lambda u: (field.get(u.tile_id, 10_000), u.id)):
         if threats and military.strike(unit, hold=governor.settings["posture"] != "attack"):
@@ -109,7 +116,11 @@ def _defend(turn, governor, city, threats) -> None:
             view.step(unit, field)
     view.limit = None
     guards = _guards(turn, governor, city)
-    if threats and strength(guards) < strength(threats) * governor.settings["threshold"]:
+    if occupied and occupier(turn.state, city) is None:
+        turn.hand.say("done", f"{city.name} est délivrée", center)
+        return
+    if threats and (occupied
+                    or strength(guards) < strength(threats) * governor.settings["threshold"]):
         turn.ask_help(governor, city, threats)
 
 
