@@ -27,6 +27,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from core.game_state import GameState, TurnPhase
+from core.history import History
 from core.placement import hop_distances
 from core.relations import DiplomacyState
 from core.systems.events import ActiveEvent
@@ -108,6 +109,8 @@ def serialize(state: GameState) -> dict:
         "settled_kingdoms": sorted(state.settled_kingdoms),
         # Événements en cours
         "active_events": [asdict(event) for event in state.active_events],
+        # Courbes et moments marquants
+        "history": state.history.serialize(),
         # Relations entre royaumes
         "diplomacy": state.diplomacy.serialize(),
         # Royaumes (joueur + IA)
@@ -234,6 +237,8 @@ def load_game(path: str) -> GameState:
 
     # Événements en cours
     state.active_events = [ActiveEvent(**event) for event in data.get("active_events", ())]
+
+    state.history = History.deserialize(data.get("history"))
 
     # Relations ; une sauvegarde plus ancienne n'en a pas : tous les royaumes sont en guerre
     state.diplomacy = DiplomacyState.deserialize(data.get("diplomacy"))

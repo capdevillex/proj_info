@@ -2,6 +2,7 @@ from enum import Enum, auto
 from typing import Dict, List, Optional, Set, Tuple
 
 from config import GameConfig as gc
+from core.history import History
 from core.relations import DiplomacyState
 from core.treasury import TreasuryHolder
 from world.biome import Biome
@@ -83,6 +84,9 @@ class GameState(TreasuryHolder):
 
         # Événements à durée en cours (ActiveEvent, voir core/systems/events.py)
         self.active_events: list = []
+
+        # Chiffres de chaque tour, pour les graphiques de fin de partie
+        self.history = History()
 
         # Sélection actuelle (joueur humain)
         self.selected_unit_id = None

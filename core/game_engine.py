@@ -2,6 +2,7 @@ from typing import Callable, Dict, Iterable, List, Optional
 
 from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, UnitSpawned
 from core.game_state import GameState, TurnPhase
+from core.history import CAPTURE
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
 from core.systems.control_zone import ControlZone
 from core.systems.diplomacy import Diplomacy
@@ -562,6 +563,9 @@ class GameEngine:
         print(f"Fin du tour {self.state.turn}")
         print(f"{'='*50}")
 
+        if not self.state.history.curves:
+            self._record_history()  # point de départ des courbes : début de partie ou chargement
+
         # Revenus de la diplomatie, avant l'entretien qu'ils peuvent payer
         self.diplomacy.update()
 
@@ -601,10 +605,18 @@ class GameEngine:
         eliminated = Victory.eliminated_humans(self.state)
         self.last_eliminated = [kid for kid in eliminated if kid not in self._eliminated]
         self._eliminated = eliminated
+        self._record_history()
 
         print(f"\n{'='*50}")
         print(f"Début du tour {self.state.turn}")
         print(f"{'='*50}\n")
+
+    def _record_history(self) -> None:
+        """Relève les chiffres du tour, pour les graphiques de fin de partie."""
+        state = self.state
+        state.history.record(
+            state, [k.kingdom_id for k in state.kingdoms if Victory.is_eliminated(state, k.kingdom_id)]
+        )
 
     def _apply_attrition(self) -> None:
         """Applique l'attrition logistique et retire les unités qui en meurent."""
@@ -638,6 +650,7 @@ class GameEngine:
         selon ses capacités de stockage.
         """
         old_owner = city.owner
+        self.state.history.note(self.state.turn, CAPTURE, new_owner, old_owner, city.name)
         self.diplomacy.on_capture(old_owner, new_owner)
         network_of(self.state, city).balance()
         city.reserves = {}  # les minimums choisis par le perdant n'engagent pas le vainqueur

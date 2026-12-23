@@ -33,6 +33,7 @@ import traceback
 from typing import Callable, List, NamedTuple, Optional
 
 from config import GameConfig as gc
+from core.history import WAR
 from core.relations import Proposal, Status, are_allied, are_hostile
 from core.systems.movement import Movement
 from core.systems.networks import Network, city_networks
@@ -396,6 +397,7 @@ class Diplomacy:
         return True
 
     def _open_war(self, a: int, b: int) -> None:
+        self.state.history.note(self.state.turn, WAR, a, b)
         relation = self._data.edit(a, b)
         relation.status, relation.since = Status.WAR, self.state.turn
         relation.truce_until, relation.trade = 0, False
