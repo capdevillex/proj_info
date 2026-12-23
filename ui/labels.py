@@ -2,6 +2,8 @@
 
 from functools import lru_cache
 
+from core.map_size import MapSize
+
 BIOME_LABELS = {
     "BLANK": "Vide",
     "WATER": "Eau",
@@ -30,6 +32,8 @@ UNIT_LABELS = {
     "BOAT": "Bateau",
     "ARTILLERY": "Artillerie",
 }
+
+MAP_SIZE_LABELS = {MapSize.MEDIUM: "Moyenne", MapSize.LARGE: "Grande"}
 
 
 def _fallback(name: str) -> str:

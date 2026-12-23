@@ -1,5 +1,6 @@
 """
-Demande de confirmation avant un acte lourd de conséquences, comme une déclaration de guerre.
+Demande de confirmation avant un acte lourd de conséquences, comme une déclaration de guerre
+ou l'abandon de tours non sauvegardés.
 
 Tant qu'elle est ouverte, elle reçoit toutes les entrées : rien n'atteint la partie.
 """
@@ -28,15 +29,17 @@ class ConfirmDialog:
         self.confirm_button = Button(0, 0, *_BUTTON_SIZE, "", primary=True)
         self.cancel_button = Button(0, 0, *_BUTTON_SIZE, "Annuler (Échap)")
         self._title, self._lines, self._on_confirm = "", [], None
+        self._icon = "swords"
 
-    def ask(self, title: str, lines, label: str, on_confirm) -> None:
+    def ask(self, title: str, lines, label: str, on_confirm, icon: str = "swords") -> None:
         """Ouvre la demande ; `on_confirm` est appelée si le joueur accepte.
 
         Args:
             lines: conséquences, sous forme [(texte, couleur)]
             label: ce que dit le bouton qui accepte
+            icon: pictogramme du titre
         """
-        self._title, self._on_confirm = title, on_confirm
+        self._title, self._on_confirm, self._icon = title, on_confirm, icon
         self._lines = [(row, color, i == 0) for text, color in lines
                        for i, row in enumerate(wrap_text(text, _WIDTH - 2 * _PAD - 14, text_width))]
         self.confirm_button.set_text(f"{label} (Entrée)")
@@ -88,7 +91,7 @@ class ConfirmDialog:
         self.layout(screen.get_size())
         panel(screen, self.rect, bg=C_PANEL_BG2, border=C_BORDER_LIT)
         x, y = self.rect.x + _PAD, self.rect.y + 30
-        icon = draw_glyph(screen, "swords", C_GOLD, 2, midleft=(x, y))
+        icon = draw_glyph(screen, self._icon, C_GOLD, 2, midleft=(x, y))
         draw_text(screen, self._title, C_TEXT_BRIGHT, HEADING, self.rect.right - _PAD - icon.right - 10,
                   midleft=(icon.right + 10, y))
         y += 34

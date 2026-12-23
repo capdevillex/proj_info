@@ -20,6 +20,7 @@ from core.new_game import LIMITS, Difficulty, GameSettings, limits
 from ui.backdrop import draw_backdrop
 from ui.button import Button
 from ui.fonts import DISPLAY, HEADING, draw_text
+from ui.labels import MAP_SIZE_LABELS
 from ui.palette import (
     C_BORDER, C_GOLD, C_PANEL_BG, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM,
 )
@@ -35,7 +36,6 @@ DIFFICULTY_LABELS = {
     Difficulty.HARD: "Difficile",
 }
 MAP_SIZE_ROW = "map_size"
-MAP_SIZE_LABELS = {MapSize.MEDIUM: "Moyenne", MapSize.LARGE: "Grande"}
 # Lignes de l'écran : réglage, libellé
 ROWS = (
     ("humans", "Joueurs humains"),
