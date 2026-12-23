@@ -212,8 +212,8 @@ def revolt_fits_every_window():
         for size in WINDOWS:
             screen = pygame.Surface(size)
             ui.update_positions(*size)
-            fixed = [b.rect for b in (ui.diplomacy_button, ui.help_button, ui.quit_button,
-                                      ui.next_turn_button)]
+            fixed = [b.rect for b in (ui.diplomacy_button, ui.victory_button, ui.help_button,
+                                      ui.quit_button, ui.next_turn_button)]
             assert screen.get_rect().contains(ui.unrest_button.rect)
             assert ui.unrest_button.rect.collidelist([*fixed, ui._turn_indicator_rect()]) == -1
             ui.city_panel.open(city)

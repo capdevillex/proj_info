@@ -164,6 +164,7 @@ _TEXTS = {
         "par tour, tant que l'influence reste à {influence_keep}.",
     ),
     "Victoires": (
+        "Touche V : où vous en êtes de chacune, et ce que vous savez de vos rivaux.",
         "Domination : tous les autres grands royaumes sont éliminés, alliés compris. Un royaume "
         "sans ville ni colon est éliminé. La victoire est déclarée dès que le dernier tombe.",
         "Technologie : les {tech_count} technologies sont acquises.",

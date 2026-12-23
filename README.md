@@ -34,6 +34,7 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 | **Espace** | finir le tour |
 | **Échap** | fermer, annuler, puis menu pause |
 | **T**, **I**, **P**, **H** | recherche, inventaires, diplomatie, aide |
+| **V** | suivi des victoires |
 | **X**, **G** | annuler un ordre de marche, repartir après une halte |
 | **Suppr** | démobiliser la sélection |
 | **B** | bilan, une fois la partie finie |
@@ -123,6 +124,15 @@ Partitions, crédits, licences et façon de refaire les fichiers : [audio/README
 5. Recherche, puis événements et révoltes.
 6. Les unités peuvent de nouveau agir ; victoire et statistiques sont relevées. Seule la domination qu'un joueur obtient pendant son tour est déclarée aussitôt, dès la chute du dernier rival.
 7. La sauvegarde automatique se fait en dernier : elle contient toujours un tour entier.
+
+## Suivi des victoires
+
+**V**, ou le bouton sous celui de la diplomatie, montre où vous en êtes de chaque victoire.
+
+- **Domination** : rivaux éliminés et à éliminer, alliés compris, avec votre relation. Un rival proche de la richesse ou de la technologie est signalé, comme dans l'écran de diplomatie, sans ses chiffres.
+- **Technologie** : technologies acquises sur le total de l'arbre.
+- **Richesse** : or par rapport au seuil de la carte, et tours déjà tenus au-dessus. Le panneau prévient si vos villes ne peuvent pas garder autant d'or.
+- Les rivaux jamais rencontrés sont comptés, sans être nommés, et leur chute éventuelle n'est pas révélée.
 
 ## Fin de partie
 

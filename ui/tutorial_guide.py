@@ -215,7 +215,7 @@ class TutorialGuide:
             self.tutorial.note("selected")
         panels = {
             "inventory": ui.inventory_panel, "diplomacy": ui.diplomacy.panel,
-            "help": ui.help_panel, "research": ui.research_panel,
+            "victory": ui.victory_panel, "help": ui.help_panel, "research": ui.research_panel,
         }
         self._open_panel = next((name for name, panel in panels.items() if panel.visible), None)
         if self._open_panel not in (None, "research"):
@@ -367,7 +367,7 @@ class TutorialGuide:
         ui = self._ui
         rects = [
             ui.next_turn_button.rect, ui.quit_button.rect, ui.help_button.rect,
-            ui.sound_rect, ui.diplomacy_button.rect, ui._turn_indicator_rect(),
+            ui.sound_rect, ui.diplomacy_button.rect, ui.victory_button.rect, ui._turn_indicator_rect(),
         ]
         rects += [p.rect for p in ui.big_panels() if p.visible]
         menu = ui.menu_rect()

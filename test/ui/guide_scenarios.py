@@ -178,7 +178,7 @@ class Pupil:
                            ui.screen_height - gc.STATUS_H)
         assert area.contains(guide.rect), (self.step.id, guide.rect)
         shown = [ui.next_turn_button.rect, ui.quit_button.rect, ui.help_button.rect,
-                 ui.diplomacy_button.rect, ui._turn_indicator_rect(), ui.menu_rect(),
+                 ui.diplomacy_button.rect, ui.victory_button.rect, ui._turn_indicator_rect(), ui.menu_rect(),
                  guide.button_rect(), *(p.rect for p in ui.big_panels() if p.visible)]
         assert guide.rect.collidelist([rect for rect in shown if rect]) == -1, self.step.id
         for tile_id in guide._pointer.tiles:

@@ -7,6 +7,7 @@ Layout :
   - Arbre des technologies, par-dessus la carte (touche T)
   - Inventaires de toutes les villes, par-dessus la carte (touche I)
   - Diplomatie, par-dessus la carte (touche P, ou bouton sous l'indicateur de tour)
+  - Suivi des victoires, par-dessus la carte (touche V, ou bouton sous la diplomatie)
   - Aide, par-dessus la carte (touche H, ou bouton « ? »)
   - Tutoriel, sur la carte (voir ui/tutorial_guide.py)
   - Bouton "Fin du tour" bas droite (grand, bien visible)
@@ -83,6 +84,7 @@ from ui.tooltip_content import (
 from ui.tutorial_guide import TutorialGuide
 from ui.ui_utils import compute_tile_size
 from ui.unrest_content import loss_text, unrest_label, unrest_title
+from ui.victory_panel import VictoryPanel
 from ui.view_mode import (
     ViewMode,
     can_control,
@@ -216,7 +218,10 @@ class UIManager:
         #  Bouton de la diplomatie, sous l'indicateur de tour
         self.diplomacy_button = Button(x=0, y=0, width=200, height=26, text="Diplomatie (P)")
 
-        #  Ville révoltée ou sur le point de l'être, sous la diplomatie ; masqué sinon
+        #  Suivi des victoires, sous la diplomatie
+        self.victory_button = Button(x=0, y=0, width=200, height=26, text="Victoires (V)")
+
+        #  Ville révoltée ou sur le point de l'être, sous les victoires ; masqué sinon
         self.unrest_button = Button(x=0, y=0, width=200, height=40)
 
         #  Graphiques, une fois la partie finie, si le joueur la continue
@@ -256,6 +261,7 @@ class UIManager:
         self.disband = DisbandDesk(self)
         self.handoff = HandoffScreen()
         self.help_panel = HelpPanel()
+        self.victory_panel = VictoryPanel()
         self.tutorial = TutorialGuide(self)
         self.end_cover = None  # ce que l'écran de fin cache de la carte, None sinon
         self.map_viewing = False  # partie finie, on ne fait que regarder la carte
@@ -305,6 +311,7 @@ class UIManager:
         self.close_construction_menu()
         self.inventory_panel.reset()
         self.diplomacy.reset()
+        self.victory_panel.close()
         self.help_panel.close()
         self.stats_screen.close()
         self.tutorial.stop()
@@ -350,6 +357,7 @@ class UIManager:
         self.research_panel.close()
         self.inventory_panel.reset()
         self.diplomacy.reset()
+        self.victory_panel.close()
         self.help_panel.close()
         self.marches.reset()
         self.notifications.clear()
@@ -580,11 +588,14 @@ class UIManager:
         self.inventory_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.city_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.diplomacy.panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
+        self.victory_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.help_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.diplomacy_button.rect.topright = sw - 12, self._turn_indicator_rect().bottom + 6
 
-        self.stats_button.rect.topright = sw - 12, self.diplomacy_button.rect.bottom + 6
-        above = self.stats_button if self.stats_available else self.diplomacy_button
+        self.victory_button.rect.topright = sw - 12, self.diplomacy_button.rect.bottom + 6
+
+        self.stats_button.rect.topright = sw - 12, self.victory_button.rect.bottom + 6
+        above = self.stats_button if self.stats_available else self.victory_button
         self.unrest_button.rect.topright = sw - 12, above.rect.bottom + 6
 
         # Fin du tour, bas droite
@@ -648,6 +659,7 @@ class UIManager:
         self.diplomacy_button.primary = self.diplomacy.pending() > 0
         self.diplomacy_button.update(below, dt)
         self.diplomacy.dialog.update(mouse_pos, dt)
+        self.victory_button.update(below, dt)
         self.stats_button.update(below, dt)
         self.unrest_button.update(below, dt)
 
@@ -709,6 +721,7 @@ class UIManager:
         self.quit_button.draw(screen)
         self.help_button.draw(screen)
         self.diplomacy_button.draw(screen)
+        self.victory_button.draw(screen)
         if self.stats_available:
             self.stats_button.draw(screen)
         self._draw_unrest_button(screen)
@@ -725,6 +738,7 @@ class UIManager:
         self.research_panel.draw(screen, self.game_engine.state, mouse_pos)
         self.inventory_panel.draw(screen, self.game_engine.state, mouse_pos, self._draw_cost)
         self.diplomacy.panel.draw(screen, self.game_engine.state, mouse_pos)
+        self.victory_panel.draw(screen, self.game_engine.state, mouse_pos)
         self.help_panel.draw(screen, mouse_pos)
         self.tutorial.draw(screen)
 
@@ -1354,6 +1368,10 @@ class UIManager:
             self.diplomacy.click_panel(mouse_pos)
             return "diplomacy_panel"
 
+        if self.victory_panel.contains(mouse_pos):
+            self.victory_panel.click(mouse_pos)
+            return "victory_panel"
+
         if self.help_panel.contains(mouse_pos):
             self.help_panel.click(mouse_pos)
             return "help_panel"
@@ -1413,6 +1431,10 @@ class UIManager:
             self.toggle_diplomacy_panel()
             return "diplomacy_panel"
 
+        if self.victory_button.is_clicked(mouse_pos):
+            self.toggle_victory_panel()
+            return "victory_panel"
+
         if self.stats_available and self.stats_button.is_clicked(mouse_pos):
             self.open_stats()
             return "stats"
@@ -1453,6 +1475,10 @@ class UIManager:
         if self.diplomacy.panel.visible and not self._is_over_fixed_ui(mouse_pos):
             self.diplomacy.panel.close()
             return "diplomacy_panel"
+
+        if self.victory_panel.visible and not self._is_over_fixed_ui(mouse_pos):
+            self.victory_panel.close()
+            return "victory_panel"
 
         if self.help_panel.visible and not self._is_over_fixed_ui(mouse_pos):
             self.help_panel.close()
@@ -1510,6 +1536,7 @@ class UIManager:
 
     def toggle_help_panel(self) -> None:
         """Ouvre l'aide à la place des autres panneaux, ou la ferme."""
+        self.victory_panel.close()
         self.diplomacy.panel.close()
         self.research_panel.close()
         self.inventory_panel.close()
@@ -1518,6 +1545,17 @@ class UIManager:
         self.cancel_end_turn_confirmation()
         self.update_positions(self.screen_width, self.screen_height)
         self.help_panel.toggle(self.game_engine.state)
+
+    def toggle_victory_panel(self) -> None:
+        """Ouvre le suivi des victoires à la place des autres panneaux, ou le ferme."""
+        if self.victory_panel.visible:
+            self.victory_panel.close()
+            return
+        self.close_panel()
+        self.close_construction_menu()
+        self.cancel_end_turn_confirmation()
+        self.update_positions(self.screen_width, self.screen_height)
+        self.victory_panel.toggle(self.game_engine.state)
 
     def toggle_diplomacy_panel(self) -> None:
         """Ouvre ou ferme l'écran de diplomatie."""
@@ -1528,6 +1566,7 @@ class UIManager:
 
     def open_diplomacy_panel(self) -> None:
         """Ouvre l'écran de diplomatie à la place des autres panneaux."""
+        self.victory_panel.close()
         self.help_panel.close()
         self.research_panel.close()
         self.inventory_panel.close()
@@ -1539,6 +1578,7 @@ class UIManager:
 
     def toggle_inventory_panel(self) -> None:
         """Ouvre ou ferme les inventaires du royaume."""
+        self.victory_panel.close()
         self.help_panel.close()
         self.diplomacy.panel.close()
         self.research_panel.close()
@@ -1551,7 +1591,7 @@ class UIManager:
     def close_panel(self) -> bool:
         """Ferme le panneau ouvert sur la carte ; False s'il n'y en a pas."""
         for panel in (self.research_panel, self.inventory_panel, self.city_panel,
-                      self.diplomacy.panel, self.help_panel):
+                      self.diplomacy.panel, self.victory_panel, self.help_panel):
             if panel.visible:
                 panel.close()
                 return True
@@ -1568,10 +1608,11 @@ class UIManager:
         if self.help_panel.visible:
             self.help_panel.scroll(notches)
             return True
-        return self.research_panel.visible
+        return self.research_panel.visible or self.victory_panel.visible
 
     def toggle_research_panel(self) -> None:
         """Ouvre ou ferme l'arbre des technologies."""
+        self.victory_panel.close()
         self.help_panel.close()
         self.diplomacy.panel.close()
         self.inventory_panel.close()
@@ -1672,12 +1713,14 @@ class UIManager:
     def is_mouse_over_ui(self, mouse_pos):
         """
         Retourne True si la souris est sur un élément d'interface, ou si l'arbre des
-        technologies, les inventaires, la diplomatie ou l'aide sont ouverts : ils bloquent la carte.
+        technologies, les inventaires, la diplomatie, les victoires ou l'aide sont ouverts : ils
+        bloquent la carte.
         Author : Victor
         """
         blocked = (self.research_panel.visible or self.inventory_panel.visible
                    or self.diplomacy.panel.visible or self.diplomacy.dialog.visible
-                   or self.help_panel.visible or self.stats_screen.visible)
+                   or self.victory_panel.visible or self.help_panel.visible
+                   or self.stats_screen.visible)
         if self.end_cover is not None and self.end_cover.collidepoint(mouse_pos):
             return True
         return blocked or self._is_over_fixed_ui(mouse_pos)
@@ -1685,7 +1728,7 @@ class UIManager:
     def big_panels(self) -> tuple:
         """Panneaux qui passent sur la carte et sur ses boutons, ouverts ou non."""
         return (self.research_panel, self.inventory_panel, self.city_panel, self.diplomacy.panel,
-                self.diplomacy.dialog, self.help_panel, self.stats_screen)
+                self.diplomacy.dialog, self.victory_panel, self.help_panel, self.stats_screen)
 
     def is_covered(self, rect) -> bool:
         """Indique si un grand panneau ouvert ou une confirmation passe sur cette emprise."""
@@ -1710,6 +1753,8 @@ class UIManager:
         if self.quit_button.rect.collidepoint(mouse_pos):
             return True
         if self.diplomacy_button.rect.collidepoint(mouse_pos):
+            return True
+        if self.victory_button.rect.collidepoint(mouse_pos):
             return True
         if self.stats_available and self.stats_button.rect.collidepoint(mouse_pos):
             return True

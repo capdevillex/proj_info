@@ -77,6 +77,12 @@ def _reputation_line(state, kingdom_id: int) -> Line:
     return (f"Réputation : {value}", C_TEXT) if value else ("Réputation : intacte", C_TEXT)
 
 
+def rumor_line(state, other: int) -> Optional[Line]:
+    """Rumeur d'une victoire proche d'un royaume rencontré, sans aucun chiffre, ou None."""
+    victory = rules.near_victory(state, other)
+    return (f"Proche de la victoire par la {victory}", C_RED) if victory else None
+
+
 def status_lines(state, player: int, other: int) -> List[Line]:
     """Ce que le joueur sait d'un royaume rencontré et de leur relation."""
     relation, status = state.diplomacy.relation(player, other), status_of(state, player, other)
@@ -94,8 +100,8 @@ def status_lines(state, player: int, other: int) -> List[Line]:
     if rules.is_city_state(state, other):
         return lines + _city_state_lines(state, player, other)
     lines.append(_reputation_line(state, other))
-    if victory := rules.near_victory(state, other):
-        lines.append((f"Proche de la victoire par la {victory}", C_RED))
+    if rumor := rumor_line(state, other):
+        lines.append(rumor)
     known = state.diplomacy.met.get(player, set()) | {player}
     allies = ["vous" if k == player else rules.name_of(state, k)
               for k in rules.allies_of(state, other) if k in known]

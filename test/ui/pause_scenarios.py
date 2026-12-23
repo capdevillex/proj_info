@@ -171,6 +171,7 @@ def escape_goes_through_everything():
         city = state.get_cities_by_owner(0)[0]
         panels = {pygame.K_t: ui.research_panel, pygame.K_i: ui.inventory_panel,
                   pygame.K_p: ui.diplomacy.panel, pygame.K_h: ui.help_panel,
+                  pygame.K_v: ui.victory_panel,
                   pygame.K_DELETE: ui.diplomacy.dialog}
         for key, panel in panels.items():
             yield from table.press(key, pygame.K_F2)
