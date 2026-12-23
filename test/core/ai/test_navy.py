@@ -67,6 +67,7 @@ def test_does_not_go_broke_for_it(engine):
 def raider(engine, known, gold):
     city = add_city(engine.state, 2, 13, [12, 14])
     city.stock.update(wood=20, gold=gold)
+    engine.remember(2, sum(1 << tile_id for tile_id in known))  # les ports, vus un jour
     for _ in range(8):
         play_navy(engine, 2, known, 10)
         for unit in engine.state.units:
@@ -91,3 +92,10 @@ def test_boats_do_not_count_as_troops(engine):
     view = WorldView(1)
     view.begin_turn(engine.state, engine)
     assert ai.own_military() == [] and view.army() == []
+
+
+def test_no_raid_on_ports_it_never_saw(engine):
+    city = add_city(engine.state, 2, 13, [12, 14])
+    city.stock.update(wood=20, gold=100)
+    play_navy(engine, 2, ALL, 10)  # toutes les tuiles sont découvertes, aucun port n'a été vu
+    assert boats(engine, 2) == []

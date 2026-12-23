@@ -206,7 +206,7 @@ class EconomyMixin:
     def tile_option(self) -> Optional[PurchaseOption]:
         """Annexion de la tuile découverte la plus rentable à la portée d'une ville."""
         tiles = self.state.map.tiles
-        owned = {t for city in self.state.cities for t in city.tile_ids if t in self.known}
+        owned = self.known_territory()
         best, best_yield = None, 0.0
         radius = extension_radius(self.state, self.kingdom_id)
         for city in self.get_own_cities(self.state):

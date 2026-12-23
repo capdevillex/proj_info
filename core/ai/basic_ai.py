@@ -26,6 +26,7 @@ from core.ai.unrest import calm_revolt
 from core.placement import hop_distances, resource_level
 from core.relations import are_hostile, can_capture, friends_of
 from core.systems.combat import Combat
+from core.memory import Memory
 from core.systems.control_zone import ControlZone
 from core.systems.movement import Movement
 from world.biome import Biome
@@ -161,12 +162,9 @@ class BasicAI(BaseAI):
         discovered = self.engine.refresh_discovery(self.kingdom_id)
         self.visible = self.get_visible_tiles(self.state)
         self._zone = None
+        self.engine.remember(self.kingdom_id, self.visible)
 
         new_tiles = discovered & ~self._known_mask
-        # Les villes d'une carte achetée se lisent dessus, comme pour un joueur
-        for city in self.state.cities:
-            if city.owner != self.kingdom_id and new_tiles >> city.center_tile_id & 1:
-                self.known_cities[city.center_tile_id] = city.owner
         while new_tiles:
             lowest = new_tiles & -new_tiles
             self.known.add(lowest.bit_length() - 1)
@@ -177,6 +175,14 @@ class BasicAI(BaseAI):
         for city in self.state.cities:
             if any(self._sees(tile_id) for tile_id in city.tile_ids):
                 self.known_cities[city.center_tile_id] = city.owner
+
+    def memory(self) -> Memory:
+        """Dernier état vu des tuiles (core/memory.py) : hors de vue, il ne sait rien de plus."""
+        return self.state.memories.get(self.kingdom_id) or Memory()
+
+    def known_territory(self) -> Dict[int, int]:
+        """Tuiles qu'il sait tenues par une ville, et le royaume qui les tenait."""
+        return {t: s.owner for t, s in self.memory().tiles.items() if s.city is not None}
 
     def _sees(self, tile_id: int) -> bool:
         return bool(self.visible >> tile_id & 1)
@@ -238,13 +244,11 @@ class BasicAI(BaseAI):
 
     def manage_trade(self) -> None:
         """Relie les villes et agrandit les entrepôts."""
-        foreign = {
-            t for city in self.state.cities if city.owner != self.kingdom_id for t in city.tile_ids
-        }
+        foreign = {t for t, owner in self.known_territory().items() if owner != self.kingdom_id}
         cities = self.get_own_cities(self.state)
         budget = sum(c.production.get("gold", 0) for c in cities)
         budget -= sum(u.upkeep_cost for u in self.get_own_units(self.state))
-        if link_cities(self.engine, self.kingdom_id, self.known, foreign & self.known, budget):
+        if link_cities(self.engine, self.kingdom_id, self.known, foreign, budget):
             self.forget_roads()
         upgrade_warehouses(self.engine, self.kingdom_id)
 
@@ -327,7 +331,7 @@ class BasicAI(BaseAI):
 
     def tile_option(self) -> Optional[PurchaseOption]:
         """Annexion de la meilleure tuile découverte à la portée d'une ville."""
-        owned = {t for city in self.state.cities for t in city.tile_ids if t in self.known}
+        owned = self.known_territory()
         best, best_value = None, 0.0
         radius = extension_radius(self.state, self.kingdom_id)
         for city in self.get_own_cities(self.state):
@@ -475,9 +479,7 @@ class BasicAI(BaseAI):
             self.state.map, centers, CITY_SPACING - 1,
             lambda t: t not in self.known or not tiles[t].is_water(),
         ))
-        for city in self.state.cities:
-            if city.center_tile_id in self.known_cities:
-                near.update(t for t in city.tile_ids if t in self.known)
+        near.update(self.known_territory())
         return near | self._refused_sites
 
     # ---------- Unités militaires ----------

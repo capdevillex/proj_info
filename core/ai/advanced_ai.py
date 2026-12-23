@@ -161,6 +161,7 @@ class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
         self._observed.clear()
         self._zone = None
         self.tactics.watch(u for u in self.visible_enemies() if is_military(u))
+        self.engine.remember(self.kingdom_id, self.visible)
         for city in self.state.cities:
             if city.owner == self.kingdom_id or any(self._sees(t) for t in city.tile_ids):
                 self.known_cities[city.center_tile_id] = city.owner
@@ -199,11 +200,10 @@ class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
 
     def _recall_cities(self) -> None:
         """Corrige la mémoire des villes : pertes subies, ou oubli dû au chargement d'une partie."""
-        discovered = self.state.kingdom_discovered.get(self.kingdom_id, 0)
         amnesia = not self.known_cities
-        for city in self.state.cities:
+        for city in self.memory().cities.values():
             center = city.center_tile_id
-            if self.known_cities.get(center) == self.kingdom_id or (amnesia and discovered >> center & 1):
+            if self.known_cities.get(center) == self.kingdom_id or (amnesia and city.center_seen):
                 self.known_cities[center] = city.owner
 
     def _remember_enemies(self) -> None:

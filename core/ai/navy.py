@@ -13,6 +13,7 @@ from typing import List, NamedTuple, Optional, Set
 from core.ai.recovery import needs_rest
 from core.placement import hop_distances
 from core.relations import are_hostile
+from core.memory import known_state
 from core.systems.control_zone import ControlZone
 from core.systems.healing import healing_places
 from core.systems.movement import Movement
@@ -66,7 +67,15 @@ def play_navy(engine, owner: int, known: Set[int], surplus: float) -> None:
 
 def _tasks(state, owner: int, known: Set[int], visible: int) -> List[Task]:
     """Tuiles à gagner, liaisons du royaume d'abord."""
-    routes = all_sea_routes(state, lambda t: bool(visible >> t & 1))
+    def sees(tile_id):
+        return bool(visible >> tile_id & 1)
+
+    routes = [r for r in all_sea_routes(state, sees) if r.cities[0].owner == owner]
+    # Celles des autres, d'après les ports et les villes dont il se souvient
+    routes += [
+        r for r in all_sea_routes(known_state(state, owner, visible), sees)
+        if r.cities[0].owner != owner
+    ]
     if not routes:
         return []
     cut = {frozenset(r.ports) for r in cut_routes(state) if r.cities[0].owner == owner}

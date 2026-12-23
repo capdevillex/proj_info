@@ -90,6 +90,7 @@ def test_lost_memory_is_rebuilt():
         engine.end_turn()
     add_city(engine.state, 0, W * H - 1)
     discover_all(engine)
+    engine.remember(1, -1)  # ce que le royaume a vu avant d'être sauvegardé
     fresh = AdvancedAI(1, {}, rng=random.Random(1))
     play(engine, fresh)
     assert W * H - 1 in fresh.enemy_city_centers()
