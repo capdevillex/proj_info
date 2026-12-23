@@ -253,6 +253,12 @@ def famine_dulls_the_city():
     _lasts_then_ends(game, FAMINE, [])
 
 
+def golden_age_crowns_the_city():
+    """Confettis et pièces, puis la couronne reste jusqu'à la fin de l'âge d'or."""
+    game = _game()
+    _lasts_then_ends(game, GOLDEN_AGE, ["coins"])
+
+
 def offscreen_effects_wait_to_be_seen():
     """Hors de l'écran, un moment fort attend qu'on y regarde ; la caméra ne bouge pas."""
     game = _game()
@@ -282,6 +288,7 @@ SCENARIOS = {
         forest_burns,
         revolt_stays_until_appeased,
         famine_dulls_the_city,
+        golden_age_crowns_the_city,
         offscreen_effects_wait_to_be_seen,
     )
 }
