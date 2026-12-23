@@ -257,7 +257,7 @@ def _combat(turn, leader, free, anchor, threats) -> None:
     for unit in free:
         if not military.capture(unit) and not _strike(turn, leader, unit):
             remaining.append(unit)
-    if center is None:
+    if center not in view.targets():  # aucune ville visée, ou prise à l'instant
         if not _at_war(turn, leader.owner):
             turn.hand.say("info", "Aucun ennemi en guerre : je tiens la position")
         _defense(turn, leader, remaining, anchor, threats)

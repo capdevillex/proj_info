@@ -4,7 +4,7 @@ import pytest
 from ai_helpers import add_city, make_grid_map, make_state
 from config import GameConfig as gc
 from core.characters.model import (
-    COMBAT, DEFENSE, EXPLORE, FORBIDDEN, LIMITS, PATROL, PROPOSE, Character,
+    COMBAT, EXPLORE, FORBIDDEN, LIMITS, PATROL, PROPOSE, Character,
 )
 from core.game_engine import GameEngine
 from core.game_state import GameState
@@ -436,3 +436,28 @@ def test_old_saves_have_no_character(tmp_path):
     del data["characters"]
     (tmp_path / "partie.json").write_text(__import__("json").dumps(data), encoding="utf-8")
     assert load_game(path).roster.characters == {}
+
+
+def test_general_survives_taking_the_city_with_his_first_unit():
+    """La ville visée tombe en cours de tour : les autres unités n'ont plus rien à assiéger."""
+    engine = make_engine()
+    target = engine.state.cities[1].center_tile_id
+    units = [engine.spawn_unit(UnitType.SOLDIER, tile, 0) for tile in (target - 1, target - 1 - WIDTH)]
+    general = add(engine, "general")
+    engine.characters.appoint_group(general.id, units, 0)
+    engine.characters.set_mission(general.id, COMBAT, 0)
+    engine.characters.set_target(general.id, target, 0)
+    engine.characters.set_setting(general.id, "supply_turns", 6, 0)
+    turn_errors = []
+    original = engine.characters._play
+
+    def played(turn, character):
+        try:
+            original(turn, character)
+        except Exception as error:
+            turn_errors.append(error)
+
+    engine.characters._play = played
+    play(engine, 2)  # il l'occupe, puis la prend au tour suivant
+    assert turn_errors == []
+    assert engine.state.cities[1].owner == 0
