@@ -51,6 +51,35 @@ def _without_road(tile):
     return ghost
 
 
+class _Stale:
+    """Fantômes des tuiles où le royaume n'a pas vu la route, établis à la demande : une zone
+    est refaite après chaque geste des IA, et peu de tuiles y sont consultées."""
+
+    def __init__(self, tiles, memory, visible: int):
+        self._tiles, self._memory, self._visible = tiles, memory, visible
+        self._ghosts = {}
+
+    def get(self, tile_id, default=None):
+        try:
+            ghost = self._ghosts[tile_id]
+        except KeyError:
+            ghost = self._ghosts[tile_id] = self._ghost(tile_id)
+        return default if ghost is None else ghost
+
+    def _ghost(self, tile_id):
+        tile = self._tiles[tile_id]
+        if (not tile.constructions
+                or ROAD_NAME in getattr(self._memory.tiles.get(tile_id), "constructions", ())
+                or all(c.name != ROAD_NAME for c in tile.constructions)
+                or self._visible >> tile_id & 1):
+            return None
+        return _without_road(tile)
+
+    def every(self) -> dict:
+        """Tous les fantômes, pour qui doit parcourir la carte entière."""
+        return {t: ghost for t in self._tiles if (ghost := self.get(t)) is not None}
+
+
 class ControlZone:
     """Unités et forts qui s'opposent aux déplacements d'un royaume, d'après ce qu'il en sait.
 
@@ -104,18 +133,13 @@ class ControlZone:
         return getattr(state, "memories", {}).get(self.owner)
 
     @cached_property
-    def stale(self) -> dict:
-        """Tuiles hors de vue dont le royaume se souvient sans route, là où il y en a une."""
+    def stale(self):
+        """Tuiles hors de vue dont le royaume se souvient sans route, là où il y en a une.
+
+        Se lit comme un dictionnaire {tuile: ce qu'il en croit}, par get().
+        """
         memory = self.memory
-        if memory is None:
-            return {}
-        return {
-            tile_id: _without_road(self.tiles[tile_id])
-            for tile_id, tile in self.tiles.items()
-            if tile.constructions and not self.visible >> tile_id & 1
-            and any(c.name == ROAD_NAME for c in tile.constructions)
-            and ROAD_NAME not in getattr(memory.tiles.get(tile_id), "constructions", ())
-        }
+        return {} if memory is None else _Stale(self.tiles, memory, self.visible)
 
     @cached_property
     def forts(self) -> Dict[int, int]:

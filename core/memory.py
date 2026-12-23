@@ -39,7 +39,14 @@ class SeenCity:
 
 
 def _names(tile) -> Tuple[str, ...]:
-    return tuple(construction.name for construction in tile.constructions)
+    if not tile.constructions:
+        return ()
+    return tuple([construction.name for construction in tile.constructions])
+
+
+def _ids(mask: int) -> list:
+    """Identifiants des tuiles d'un masque, dans l'ordre."""
+    return [tile_id for tile_id, bit in enumerate(bin(mask)[:1:-1]) if bit == "1"]
 
 
 class Memory:
@@ -56,18 +63,22 @@ class Memory:
             visible: masque des tuiles vues.
         """
         tiles, current = state.map.tiles, {}
+        seen = _ids(visible & ((1 << (max(tiles) + 1)) - 1))
+        in_sight = set(seen)  # appelé après chaque geste des IA : ne parcourir que ce qu'il voit
         for city in state.cities:
-            center = bool(visible >> city.center_tile_id & 1)
-            land = [t for t in city.tile_ids if visible >> t & 1]
+            center = city.center_tile_id in in_sight
+            land = [t for t in city.tile_ids if t in in_sight]
             for tile_id in land:
                 current[tile_id] = Sighting(city.owner, city.id, _names(tiles[tile_id]))
             if center or land:
                 self._note(city, center)
-        for tile_id, tile in tiles.items():
-            if tile.constructions and tile_id not in current and visible >> tile_id & 1:
-                current[tile_id] = Sighting(None, None, _names(tile))
-        for tile_id in [t for t in self.tiles if t not in current and visible >> t & 1]:
-            del self.tiles[tile_id]
+        for tile_id in seen:
+            if tile_id not in current:
+                tile = tiles.get(tile_id)
+                if tile is not None and tile.constructions:
+                    current[tile_id] = Sighting(None, None, _names(tile))
+                else:
+                    self.tiles.pop(tile_id, None)
         self.tiles.update(current)
 
     def _note(self, city, center: bool) -> None:

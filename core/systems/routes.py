@@ -78,7 +78,9 @@ class Pathfinder:
         before, known_before = self._obstacles, self.known
         known = zone.known
         # Hors de vue, une route qu'on n'y a jamais vue n'existe pas
-        self.tiles = {**state.map.tiles, **zone.stale} if zone.stale else state.map.tiles
+        self.tiles = state.map.tiles
+        if zone.memory is not None:
+            self.tiles = {**state.map.tiles, **zone.stale.every()}
         self.all_known = known == EVERYTHING
         self.known = (
             set(self.tiles) if self.all_known else {t for t in self.tiles if known >> t & 1}
