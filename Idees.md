@@ -244,7 +244,7 @@ Les joueurs citent les peuples dont le style dépend du terrain et les histoires
 
 ## 14. Gouverneurs et généraux
 
-Des **semi-IA** capables de gérer une ville, une armée ou une exploration. Le joueur les nomme, règle leur conduite et leur laisse le travail répétitif. Il garde les grandes décisions. Les valeurs et les règles ci-dessous sont des propositions, à tester.
+Des **semi-IA** capables de gérer une ville, une armée ou une exploration. Le joueur les nomme, règle leur conduite et leur laisse le travail répétitif. Il garde les grandes décisions. **Réalisé** (voir « Décisions et état » plus bas) ; les valeurs restent à tester en jeu.
 
 Chaque personnage a **un nom** et **un portrait**, propres à lui. On les voit à la nomination, sur la ville ou le groupe qu’il dirige et dans ses comptes rendus.
 
@@ -311,13 +311,29 @@ Le travail principal n’est pas d’écrire une nouvelle IA, mais de **la limit
 
 Enregistrer pour chaque personnage son nom, son portrait, son rôle, sa ville ou ses unités, sa mission, ses réglages, ses dépenses et les demandes en attente. La mémoire des villes étrangères aperçues, que l’IA ne sauvegarde pas aujourd’hui, devra l’être aussi. Les parties existantes se chargent sans personnage. Une partie rechargée doit donner les mêmes décisions (voir la partie 12, piste 20).
 
-### Ordre de réalisation
+### Décisions et état
 
-1. **Gouverneur bâtisseur.** Nomination, nom et portrait, bâtiments seuls, budget, réserves, compte rendu et sauvegarde.
-2. **Gouverneur complet.** Développement, routes, achat de terres, puis recrutement de la garnison selon les trois modes.
-3. **Général en garde.** Groupes durables, défense et patrouille, sans initiative d’attaque.
-4. **Explorateur.** Découverte d’une zone, ruines, ravitaillement et fuite devant le danger.
-5. **Général au combat.** Attaques et sièges, avec l’occupation des villes et les demandes d’accord.
+Décisions prises à la réalisation, qui l'emportent sur ce qui précède :
+
+* **Coût :** selon les capacités et la réactivité. Recrutement de 15 à 55 or, solde de 1 à 3 or par tour, due seulement en poste.
+* **Nombre :** un par ville et un par groupe, sans limite au nombre de personnages recrutés.
+* **Bonus :** léger et fixe, propre au personnage (trait), plus un par niveau d’expérience (80, 200 et 400 points), gagnés moitié moins vite hors de son affinité.
+* **Mort :** 30 % à la prise de sa ville, 35 % à la destruction de son groupe. Sinon il reste recruté, sans poste, dans l’écran des personnages (O).
+* **Guerre :** un général attaque seul un royaume déjà en guerre, et n’en déclare jamais.
+* **Limites :** un gouverneur ne fonde pas de ville ; les colons ne se confient pas ; les IA adverses n’ont pas de personnages.
+* **Portraits :** dessinés par le code à partir d’une graine (`ui/portraits.py`, planche par `tools/portraits_sheet.py`).
+* **Consignes d’urgence :** « Tous en défense », « Plus aucune dépense », retour à la normale.
+* **Coopération :** un gouverneur menacé demande des renforts au général voisin.
+* **Démobilisation :** après la guerre, un général renvoie ses recrues en trop (réglable), puis ne recrute pas aussitôt.
+
+Fait : les trois rôles, les réglages du tableau, les trois modes de recrutement, les préréglages, le mode « propose seulement », les comptes rendus, la sauvegarde. Mesure : `tools/sim_characters.py`.
+
+Reste à faire ou à essayer :
+
+* missions d’escorte d’un colon ou de garde d’une route ;
+* réglage des priorités de recherche, qui reste au joueur ;
+* demandes d’accord du général avant de rompre une paix (aujourd’hui il ne le propose jamais) ;
+* équilibrage après essais en partie réelle.
 
 ### Liens avec les autres pistes
 

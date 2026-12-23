@@ -158,6 +158,22 @@ _TEXTS = {
         "navire, contre un port. Avec Médecine, partout à terre où elle est ravitaillée. Pas si elle a combattu, si la ville n'a plus de nourriture ou si "
         "l'entretien reste impayé.",
     ),
+    "Personnages": (
+        "Touche O. Des gouverneurs, généraux et explorateurs agissent pour vous à la fin de votre "
+        "tour. Recrutement : de {character_price_min} à {character_price_max} or selon leurs "
+        "capacités, puis 1 à 3 or de solde par tour en poste. D'autres candidats tous les "
+        "{character_period}.",
+        "Nommez un gouverneur depuis le panneau d'une ville, un chef depuis une sélection "
+        "d'unités. Un par ville et par groupe ; un groupe compte {group_min} à {group_max} unités.",
+        "Préréglages Prudent, Équilibré, Offensif, puis tous les réglages : budget, réserves, "
+        "recrutement, bâtiments, posture. « Propose seulement » attend votre accord.",
+        "Ils ne déclarent jamais de guerre, ne fondent pas de ville, ne voient que ce que vous "
+        "voyez. Vos ordres priment ; reprenez une unité depuis sa sélection.",
+        "En haut de leur écran : « Tous en défense » et « Plus aucune dépense », en un clic.",
+        "Ils gagnent de l'expérience, moins hors de leur affinité. Un gouverneur dont la ville "
+        "tombe meurt {death_capture} du temps ; un chef dont le groupe est détruit, "
+        "{death_defeat}. Sinon ils attendent un nouveau poste.",
+    ),
     "Diplomatie": (
         "Touche P. Tous commencent neutres. La paix se négocie après {war_turns} de guerre et ouvre "
         "une trêve de {truce_turns}, sans guerre possible, puis on redevient neutre.",

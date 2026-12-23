@@ -48,6 +48,7 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 | **Échap** | fermer, annuler, puis menu pause |
 | **T**, **I**, **P**, **H** | recherche, inventaires, diplomatie, aide |
 | **V** | suivi des victoires |
+| **O** | personnages |
 | **X**, **G** | annuler un ordre de marche, repartir après une halte |
 | **Suppr** | démobiliser la sélection |
 | **B** | bilan, une fois la partie finie |
@@ -92,6 +93,20 @@ Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, c
 - Après **une seule confirmation**, les unités à portée frappent l'une après l'autre : d'abord celles qui ne subiront pas de riposte, puis les moins exposées, enfin celles qui en mourraient, toujours annoncées. Pour en épargner une, retirez-la d'abord avec **Maj + clic**.
 - Les coups cessent dès que la cible tombe, et les autres unités gardent leur attaque. Aucune ne se déplace pour frapper.
 - Contre un neutre, la confirmation est celle de la déclaration de guerre. Ni un allié ni un royaume en trêve ne s'attaquent.
+
+## Personnages
+
+Des **gouverneurs**, **généraux** et **explorateurs** à qui confier une ville ou un groupe d'unités. Écran : touche **O** ou bouton « Personnages ».
+
+- **Recruter** : six candidats tous les 10 tours, avec portrait, nom, affinité, capacité, réactivité et un trait. De 15 à 55 or, puis 1 à 3 or de solde par tour, due seulement en poste.
+- **Nommer** : « Nommer un gouverneur » dans le panneau d'une ville, « Confier à un personnage » sur une sélection d'unités. Un par ville et par groupe, sans limite au nombre recruté.
+- **Gouverneur** : bâtiments, entrepôt, routes, achat de terres, garnison (selon ses besoins, avec des limites, ou interdite). Il ne fonde pas de ville.
+- **Général** : combat (ville ennemie, seulement en guerre), défense ou patrouille ; il recrute, soigne ses unités, et peut en renvoyer après la guerre.
+- **Explorateur** : découvre la carte, fouille les ruines, revient se ravitailler et fuit le danger.
+- **Régler** : préréglages Prudent, Équilibré, Offensif, puis chaque réglage ; « Propose seulement » attend votre accord. Budget et réserves ne sont jamais dépassés.
+- **Urgence** : « Tous en défense », « Plus aucune dépense », « Retour à la normale ».
+- **Vos ordres priment** : une unité en marche sur votre ordre ne leur obéit pas, et « Reprendre au personnage » la leur retire.
+- Ils gagnent de l'expérience (moins hors de leur affinité) et peuvent mourir : 30 % à la prise de leur ville, 35 % à la perte de leur groupe. Les IA adverses n'en ont pas.
 
 ## Phalange
 

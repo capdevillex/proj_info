@@ -70,7 +70,9 @@ class HelpPanel:
         return pygame.Rect(self.rect.width - _CLOSE - _PAD, 11, _CLOSE, _CLOSE)
 
     def _tab_rect(self, index: int) -> pygame.Rect:
-        return pygame.Rect(_PAD, _HEAD_H + index * _TAB_H, _TABS_W, _TAB_H - 3)
+        # Les onglets se serrent quand la fenêtre est basse
+        step = min(_TAB_H, (self.rect.height - _HEAD_H - _PAD // 2) // max(1, len(self.pages)))
+        return pygame.Rect(_PAD, _HEAD_H + index * step, _TABS_W, step - 3)
 
     def tab_rect(self, index: int) -> pygame.Rect:
         """Emprise d'un onglet à l'écran."""

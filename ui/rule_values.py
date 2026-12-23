@@ -105,6 +105,14 @@ def rule_values(wealth_goal: int = None) -> dict:
     """Chiffres des règles, indépendants de la partie sauf l'or de la victoire par richesse."""
     return {
         "autosaves": AUTO_COUNT,
+        # Personnages
+        "character_price_min": gc.CHARACTER_BASE_PRICE,
+        "character_price_max": gc.CHARACTER_BASE_PRICE + 4 * gc.CHARACTER_STAR_PRICE,
+        "character_period": count(gc.CHARACTER_PERIOD, "tour"),
+        "group_min": gc.CHARACTER_GROUP_BASE + gc.CHARACTER_GROUP_STEP,
+        "group_max": gc.CHARACTER_GROUP_BASE + 3 * gc.CHARACTER_GROUP_STEP,
+        "death_capture": f"{round(100 * gc.CHARACTER_DEATH_CAPTURE)} %",
+        "death_defeat": f"{round(100 * gc.CHARACTER_DEATH_DEFEAT)} %",
         # Déplacements
         "colon_move": count(UNIT_CLASS_MAP[UnitType.COLON].MAX_DISTANCE, "tuile"),
         "terrain_costs": _terrain_costs(),
