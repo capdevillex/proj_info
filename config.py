@@ -99,6 +99,9 @@ class GameConfig:
     UNIT_CONTROL_ZONE = True  # les unités armées, hors avions
     FORT_CONTROL_ZONE = True  # les forts, même sans garnison
 
+    # Démobilisation (voir core/systems/disband.py)
+    DISBAND_MATERIAL_SHARE = 0.5  # part des matériaux d'une unité indemne rendue à son royaume
+
     # Routes maritimes (voir core/systems/sea_routes.py)
     SEA_ROUTE_RANGE = 3  # tuiles d'eau au plus entre deux ports qui se relient
 

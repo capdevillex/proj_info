@@ -42,6 +42,12 @@ class CityFounded(NamedTuple):
     unit: Unit
 
 
+class UnitDisbanded(NamedTuple):
+    """Une unité va disparaître, renvoyée par son royaume."""
+
+    unit: Unit
+
+
 class UnitRemoved(NamedTuple):
     """Une unité va être retirée du jeu, quelle qu'en soit la cause."""
 

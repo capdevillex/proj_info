@@ -1,11 +1,14 @@
 from typing import Callable, Dict, Iterable, List, Optional
 
-from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, UnitSpawned
+from core.actions import (
+    CityFounded, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned,
+)
 from core.game_state import GameState, TurnPhase
 from core.history import CAPTURE
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
 from core.systems.control_zone import ControlZone
 from core.systems.diplomacy import Diplomacy
+from core.systems.disband import DisbandPlan, disband_plan, materials_back
 from core.systems.forecast import warehouse_plan
 from core.systems.unrest import appease_cost, unrest_in
 from core.systems.networks import Network, city_networks, network_of
@@ -252,6 +255,29 @@ class GameEngine:
             self._log(f"✅ Unité {unit.id} retirée du jeu")
             return True
         return False
+
+    def disband_plan(self, units: Iterable[Unit], owner: int) -> DisbandPlan:
+        """Ce que donnerait le renvoi de ces unités : or économisé, matériaux rendus et refus."""
+        return disband_plan(self, units, owner)
+
+    def disband_units(self, units: Iterable[Unit], owner: int) -> DisbandPlan:
+        """Renvoie les unités d'une liste qui peuvent l'être (voir core/systems/disband.py).
+
+        Les matériaux rendus vont au réseau de la ville la plus proche de chacune.
+
+        Returns:
+            Ce qui a été fait : unités parties, or économisé par tour, matériaux et refus.
+        """
+        plan = self.disband_plan(units, owner)
+        for unit in plan.units:
+            back = materials_back(self, unit)
+            if back:
+                network = self.paying_network(unit.tile_id, owner)
+                for resource, amount in back.items():
+                    network.deposit(resource, amount)
+            self._announce(UnitDisbanded, unit)
+            self.remove_unit(unit)
+        return plan
 
     #  Gestion du combat
     def attack_unit(self, attacker: Unit, target_tile_id: int) -> dict:

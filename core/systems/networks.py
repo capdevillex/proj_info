@@ -61,6 +61,18 @@ class Network(Mapping):
         for resource, amount in cost.items():
             withdraw_shared(self._holders(resource), resource, amount)
 
+    def deposit(self, resource: str, amount: int) -> None:
+        """Verse une ressource, partagée selon la place qui reste dans chaque ville.
+
+        Une ville n'en reçoit trop que si le réseau est plein : le couper ensuite ne perd rien.
+        """
+        holders = self._holders(resource)
+        rooms = [max(0, city.capacity(resource) - city.stock[resource]) for city in holders]
+        if amount > sum(rooms):
+            rooms = [city.capacity(resource) for city in holders]
+        for city, part in zip(holders, shares(amount, rooms)):
+            city.stock[resource] += part
+
     # ---------- Minimums et conversion en or ----------
 
     def reserve(self, resource: str) -> int:
