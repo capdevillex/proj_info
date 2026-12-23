@@ -156,6 +156,10 @@ class TutorialGuide:
             self._click(event.pos)
         return True
 
+    def watch_event(self) -> None:
+        """Signale une entrée reçue ailleurs, qui a pu changer la partie : elle sera relue."""
+        self._events += 1
+
     def _click(self, pos) -> None:
         if self._next_label() and self.next_button.is_clicked(pos):
             self._next()
@@ -506,6 +510,12 @@ class TutorialGuide:
             self._draw_frame(screen, rect)
         if not self.compact:
             self._draw_card(screen)
+
+    def draw_menu_frame(self, screen) -> None:
+        """Encadre de nouveau l'entrée désignée, le menu contextuel se dessinant après la carte."""
+        rect = self.button_rect() if self.active and self._ui.menu_rect() is not None else None
+        if rect is not None:
+            self._draw_frame(screen, rect)
 
     def _draw_frame(self, screen, rect) -> None:
         """Cadre doré qui bat autour d'un bouton, et flèche à côté s'il est isolé."""

@@ -634,19 +634,22 @@ class UIManager:
         # Mettre à jour les positions
         self.update_positions(self.screen_width, self.screen_height)
 
+        # Ce que le menu contextuel recouvre ne réagit pas à la souris
+        below = (-1, -1) if self.menu_covers(mouse_pos) else mouse_pos
+
         # Mettre à jour les boutons
         for button in self._sidebar_buttons():
-            button.update(mouse_pos, dt)
-        self.next_turn_button.update(mouse_pos, dt)
-        self.quit_button.update(mouse_pos, dt)
-        self.help_button.update(mouse_pos, dt)
+            button.update(below, dt)
+        self.next_turn_button.update(below, dt)
+        self.quit_button.update(below, dt)
+        self.help_button.update(below, dt)
         self.diplomacy.notify()  # rencontres et reconnaissances survenues pendant le tour
         self.diplomacy_button.set_text(self.diplomacy.button_label())
         self.diplomacy_button.primary = self.diplomacy.pending() > 0
-        self.diplomacy_button.update(mouse_pos, dt)
+        self.diplomacy_button.update(below, dt)
         self.diplomacy.dialog.update(mouse_pos, dt)
-        self.stats_button.update(mouse_pos, dt)
-        self.unrest_button.update(mouse_pos, dt)
+        self.stats_button.update(below, dt)
+        self.unrest_button.update(below, dt)
 
         # Mettre à jour les boutons du menu contextuel
         if self._context_menu_visible:
@@ -656,17 +659,22 @@ class UIManager:
                 btn.update(mouse_pos, dt)
 
         self.marches.update(dt)
-        self.marches.update_buttons(mouse_pos, dt)
+        self.marches.update_buttons(below, dt)
         self.tooltip.update(self._tooltip_key(mouse_pos), dt)
         self.notifications.update(dt)
-        self.tutorial.update(mouse_pos, dt)
+        self.tutorial.update(below, dt)
 
         # Pulse bouton fin de tour
         self._pulse_t += dt * 2.0
 
     # Dessin
-    def draw(self, screen, selected_unit_type, mouse_pos):
-        """Author : Victor, completed by Xavier"""
+    def draw(self, screen, selected_unit_type, mouse_pos, with_menu=True):
+        """Author : Victor, completed by Xavier
+
+        Args:
+            with_menu: False si l'appelant dessine lui-même le menu contextuel (draw_menu),
+                après ce qu'il ajoute par-dessus l'interface
+        """
         cw = int(self._sidebar_cur_w)
         sw, sh = self.screen_width, self.screen_height
         screen.set_clip(self.map_area())
@@ -706,9 +714,6 @@ class UIManager:
         self._draw_unrest_button(screen)
         self.marches.draw(screen)
 
-        # Menu contextuel, au-dessus des boutons qu'il peut recouvrir
-        self._draw_context_menu(screen)
-
         # Inventaire d'une ville, tant que le joueur la possède
         city = self.city_panel.city
         state = self.game_engine.state
@@ -732,7 +737,22 @@ class UIManager:
             self.diplomacy.dialog.draw(screen)
             return
 
-        # Infobulle, au-dessus de tout le reste
+        if self._context_menu_visible:
+            if with_menu:
+                self.draw_menu(screen, mouse_pos)
+        else:
+            self._draw_tooltip(screen, mouse_pos)
+
+    def draw_menu(self, screen, mouse_pos) -> None:
+        """Menu contextuel et son infobulle, au-dessus de tout le reste de l'interface."""
+        if not self._context_menu_visible or self.diplomacy.dialog.visible:
+            return
+        self._draw_context_menu(screen)
+        self.tutorial.draw_menu_frame(screen)
+        self._draw_tooltip(screen, mouse_pos)
+
+    def _draw_tooltip(self, screen, mouse_pos) -> None:
+        sw, sh = self.screen_width, self.screen_height
         if self.tooltip.visible:
             bounds = (4, 4, sw - 4, sh - gc.STATUS_H - 4)
             sections = self._tooltip_sections(mouse_pos)
@@ -1006,6 +1026,11 @@ class UIManager:
     def menu_rect(self) -> pygame.Rect | None:
         """Emprise du menu contextuel s'il est ouvert."""
         return self._get_context_menu_rect() if self._context_menu_visible else None
+
+    def menu_covers(self, pos) -> bool:
+        """Le point est sur le menu contextuel ouvert, qui passe avant tout ce qu'il recouvre."""
+        rect = self.menu_rect()
+        return rect is not None and rect.collidepoint(pos)
 
     def menu_entry_rect(self, is_wanted) -> pygame.Rect | None:
         """Bouton du menu ouvert pour lequel is_wanted(action, contenu) est vrai, ou None."""

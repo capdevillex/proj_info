@@ -228,6 +228,17 @@ def _announce(start_screen: StartScreen, ui_manager: UIManager) -> None:
         ui_manager.notifications.push(start_screen.notice, "danger")
 
 
+def _is_for_menu(event, ui_manager: UIManager, mouse) -> bool:
+    """L'événement revient au menu contextuel ouvert : souris sur lui, ou Échap qui le ferme."""
+    if ui_manager.menu_rect() is None:
+        return False
+    if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+        return ui_manager.menu_covers(event.pos)
+    if event.type == pygame.MOUSEWHEEL:
+        return ui_manager.menu_covers(mouse)
+    return event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
+
+
 def _cover_for_end(ui_manager: UIManager, end_screen: EndScreen, window_w, window_h) -> None:
     """Dit à l'interface ce que l'écran de fin, ou sa barre, cache de la carte."""
     cover = None
@@ -346,7 +357,12 @@ def main():
                 ui_manager.cancel_end_turn_confirmation()
                 continue
 
-            if sound_panel.handle_event(event):
+            # Le menu contextuel passe avant le réglage du son et le tutoriel qu'il recouvre
+            on_menu = _is_for_menu(event, ui_manager, display.mouse())
+            if on_menu:
+                ui_manager.tutorial.watch_event()
+
+            if not on_menu and sound_panel.handle_event(event):
                 ui_manager.cancel_end_turn_confirmation()
                 continue
 
@@ -370,7 +386,7 @@ def main():
             if ui_manager.diplomacy.dialog.handle_event(event):
                 continue
 
-            if ui_manager.tutorial.handle_event(event):
+            if not on_menu and ui_manager.tutorial.handle_event(event):
                 ui_manager.cancel_end_turn_confirmation()
                 continue
 
@@ -631,8 +647,11 @@ def main():
         ui_manager.map_mouse.update()
         camera.update(dt, gs.map, tile_size, window_w, window_h)
         real_mouse = (-1, -1) if pause.active else display.mouse()
-        # Ce que le réglage du son recouvre ne réagit pas à la souris
-        mouse_pos = (-1, -1) if sound_panel.contains(real_mouse) else real_mouse
+        # Ce que le réglage du son recouvre ne réagit pas à la souris, sauf le menu, dessiné
+        # par-dessus lui
+        on_menu = ui_manager.menu_covers(real_mouse)
+        under_sound = sound_panel.contains(real_mouse) and not on_menu
+        mouse_pos = (-1, -1) if under_sound else real_mouse
         hovered_tile = None
         if not ui_manager.map_mouse.active and not ui_manager.is_mouse_over_ui(mouse_pos):
             hovered_tile = get_hovered_tile(gs.map, camera, tile_size, mouse_pos)
@@ -659,15 +678,17 @@ def main():
         renderer.render(screen, gs, camera, tile_size, hovered_tile, dt, unit_selector)
 
         # L'interface est dessinée en dernier, par-dessus la carte et les surbrillances
-        ui_manager.draw(screen, selected_unit_type, mouse_pos)
+        ui_manager.draw(screen, selected_unit_type, mouse_pos, with_menu=False)
 
         end_screen.draw(screen, gs, mouse_pos, dt)
         ui_manager.stats_screen.draw(screen, gs, mouse_pos)
         if pause.active:
+            ui_manager.draw_menu(screen, mouse_pos)
             pause.take_picture(screen)
             pause.draw(screen, display.mouse())
         else:
-            sound_panel.draw(screen, real_mouse, dt)
+            sound_panel.draw(screen, (-1, -1) if on_menu else real_mouse, dt)
+            ui_manager.draw_menu(screen, mouse_pos)
 
         display.flip()
 
