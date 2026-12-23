@@ -1,10 +1,12 @@
 from typing import Callable, Dict, Iterable, List, Optional
 
 from core.actions import (
-    CityFounded, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned, UnitsHealed,
+    CityFounded, RuinExplored, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned,
+    UnitsHealed,
 )
 from core.game_state import GameState, TurnPhase
 from core.history import CAPTURE
+from core.ruins import known_intact, observe
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
 from core.systems.blockade import update_blockades
 from core.systems.control_zone import ControlZone
@@ -14,6 +16,7 @@ from core.systems.forecast import warehouse_plan
 from core.systems.healing import heal_units
 from core.systems.networks import Network, city_networks, network_of
 from core.systems.orders import Orders
+from core.systems.ruins import claim, place_ruins
 from core.systems.unrest import appease_cost, unrest_in
 from core.relations import Status, can_capture
 from core.treasury import MATERIALS
@@ -184,9 +187,71 @@ class GameEngine:
         discovered = self.state.kingdom_discovered.get(kingdom_id, 0)
         visible = self.state.get_kingdom_visibility(kingdom_id)
         self.diplomacy.look(kingdom_id, visible)
+        observe(self.state, kingdom_id, visible)
         discovered |= visible
         self.state.kingdom_discovered[kingdom_id] = discovered
         return discovered
+
+    def reveal(self, kingdom_id: int, mask: int) -> None:
+        """Ajoute des tuiles à ce qu'un royaume a découvert, sans qu'il les voie."""
+        if kingdom_id == self.state.current_player:
+            self.state.discovered |= mask
+        else:
+            known = self.state.kingdom_discovered.get(kingdom_id, 0)
+            self.state.kingdom_discovered[kingdom_id] = known | mask
+        self.needs_ui_update = True
+
+    # ========== RUINES ==========
+
+    def setup_ruins(self) -> None:
+        """Place les ruines d'une partie neuve, loin des départs.
+
+        À appeler après setup_start_units() et setup_city_states().
+        """
+        starts = [
+            unit.tile_id for unit in self.state.units
+            if unit.unit_type is UnitType.COLON
+            and not self.state.get_kingdom(unit.owner).is_city_state
+        ]
+        occupied = {u.tile_id for u in self.state.units}
+        occupied |= {t for city in self.state.cities for t in city.tile_ids}
+        self.state.ruins = place_ruins(self.state.map, starts, occupied)
+
+    def ruin_error(self, tile_id: int, kingdom_id: int) -> Optional[str]:
+        """Raison pour laquelle un royaume ne peut pas fouiller une tuile, ou None."""
+        ruin = self.state.ruins.get(tile_id)
+        kingdom = self.state.get_kingdom(kingdom_id)
+        if ruin is None:
+            return "Il n'y a pas de ruine ici"
+        if ruin.explored:
+            return "Cette ruine a déjà été fouillée"
+        if kingdom is None or kingdom.is_city_state:
+            return "Les cités-états ne fouillent pas les ruines"
+        return None
+
+    def known_ruins(self, kingdom_id: int, known) -> list:
+        """Ruines que ce royaume croit à fouiller, parmi les tuiles qu'il connaît."""
+        return known_intact(self.state, kingdom_id, known)
+
+    def observe_ruins(self, kingdom_id: int, visible: int) -> None:
+        """Retient les ruines fouillées qu'un royaume a sous les yeux."""
+        observe(self.state, kingdom_id, visible)
+
+    def _explore(self, tile_id: int, kingdom_id: int, unit: Optional[Unit] = None) -> None:
+        """Fouille la ruine d'une tuile, s'il y en a une à fouiller."""
+        if tile_id not in getattr(self.state, "ruins", {}):
+            return
+        kind = claim(self, kingdom_id, tile_id, unit)
+        if kind is None:
+            return
+        for human in self.state.human_ids:  # ceux qui la regardent le voient aussitôt
+            seen = (
+                self.state.visibility if human == self.state.current_player
+                else self.state.get_kingdom_visibility(human)
+            )
+            observe(self.state, human, seen)
+        self.needs_ui_update = True
+        self._announce(RuinExplored, kingdom_id, kind)
 
     #  Gestion des unités
     def spawn_unit(self, unit_type: UnitType, tile_id: int, owner: int = 0) -> Optional[Unit]:
@@ -262,6 +327,8 @@ class GameEngine:
             if not self._ai_playing:
                 self.diplomacy.look(self.state.current_player, self.state.visibility)
             self._announce(UnitMoved, unit, origin, captured, tuple(path))
+            for tile_id in path[1:]:  # même en passant
+                self._explore(tile_id, unit.owner, unit)
             if unit.is_boat:
                 self._check_blockades()
             self._check_conquest()
@@ -433,6 +500,7 @@ class GameEngine:
         unit = self.spawn_unit(unit_type, tile_id, owner)
         if unit is not None:
             self._pay(owner, cost, tile_id)
+            self._explore(tile_id, owner, unit)
         return unit
 
     def can_buy_tile(self, tile_id: int, city: City, owner: int) -> bool:
@@ -827,6 +895,8 @@ class GameEngine:
         # Calculer la production initiale
         new_city.calculate_production(self.state.map)
 
+        self._explore(colon_unit.tile_id, colon_unit.owner)
+
         # Retirer le colon du jeu
         self._announce(CityFounded, colon_unit)
         self.remove_unit(colon_unit)
@@ -1011,4 +1081,6 @@ class GameEngine:
 
         tile.constructions.append(cls(tile))
         self._log(f"Construction '{construction_name}' bâtie sur tuile {tile.id} par joueur {player}")
+        if construction_name != "Route":  # une route passe à côté, un bâtiment la recouvre
+            self._explore(tile.id, player)
         return True

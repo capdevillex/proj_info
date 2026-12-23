@@ -48,6 +48,13 @@ class UnitDisbanded(NamedTuple):
     unit: Unit
 
 
+class RuinExplored(NamedTuple):
+    """Un royaume vient de fouiller une ruine."""
+
+    owner: int
+    kind: str  # sorte de récompense, voir core/systems/ruins.py
+
+
 class UnitsHealed(NamedTuple):
     """Des unités ont récupéré des points de vie en fin de tour."""
 

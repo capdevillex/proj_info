@@ -30,6 +30,7 @@ from core.game_state import GameState, TurnPhase
 from core.history import History
 from core.placement import hop_distances
 from core.relations import DiplomacyState
+from core.ruins import Ruin
 from core.systems.events import ActiveEvent
 from core.systems.networks import network_of
 from core.systems.orders import MarchOrder
@@ -101,6 +102,8 @@ def serialize(state: GameState) -> dict:
         "discovered": state.discovered,
         "visibility": state.visibility,
         "kingdom_discovered": {str(kid): m for kid, m in state.kingdom_discovered.items()},
+        # Ruines : tuile, royaume qui l'a fouillée, royaumes qui le savent
+        "ruins": [[tid, r.explorer, sorted(r.seen)] for tid, r in state.ruins.items()],
         # Fin de partie
         "winner": state.winner,
         "victory_type": state.victory_type,
@@ -231,6 +234,9 @@ def load_game(path: str) -> GameState:
     state.kingdom_discovered = {
         int(kid): mask for kid, mask in data.get("kingdom_discovered", {}).items()
     }
+
+    # Ruines ; une sauvegarde plus ancienne n'en a pas
+    state.ruins = {tid: Ruin(explorer, set(seen)) for tid, explorer, seen in data.get("ruins", ())}
 
     # Fin de partie
     state.winner = data.get("winner")

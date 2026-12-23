@@ -190,6 +190,23 @@ class GameConfig:
     START_MIN_SPACING = 20  # distance minimale souhaitée entre deux départs
     CITY_STATE_MIN_DISTANCE = 10  # distance visée entre une cité-état et tout autre royaume
 
+    # Ruines à explorer (voir core/systems/ruins.py) ; distances en tuiles
+    RUIN_COUNT = 15  # sur la carte « Grande »
+    MEDIUM_RUIN_COUNT = 10  # sur la carte « Moyenne »
+    RUIN_MIN_START_DISTANCE = 6  # d'aucun départ plus près
+    RUIN_MAX_START_DISTANCE = 18  # distance visée au plus loin du départ de sa région
+    RUIN_SPACING = 5  # entre deux ruines
+    RUIN_REWARD_WEIGHTS = {
+        "gold": 25, "materials": 25, "science": 20, "map": 15, "recruit": 7, "heal": 9,
+        "collapse": 3,
+    }
+    RUIN_GOLD = (25, 45)
+    RUIN_MATERIALS = (8, 12)  # de chacun des deux matériaux trouvés
+    RUIN_SCIENCE = (20, 40)
+    RUIN_MAP_RADIUS = 7  # tuiles découvertes autour de la ruine
+    RUIN_COLLAPSE_DAMAGE = 0.3  # part des PV maximums perdue, sans jamais tuer
+    RUIN_COLLAPSE_GOLD = 10
+
     # Couleurs des royaumes : source unique de l'affichage, toutes bien distinctes entre
     # elles (voir test/core/test_new_game.py) et des biomes.
 

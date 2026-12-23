@@ -30,6 +30,11 @@ class MapSize(Enum):
         return gc.MEDIUM_START_MIN_LANDMASS if self is MapSize.MEDIUM else gc.START_MIN_LANDMASS
 
     @property
+    def ruin_count(self) -> int:
+        """Nombre de ruines à explorer."""
+        return gc.MEDIUM_RUIN_COUNT if self is MapSize.MEDIUM else gc.RUIN_COUNT
+
+    @property
     def wealth_goal(self) -> int:
         """Or à amasser pour la victoire par la richesse."""
         medium = self is MapSize.MEDIUM

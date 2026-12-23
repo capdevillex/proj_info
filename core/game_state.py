@@ -4,6 +4,7 @@ from typing import Dict, List, Optional, Set, Tuple
 from config import GameConfig as gc
 from core.history import History
 from core.relations import DiplomacyState
+from core.ruins import observe
 from core.treasury import TreasuryHolder
 from world.biome import Biome
 from world.map import Map
@@ -70,6 +71,9 @@ class GameState(TreasuryHolder):
         self.kingdom_discovered: Dict[int, int] = {}
         self.use_ti = False
         self.use_fow = False
+
+        # Ruines à explorer : {tile_id: Ruin}, voir core/ruins.py
+        self.ruins: dict = {}
 
         # Fin de partie (voir core/systems/victory.py)
         self.winner: Optional[int] = None  # royaume vainqueur, None si personne
@@ -190,6 +194,7 @@ class GameState(TreasuryHolder):
             if city.owner == self.current_player:
                 self.visibility |= city.get_visibility_mask(self.map)
         self.update_discovered()
+        observe(self, self.current_player, self.visibility)
 
     def update_discovered(self):
         """Met à jour le bitmask de découverte en ajoutant les tuiles actuellement visibles.
