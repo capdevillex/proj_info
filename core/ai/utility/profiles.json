@@ -33,13 +33,14 @@
     }
   },
   "batisseur": {
-    "description": "Villes bien aménagées et gardées, armée réduite, peu de science : vise la Richesse.",
+    "description": "Villes bien aménagées, armée prudente, un peu de science : vise la Richesse.",
     "style": {
       "tile_bias": 2.5,
-      "science_share": 0.15,
-      "garrison": 0.8,
+      "science_share": 0.3,
+      "army_share": 0.4,
+      "garrison": 0.5,
       "assault_ratio": 3.0,
-      "wealth_horizon": 35,
+      "wealth_horizon": 50,
       "belligerence": 0.2
     },
     "regle": {
