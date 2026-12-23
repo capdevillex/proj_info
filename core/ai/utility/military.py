@@ -1,8 +1,8 @@
 """
 Conduite de l'armée : l'état-major fixe des missions, puis y affecte les unités.
 
-Les missions sont servies par ordre d'importance : garnisons, frappes à portée, raids sur
-les villes sans défense, exploration, puis sièges. Un siège n'est lancé que si le groupe
+Les missions sont servies par ordre d'importance : garnisons, frappes à portée, soins,
+raids sur les villes sans défense, exploration, puis sièges. Un siège n'est lancé que si le groupe
 qu'on peut réunir dépasse les défenseurs aperçus dans la proportion "assault_ratio".
 """
 
@@ -11,11 +11,13 @@ from collections import Counter
 from typing import Dict, List, Optional, Set
 
 from core.ai.local_economy import recruit
+from core.ai.recovery import needs_rest
 from core.ai.utility.economy import Economy, Purchase
 from core.ai.utility.strikes import best_strike
 from core.ai.utility.world_view import WorldView
 from core.map_size import MapSize
 from core.systems.combat import Combat
+from core.systems.healing import healing_places
 from core.systems.movement import Movement
 from world.unit import UnitType
 
@@ -33,6 +35,7 @@ FIRST_SCOUT_RESERVE = 30  # épargne nécessaire pour explorer malgré de faible
 MAX_ARMY = {MapSize.LARGE: 100, MapSize.MEDIUM: 50}
 MAX_FRONTS = 3  # sièges menés de front
 SIEGE_RADIUS = 6  # défenseurs comptés autour d'une ville visée
+MAX_RETREAT_TURNS = 5  # plus loin de chez elle, une unité blessée continue le combat
 MUSTER_DISTANCE = 3.0  # distance de la base sous laquelle une unité attend
 # Poids fixant la part de chaque type dans l'armée de campagne ; le reste en soldats
 FIELD_SHARES = {
@@ -188,6 +191,7 @@ class Military:
             if self.strike(unit):
                 del free[unit.id]
                 self._engaged.append(unit)
+        self._recover(free)
         self._raids(free)
         self._scouts(free)
         self._campaign(free)
@@ -245,6 +249,19 @@ class Military:
         success = view.engine.attack_unit(unit, best.target_id)["success"]
         view.refresh()
         return success
+
+    def _recover(self, free: dict) -> None:
+        """Ramène les blessés là où une ville les soigne, et les y garde le temps qu'il faut."""
+        view = self.view
+        shelters = healing_places(view.state, view.kingdom_id).keys() & view.known
+        tired = [u for u in free.values() if needs_rest(u, u.tile_id in shelters)]
+        for unit in tired:
+            if unit.tile_id not in shelters:
+                field = view.field(shelters)
+                if view.turns(field.get(unit.tile_id, 999)) > MAX_RETREAT_TURNS:
+                    continue
+                view.step(unit, field)
+            del free[unit.id]
 
     def _raids(self, free: dict) -> None:
         """Envoie l'unité la plus proche vers chaque ville vue sans défense."""

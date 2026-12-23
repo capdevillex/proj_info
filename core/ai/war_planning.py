@@ -10,9 +10,11 @@ import math
 from typing import Dict, List, Optional, Set
 
 from core.ai.basic_ai import is_military
+from core.ai.recovery import needs_rest
 from core.ai.tactics import power
 from core.placement import hop_distances
 from core.systems.combat import Combat
+from core.systems.healing import healing_places
 from core.systems.logistics import Logistics
 from world.unit import Archer, Soldier, UnitType
 
@@ -126,8 +128,8 @@ class WarMixin:
         moved = self.intercept(unit)
         if not moved and is_scout:
             moved = self.explore(unit)
-        # Sans soins possibles, une unité affaiblie sert mieux en garnison qu'à l'assaut
-        if not moved and self.objective is not None and not self._is_worn(unit):
+        # Une unité affaiblie rentre se soigner au lieu de partir à l'assaut
+        if not moved and self.objective is not None and not self._is_resting(unit):
             moved = self.march(unit, assault)
         if not moved:
             self.return_home(unit)
@@ -245,6 +247,13 @@ class WarMixin:
             return False
         self._scouted.update(self._near(unit.tile_id))
         return True
+
+    def _is_resting(self, unit) -> bool:
+        """Indique si l'unité doit rentrer se soigner, ou rester là où on la soigne."""
+        shelters = self._until_observation(
+            "shelters", lambda: healing_places(self.state, self.kingdom_id)
+        )
+        return needs_rest(unit, unit.tile_id in shelters)
 
     def retreat(self, unit) -> bool:
         """Met une unité très blessée à l'abri dans une ville, si l'ennemi est proche."""
