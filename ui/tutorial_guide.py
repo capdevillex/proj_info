@@ -321,6 +321,10 @@ class TutorialGuide:
         """La carte est affichée et recouvre ce point."""
         return self.active and not self.compact and self.rect.collidepoint(pos)
 
+    def covers(self, rect) -> bool:
+        """La carte est affichée et passe sur cette emprise."""
+        return self.active and not self.compact and self.rect.colliderect(rect)
+
     def _rows(self) -> tuple:
         """Lignes du texte, objectifs sous forme [(lignes, rempli)], et lignes du conseil."""
         width = _WIDTH - 2 * _PAD
@@ -342,13 +346,16 @@ class TutorialGuide:
         obstacles = self._obstacles()
         places = self._places(area, height)
         places.sort(key=lambda place: place[0] != self._corner)
-        for corner, rect in places:
-            if area.contains(rect) and rect.collidelist(obstacles) == -1:
-                self._corner, self.rect, self.compact = corner, rect, False
-                break
-        else:
-            self.compact = True
+        free = [(corner, rect) for corner, rect in places
+                if area.contains(rect) and rect.collidelist(obstacles) == -1]
+        self.compact = not free
+        if self.compact:
             return
+        # À défaut d'une place qui la laisse voir, la leçon passe avant la minicarte
+        minimap = self._ui.minimap.rect
+        self._corner, self.rect = next(
+            (place for place in free if not place[1].colliderect(minimap)), free[0]
+        )
         self._place_buttons()
 
     def _places(self, area, height: int) -> list:

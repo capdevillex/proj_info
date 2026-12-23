@@ -141,6 +141,11 @@ class Terrain:
         return {t.id: t.resource for t in self._map.tiles.values()
                 if t.resource and t.resource != Resource.NONE}
 
+    @property
+    def biomes(self):
+        """Biome (valeur) de chaque tuile, indexé par identifiant."""
+        return self._biomes
+
     def water_pixels(self):
         return self._biomes[self.ids] == Biome.WATER.value
 

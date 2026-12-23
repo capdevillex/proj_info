@@ -11,6 +11,7 @@ Layout :
   - Aide, par-dessus la carte (touche H, ou bouton « ? »)
   - Tutoriel, sur la carte (voir ui/tutorial_guide.py)
   - Bouton "Fin du tour" bas droite (grand, bien visible)
+  - Minicarte, au-dessus du bouton du menu (touche N, voir ui/minimap.py)
   - Indicateur tour / joueur , coin haut droit
 """
 
@@ -42,6 +43,7 @@ from ui.inventory_panel import InventoryPanel
 from ui.labels import resource_label, unit_label
 from ui.map_input import MapMouse
 from ui.march_desk import MarchDesk
+from ui.minimap import Minimap
 from ui.notifications import Notifications
 from ui.palette import (
     C_BLUE_ACC,
@@ -266,6 +268,7 @@ class UIManager:
         self.end_cover = None  # ce que l'écran de fin cache de la carte, None sinon
         self.map_viewing = False  # partie finie, on ne fait que regarder la carte
         self.map_mouse = MapMouse(self)
+        self.minimap = Minimap(self)
         self.marches = MarchDesk(self)
         self.fps_value = 60.0
 
@@ -615,6 +618,9 @@ class UIManager:
         )
         self.help_button.rect.topright = self.quit_button.rect.x - 42, self.quit_button.rect.y
 
+        # La place du bouton des villes troublées reste réservée, qu'il soit affiché ou non
+        self.minimap.layout(sw - 12, self.unrest_button.rect.bottom, self.quit_button.rect.top)
+
     def _sidebar_action_y(self, index):
         """
         Y pour les boutons d'action dans la sidebar.
@@ -725,6 +731,7 @@ class UIManager:
         if self.stats_available:
             self.stats_button.draw(screen)
         self._draw_unrest_button(screen)
+        self.minimap.draw(screen)
         self.marches.draw(screen)
 
         # Inventaire d'une ville, tant que le joueur la possède
@@ -1380,8 +1387,9 @@ class UIManager:
             if self.city_panel.contains(mouse_pos):
                 self._click_city_panel(mouse_pos)
                 return "city_panel"
+            on_ui = self._is_over_fixed_ui(mouse_pos)  # avant que la minicarte ne réapparaisse
             self.city_panel.close()
-            if not self._is_over_fixed_ui(mouse_pos):
+            if not on_ui:
                 return "city_panel"  # cliquer à côté ferme le panneau, sans agir sur la carte
 
         # Menu contextuel, en premier car il est dessiné au-dessus des boutons
@@ -1762,7 +1770,7 @@ class UIManager:
             return True
         if self.help_button.rect.collidepoint(mouse_pos) or self.tutorial.contains(mouse_pos):
             return True
-        if self.marches.contains(mouse_pos):
+        if self.marches.contains(mouse_pos) or self.minimap.contains(mouse_pos):
             return True
 
         # Indicateur de tour (haut droite)

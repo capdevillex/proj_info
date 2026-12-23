@@ -48,6 +48,7 @@ MOUSE_HINTS = (
     "ZQSD : déplacer la vue",
     "Ctrl + glisser : déplacer la carte",
     "Molette : zoomer",
+    "N : montrer ou masquer la minicarte",
     "Suppr : démobiliser la sélection",
     "B : bilan, une fois la partie finie",
     "C : centres des tuiles",
@@ -66,6 +67,8 @@ _TEXTS = {
         "Une question n'est posée que si vous alliez perdre ce qui n'est pas sauvegardé.",
     ),
     "Déplacements": (
+        "Minicarte : cliquez, ou glissez, pour y amener la vue. Elle ne montre que ce que vous "
+        "connaissez, plus sombre hors de vue ; le cadre clair est ce que montre l'écran.",
         "Clic gauche sur une unité, puis sur une tuile bleue. Une unité agit une fois par tour ; "
         "pâle, elle a déjà agi.",
         "Coût d'entrée par terrain : {terrain_costs}. Une route le divise par {road_divisor}.",

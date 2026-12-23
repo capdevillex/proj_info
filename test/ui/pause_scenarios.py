@@ -661,7 +661,7 @@ def everything_fits_every_window():
     class FakeDisplay:
         scale, factor, automatic, request_scale = 3, 1.5, False, None
 
-    settings = main.SettingsPanel(main.Audio(), FakeDisplay, game.renderer.animator, session)
+    settings = main.SettingsPanel(main.Audio(), FakeDisplay, game.renderer, session)
     pause = PauseMenu(game.ui, session, settings)
     for size in SIZES:
         screen = pygame.Surface(size)

@@ -39,6 +39,7 @@ _NO_OWNER = (188, 139, 77)  # toits d'un bâtiment hors de tout territoire
 _TERRITORY_ALPHA = 44
 _INNER_LINE_ALPHA = 130  # limite entre deux villes d'un même royaume
 _BORDER_OUTLINE = (16, 16, 22, 235)
+HIDDEN, UNKNOWN = 1, 2  # brouillard d'une tuile : hors de vue, inconnue
 _FOG = (12, 18, 40, 120)  # tuile découverte mais hors de vue
 _UNKNOWN = ((21, 25, 37), (23, 27, 40), (24, 29, 43), (26, 31, 46))  # terra incognita
 _UNKNOWN_RIM = (64, 72, 98)  # liseré de la terra incognita
@@ -157,6 +158,14 @@ class WorldImage:
         """Tuile de chaque pixel de l'image, [ligne, colonne]."""
         return self._terrain.ids
 
+    def tile_layers(self) -> tuple:
+        """Par tuile, comme sur la surface : biome, numéro du propriétaire (0 : aucun), brouillard."""
+        return self._terrain.biomes, self._owner_of, self._fog_of
+
+    def owner_colors(self, state) -> list:
+        """Couleur de chaque propriétaire, dans l'ordre des numéros, à partir de 1."""
+        return [tuple(self._get_color(state, owner)) for owner in self._slots]
+
     def _open_map(self, game_map) -> None:
         """Repart de zéro pour une autre carte."""
         self._map = game_map
@@ -249,16 +258,16 @@ class WorldImage:
         return self._repaint(
             self._territory, changed,
             lambda window: territory_codes(owner_of, city_of, self.ids[window]),
-            territory_colors([tuple(self._get_color(state, owner)) for owner in self._slots]),
+            territory_colors(self.owner_colors(state)),
         )
 
     def _update_fog(self, state) -> list:
         size = len(self._fog_of)
         fog_of = np.zeros(size, dtype=np.uint8)
         if state.use_fow:
-            fog_of[~_mask_bits(state.visibility, size)] = 1
+            fog_of[~_mask_bits(state.visibility, size)] = HIDDEN
         if state.use_ti:
-            fog_of[~_mask_bits(state.discovered, size)] = 2
+            fog_of[~_mask_bits(state.discovered, size)] = UNKNOWN
         changed = fog_of != self._fog_of
         self._fog_of = fog_of
         return self._repaint(

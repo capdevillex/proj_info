@@ -1,8 +1,8 @@
 """
 Paramètres du jeu, ouverts depuis l'accueil ou le menu pause.
 
-Chaque réglage est celui que changent aussi les raccourcis (F2, M, F6, F7, F8) : ce panneau ne
-garde rien pour lui, il lit et modifie Audio, Animator, Display et SaveSession.
+Chaque réglage est celui que changent aussi les raccourcis (F2, M, N, F6, F7, F8) : ce panneau ne
+garde rien pour lui, il lit et modifie Audio, RenderPipeline, Display et SaveSession.
 """
 
 import pygame
@@ -18,7 +18,7 @@ from ui.scale import SCALES, preference_path
 from ui.sound_panel import draw_volume
 from ui.widgets import heading, small_button
 
-_SIZE = (590, 392)
+_SIZE = (590, 434)
 _PAD = 20
 _ROWS_Y = 90  # milieu de la première ligne
 _ROW_PITCH = 42
@@ -35,12 +35,19 @@ def set_animations(animator, enabled: bool) -> None:
     write_enabled(preference_path("animations"), enabled)
 
 
+def set_minimap(renderer, shown: bool) -> None:
+    """Montre ou masque la minicarte, et mémorise ce choix."""
+    renderer.show_minimap = shown
+    write_enabled(preference_path("minimap"), shown)
+
+
 class SettingsPanel:
     """Panneau centré, qui reçoit toutes les entrées tant qu'il est ouvert."""
 
-    def __init__(self, audio, display, animator, session):
+    def __init__(self, audio, display, renderer, session):
+        animator = renderer.animator
         self.audio, self.display = audio, display
-        self._animator, self._session = animator, session
+        self._renderer, self._animator, self._session = renderer, animator, session
         self.visible = False
         self.rect = pygame.Rect((0, 0), _SIZE)
         self._buttons = {}  # (ligne, choix) -> bouton
@@ -51,6 +58,8 @@ class SettingsPanel:
             "animations": ("Animations (F6)", {True: "Activées", False: "Coupées"},
                            lambda: animator.enabled,
                            lambda on: set_animations(animator, on)),
+            "minimap": ("Minicarte (N)", {True: "Affichée", False: "Masquée"},
+                        lambda: renderer.show_minimap, lambda on: set_minimap(renderer, on)),
             "scale": ("Taille de l'interface (F7)",
                       {None: "Auto (F8)", **{s: f"{round(100 * s)} %" for s in SCALES}},
                       lambda: None if display.automatic else display.scale,
@@ -98,7 +107,7 @@ class SettingsPanel:
         }
 
     def option_rect(self, row: str, value) -> pygame.Rect:
-        """Emprise d'un choix, « mute », « animations », « scale » ou « autosave »."""
+        """Emprise d'un choix, « mute », « animations », « minimap », « scale » ou « autosave »."""
         return self._buttons[row, value].rect
 
     def close_rect(self) -> pygame.Rect:
@@ -117,6 +126,8 @@ class SettingsPanel:
                 self.audio.toggle_mute()
             elif event.key == pygame.K_F6:
                 set_animations(self._animator, not self._animator.enabled)
+            elif event.key == pygame.K_n:
+                set_minimap(self._renderer, not self._renderer.show_minimap)
         elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             self._click(event.pos)
         return True

@@ -20,7 +20,7 @@ from ui.pause_menu import HOME, NEW, QUIT, PauseMenu
 from ui.renderer import RenderPipeline
 from ui import fonts
 from ui.save_session import SaveSession
-from ui.settings_panel import SettingsPanel, set_animations
+from ui.settings_panel import SettingsPanel, set_animations, set_minimap
 from ui.start_screen import LOADING, TUTORIAL, StartScreen
 from ui.scale import Display, preference_path
 from ui.sound_panel import SoundPanel
@@ -121,6 +121,14 @@ def _toggle_animations(ui_manager: UIManager) -> None:
     ui_manager.notifications.push(
         "Animations activées" if animator.enabled else "Animations coupées", "info"
     )
+
+
+def _toggle_minimap(ui_manager: UIManager) -> None:
+    """Montre ou masque la minicarte, et mémorise ce choix."""
+    renderer = ui_manager.renderer
+    set_minimap(renderer, not renderer.show_minimap)
+    if not renderer.show_minimap:
+        ui_manager.notifications.push("Minicarte masquée : N pour la revoir", "info")
 
 
 def _end_turn(ui_manager: UIManager, unit_selector: UnitSelector) -> None:
@@ -289,8 +297,9 @@ def main():
     sound_panel = SoundPanel(audio)
     renderer = RenderPipeline(font, gc.BIOME_COLORS)
     renderer.animator.set_enabled(read_enabled(preference_path("animations")))
+    renderer.show_minimap = read_enabled(preference_path("minimap"))
     session = SaveSession(SaveFolder(SAVES), preference_path("autosave"))
-    settings_panel = SettingsPanel(audio, display, renderer.animator, session)
+    settings_panel = SettingsPanel(audio, display, renderer, session)
     start_screen = StartScreen()
 
     choice = start_screen.run(display.screen, clock, display, sound_panel, session.folder,
@@ -406,6 +415,9 @@ def main():
 
                 if event.key == pygame.K_F6:
                     _toggle_animations(ui_manager)
+
+                if event.key == pygame.K_n:
+                    _toggle_minimap(ui_manager)
 
                 if event.key == pygame.K_F5:
                     pause.quick_save()

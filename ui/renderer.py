@@ -112,6 +112,7 @@ class RenderPipeline:
         """
         self.font = font
         self.show_centers = False
+        self.show_minimap = True  # réglage mémorisé, voir ui/settings_panel.py
 
         self.world = WorldImage(self.get_owner_color)
         self.version = 0  # change avec chaque clear_cache()

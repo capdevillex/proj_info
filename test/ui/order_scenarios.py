@@ -223,6 +223,7 @@ def a_rectangle_selects_units():
         selector, colon = hand.ui.marches.selector, hand.state.units[0]
         hand.ui._center_on_tile(colon.tile_id, 1.6)
         yield []
+        hand.ui.renderer.show_minimap = False  # un geste commencé sur elle déplacerait la vue
         first, last = _around(hand, [colon, *troop])
         for start, end in ((first, last), (last, first)):  # dans les deux sens
             yield from hand.press(start)

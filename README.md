@@ -39,6 +39,7 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 | **Suppr** | démobiliser la sélection |
 | **B** | bilan, une fois la partie finie |
 | **Z**, **Q**, **S**, **D**, molette | déplacer la vue, zoomer |
+| **N** | montrer ou masquer la minicarte |
 | **R** | nouvelle carte |
 | **F5**, **F9** | sauvegarde rapide, la recharger |
 | **F2**, **M** | réglage du son, muet |
@@ -53,6 +54,8 @@ Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, c
 - **Z**, **Q**, **S**, **D** déplacent la vue, la molette zoome vers le curseur.
 - **Ctrl + clic gauche maintenu** fait glisser la carte : le point saisi reste sous le curseur. Relâcher ne fait rien d'autre.
 - **Clic gauche maintenu et déplacé** trace un rectangle : vos unités qu'il touche sont sélectionnées ensemble, encadrées et comptées. **Maj** ajoute à la sélection, **Maj + clic** ajoute ou retire une unité, **Échap** désélectionne tout. Un clic sans mouvement garde ses usages.
+
+- **Minicarte**, au-dessus du bouton « Menu » : un clic y amène la vue, glisser la promène. Elle montre les côtes explorées, les territoires et les villes que vous connaissez, plus sombres hors de vue, et un cadre autour de ce que l'écran affiche. Si presque toute la carte est déjà à l'écran, le clic zoome aussi. **N** la masque ou la rétablit, et le jeu mémorise ce choix.
 
 ## Ordres de marche
 
@@ -90,7 +93,7 @@ Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, c
 
 ## Paramètres
 
-Depuis l'accueil (**P**) ou le menu pause : volumes, son, animations, taille de l'interface et sauvegarde automatique. Ce sont les mêmes réglages que ceux des raccourcis ci-dessous, mémorisés d'une partie à l'autre.
+Depuis l'accueil (**P**) ou le menu pause : volumes, son, animations, minicarte, taille de l'interface et sauvegarde automatique. Ce sont les mêmes réglages que ceux des raccourcis ci-dessous, mémorisés d'une partie à l'autre.
 
 ## Affichage et recherche
 

@@ -4,7 +4,7 @@ Quand on ne fait que regarder la carte d'une partie finie, glisser la déplace.
 
 La boucle de jeu montre chaque entrée à MapMouse avant tout autre traitement. Un clic sans
 mouvement lui échappe et garde ses usages. Un geste commencé sur l'interface ne touche pas la
-carte ; commencé sur la carte, il finit proprement où que le bouton soit relâché, et s'arrête si
+carte ; commencé sur la minicarte, il y promène la vue ; commencé sur la carte, il finit proprement où que le bouton soit relâché, et s'arrête si
 un panneau s'ouvre, si une touche de jeu est pressée ou si la fenêtre perd la main.
 """
 
@@ -19,6 +19,7 @@ THRESHOLD = 5  # pixels de l'interface au-delà desquels un clic devient un gest
 
 # États : attente, bouton pressé sur la carte, sur l'interface, vue déplacée, rectangle, geste terminé
 _IDLE, _PRESSED, _ON_UI, _PAN, _BOX, _OVER = "idle", "pressed", "on_ui", "pan", "box", "over"
+_MINIMAP = "minimap"  # bouton pressé sur la minicarte, qui guide la vue
 _HARMLESS_KEYS = {
     pygame.K_z, pygame.K_q, pygame.K_s, pygame.K_d, pygame.K_LCTRL, pygame.K_RCTRL,
     pygame.K_LSHIFT, pygame.K_RSHIFT,
@@ -37,7 +38,7 @@ class MapMouse:
     @property
     def active(self) -> bool:
         """Un geste est en cours : la carte et l'interface ne réagissent plus au survol."""
-        return self._state in (_PAN, _BOX)
+        return self._state in (_PAN, _BOX, _MINIMAP)
 
     @property
     def box(self) -> Optional[pygame.Rect]:
@@ -60,6 +61,7 @@ class MapMouse:
             self._ui.marches.settle()
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self._press(event.pos)
+            return self._state == _MINIMAP
         elif event.type == pygame.MOUSEMOTION:
             self.pos = event.pos
         elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
@@ -75,7 +77,10 @@ class MapMouse:
         self.cancel()
         self._start = self.pos = pos
         self._anchor = self._cell(pos)
-        if self._is_blocked() or self._ui.is_mouse_over_ui(pos) or self._is_on_sound(pos):
+        if self._ui.minimap.reacts_at(pos):
+            self._state = _MINIMAP
+            self.update()
+        elif self._is_blocked() or self._ui.is_mouse_over_ui(pos) or self._is_on_sound(pos):
             self._state = _ON_UI
         elif self._ui.map_viewing or pygame.key.get_mods() & pygame.KMOD_CTRL:
             self._state = _PAN
@@ -93,7 +98,7 @@ class MapMouse:
         if state == _BOX:
             self._select(box)
             return True
-        return state in (_PAN, _OVER)
+        return state in (_PAN, _MINIMAP, _OVER)
 
     def cancel(self) -> None:
         """Abandonne le geste en cours ; le relâchement du bouton ne fera rien."""
@@ -103,6 +108,10 @@ class MapMouse:
 
     def update(self) -> None:
         """Applique le geste en cours. À appeler à chaque image, avant la caméra."""
+        if self._state == _MINIMAP:
+            self._ui.minimap.look_at(self.pos)
+            self._ui.camera.held = True
+            return
         if self.active and self._is_blocked():
             self.cancel()
         if self._state == _PRESSED and self._moved and not self._ui.is_placing():
