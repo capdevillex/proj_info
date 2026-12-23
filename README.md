@@ -103,6 +103,7 @@ Des **gouverneurs**, **généraux** et **explorateurs** à qui confier une ville
 - **Gouverneur** : bâtiments, entrepôt, routes, achat de terres, garnison (selon ses besoins, avec des limites, ou interdite). Il ne fonde pas de ville.
 - **Général** : combat (ville ennemie, seulement en guerre), défense ou patrouille ; il recrute, soigne ses unités, et peut en renvoyer après la guerre.
 - **Explorateur** : découvre la carte, fouille les ruines, revient se ravitailler et fuit le danger.
+- **Ville occupée** : le gouverneur et les généraux proches attaquent l'occupant, même à perte ; un général qui occupe une ville ennemie y laisse son unité jusqu'à la prise.
 - **Régler** : préréglages Prudent, Équilibré, Offensif, puis chaque réglage ; « Propose seulement » attend votre accord. Budget et réserves ne sont jamais dépassés.
 - **Urgence** : « Tous en défense », « Plus aucune dépense », « Retour à la normale ».
 - **Vos ordres priment** : une unité en marche sur votre ordre ne leur obéit pas, et « Reprendre au personnage » la leur retire.
