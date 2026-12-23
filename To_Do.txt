@@ -4,6 +4,33 @@
 
 -----------A FAIRE-------------
 
+Bugs connus (relevés le 23 décembre 2026)
+    Pertes sans annonce écrite : ville prise, unité tuée ou morte faute de ravitaillement, habitant perdu par famine.
+        Certaines ne s’écrivent que dans la console (capture_city et _apply_attrition dans core/game_engine.py,
+        process_population dans core/systems/economy.py). Le journal de tour y répondrait.
+    Fuite du brouillard : une tuile découverte mais hors de vue montre son propriétaire et ses bâtiments actuels, sur la carte
+        comme sur la minicarte (ui/world_image.py), et les hachures du colon tiennent compte de villes fondées hors de vue
+        (ui/city_sites.py). La mémoire du brouillard y répondrait.
+    Tirages rejoués : charger une partie remet le hasard à la graine de la carte (random.seed dans world/map.py),
+        donc chaque rechargement rejoue la même suite de tirages, événements compris.
+    Fausse icône « hors ravitaillement » pour un royaume sans ville mais allié à une ville, alors qu’il est exempté
+        d’attrition (is_out_of_supply dans ui/renderer.py devrait suivre Logistics.is_exempt)
+    IA amnésiques après un chargement : leurs contrôleurs sont recréés sans les villes repérées (core/ai/factory.py)
+    Code mort et faux : Visibility.calculate_visible_tiles mélange tuiles et cellules, et ne sert qu’à ses tests
+    À trancher : le ravitaillement se prolonge aussi par les routes ennemies (core/systems/logistics.py).
+        Proposition : les bloquer en temps de guerre, après mesure.
+
+Phalange et nouvelles technologies : à surveiller
+    Rappel des règles : trois soldats qui n’ont pas agi, dont un touche les deux autres. PV et entretien additionnés,
+        attaque 48, défense 14, mouvement 2 (soldat : 32, 8 et 3). Forte contre la cavalerie et les soldats, vulnérable aux
+        archers et à l’artillerie. Un seul coup par tour, tour fini à la formation, aucune séparation possible.
+    Domination plus rare entre IA depuis les quatre technologies : 9 % des parties contre 15 % (150 parties par version,
+        grande carte), et 5 tours de plus en moyenne. Richesse 50 %, technologie 41 %.
+    La phalange ne semble pas en cause : sans que les IA en forment, on mesure déjà 10 %.
+        Mesurer Urbanisme et Médecine séparément avant de changer leur coût.
+    Les IA forment environ 2 phalanges par partie et découvrent la technologie tard, vers le tour 121 : revoir son coût (150) ?
+    À juger en partie humaine : valeur de la phalange face à trois soldats, tour perdu à la formation, absence de séparation
+
 Propositions prioritaires, détaillées dans Idees.md (§ 11)
     Afficher la portée du ravitaillement et le délai avant les premières pertes (une unité hors ravitaillement est déjà signalée)
     Tester un grand projet municipal consommant le surplus de bois et de pierre
@@ -22,8 +49,9 @@ Vérifier la mise à l’échelle de l’interface sur un écran 4K sous Wayland
 
 Équilibrage à vérifier après la refonte de l’économie
     Jouer les 20 premiers tours en partie humaine (stock de 20 par ressource, moment du premier entrepôt)
-    Remesurer la fréquence de la domination entre IA sur la grande carte, depuis la diplomatie à cinq états
-    (dernière mesure : de 4 % à 12 % des parties avec la traversée de l’eau et des armées plus grandes)
+    Rendre la domination plus fréquente entre IA sur la grande carte. Avant et après la diplomatie à cinq états : 21 % et 18 %
+    (300 parties par version, écart non significatif) ; depuis les nouvelles technologies : voir plus haut.
+    Piste non testée : baisser VICTORY_RUMOR_SHARE (0,75) vers 0,6, pour que les IA réagissent plus tôt à un rival proche de gagner
     Vérifier les dépenses de matériaux en partie humaine (départs sans fer et débouchés du bois et de la pierre en fin de partie)
 
 ----------FAIT-----------------
