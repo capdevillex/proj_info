@@ -6,9 +6,10 @@ import pytest
 from ai_helpers import add_city, make_grid_map, make_state
 from config import GameConfig as gc
 from core.ai.factory import create_ai
-from core.ai.utility import UtilityAI
+from core.ai.utility import UtilityAI, military
 from core.ai.utility.world_view import CityMemory
 from core.game_engine import GameEngine
+from core.map_size import MapSize
 from core.placement import hops_by_land
 from world.construction import University
 from world.kingdom import Kingdom
@@ -266,6 +267,24 @@ class TestArmy:
         ai.military.fortify()
         forts = [t for t, tile in engine.state.map.tiles.items() if tile.building is not None]
         assert forts == ([0] if fort else [])
+
+    @pytest.mark.parametrize("dimensions, limit", [(MapSize.LARGE, 3), (MapSize.MEDIUM, 2)])
+    def test_the_army_limit_follows_the_map_size(self, monkeypatch, dimensions, limit):
+        monkeypatch.setattr(military, "MAX_ARMY", {MapSize.LARGE: 3, MapSize.MEDIUM: 2})
+        map_ = make_grid_map(W, H)
+        map_.width, map_.height = dimensions.dimensions
+        engine, ai = make_game(map_, army_share=0.9)
+        city = add_city(engine.state, 1, 0, range(1, W))
+        city.stock.update(wood=20, iron=20)
+        set_gold(engine, 1000)
+        ai.view.begin_turn(engine.state, engine)
+        ai.military.assess()
+        ai.military.rivals_met = True
+        ai.economy.income = 100
+        while (purchase := ai.military.recruit()) is not None:
+            city.stock.update(wood=20, iron=20)
+            assert purchase.buy()
+        assert len(ai.view.army()) == limit
 
     def test_a_city_taken_on_the_way_is_not_besieged(self, monkeypatch):
         engine, ai = make_game(garrison=0.0, scouts=0, raid_turns=0)

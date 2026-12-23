@@ -14,6 +14,7 @@ from core.ai.local_economy import recruit
 from core.ai.utility.economy import Economy, Purchase
 from core.ai.utility.strikes import best_strike
 from core.ai.utility.world_view import WorldView
+from core.map_size import MapSize
 from core.systems.combat import Combat
 from core.systems.movement import Movement
 from world.unit import UnitType
@@ -27,7 +28,9 @@ SPARE_SCOUTS = 2  # unités interrogées en plus, si les premières ne trouvent 
 SCOUT_MIN_HP = 0.4  # un éclaireur trop affaibli rentre
 FIRST_SCOUT_INCOME = 4  # avant, l'entretien d'une seule unité étouffe l'économie
 FIRST_SCOUT_RESERVE = 30  # épargne nécessaire pour explorer malgré de faibles revenus
-MAX_ARMY = 100  # borne le temps de calcul ; trop bas, l'or dormant fait gagner par la richesse
+# Unités au plus, selon la taille de la carte. Trop bas, l'or dort et fait gagner par la richesse ;
+# trop haut, la domination écrase les autres victoires, surtout sur la petite carte.
+MAX_ARMY = {MapSize.LARGE: 100, MapSize.MEDIUM: 50}
 MAX_FRONTS = 3  # sièges menés de front
 SIEGE_RADIUS = 6  # défenseurs comptés autour d'une ville visée
 MUSTER_DISTANCE = 3.0  # distance de la base sous laquelle une unité attend
@@ -104,7 +107,7 @@ class Military:
                     and not self.threatened):
                 return None
             wanted = min(wanted, w["scouts"])
-        if len(army) >= min(wanted, MAX_ARMY) or self.economy.upkeep() + 1 > income:
+        if len(army) >= min(wanted, MAX_ARMY[MapSize.of(view.state.map)]) or self.economy.upkeep() + 1 > income:
             return None
         unit_type = self._wanted_type(army)
         if unit_type is None:
