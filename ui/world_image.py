@@ -11,7 +11,7 @@ import numpy as np
 import pygame
 
 from core.systems.sea_routes import has_port
-from ui.roads import draw_roads, road_segments
+from ui.roads import draw_roads, road_paths
 from ui.sea_lanes import draw_cut_lanes, draw_sea_lanes, port_place, sea_lanes
 from ui.sprites import load_image, team_image
 from ui.terrain import PIXELS_PER_CELL, Terrain
@@ -300,19 +300,16 @@ class WorldImage:
             x, y = (round(value * PIXELS_PER_CELL) for value in tile.center)
             objects.append((y, x, *item))
         objects.sort(key=lambda item: item[:2])
-        roads = road_segments(state)
+        roads = road_paths(state)
         lanes, cut_lanes = sea_lanes(state, self._port_place)
 
         zones = [
             pygame.Rect(x - _OBJECT_REACH, y - _OBJECT_REACH, 2 * _OBJECT_REACH, 2 * _OBJECT_REACH)
             for y, x, *_ in set(objects).symmetric_difference(self._objects)
         ]
-        for start, end in set(roads).symmetric_difference(self._roads):
-            (x1, y1), (x2, y2) = start, end
-            zone = pygame.Rect(min(x1, x2), min(y1, y2), abs(x1 - x2) + 1, abs(y1 - y2) + 1)
-            zones.append(pygame.Rect([v * PIXELS_PER_CELL for v in zone]).inflate(16, 16))
         changed = set(lanes).symmetric_difference(self._sea_lanes)
-        for lane in changed | set(cut_lanes).symmetric_difference(self._cut_lanes):
+        changed |= set(cut_lanes).symmetric_difference(self._cut_lanes)
+        for lane in changed | set(roads).symmetric_difference(self._roads):
             left, top = (min(axis) * PIXELS_PER_CELL for axis in zip(*lane))
             right, bottom = (max(axis) * PIXELS_PER_CELL for axis in zip(*lane))
             zones.append(pygame.Rect(left, top, right - left, bottom - top).inflate(16, 16))
