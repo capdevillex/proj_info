@@ -5,18 +5,18 @@
 -----------A FAIRE-------------
 
 Propositions prioritaires, détaillées dans Idees.md (§ 11)
-    Conserver plusieurs sauvegardes automatiques et permettre la reprise depuis l’accueil
     Ajouter une minicarte cliquable limitée aux informations du joueur
-    Afficher la portée du ravitaillement et le délai avant les premières pertes
+    Afficher la portée du ravitaillement et le délai avant les premières pertes (une unité hors ravitaillement est déjà signalée)
     Suivre la progression vers les trois victoires dans un même tableau
     Tester un grand projet municipal consommant le surplus de bois et de pierre
 
-Pistes à arbitrer parmi les 20 propositions d’Idees.md (§ 12)
+Pistes à arbitrer parmi celles d’Idees.md (§ 12) qui ne sont pas marquées comme réalisées
     Examiner en premier la mémoire du brouillard, le journal de tour et le registre des unités
     Tester les nouvelles règles de gestion et de combat en simulation avant de les retenir
+    Repérer les découvertes sur les courbes du bilan de fin de partie, qui ne montre que guerres, prises de villes et éliminations
 
 Pistes issues des forums 4X, détaillées et sourcées dans Idees.md (§ 13)
-    Examiner les 36 propositions en commençant par les fouilles, les repères privés,
+    Examiner les 35 propositions restantes en commençant par les repères privés,
     les commandes de cités-États, la posture défensive et le défi de trente tours.
 
 Vérifier en jeu la lisibilité à faible zoom et autour des villes denses
@@ -24,14 +24,9 @@ Vérifier la mise à l’échelle de l’interface sur un écran 4K sous Wayland
 
 Équilibrage à vérifier après la refonte de l’économie
     Jouer les 20 premiers tours en partie humaine (stock de 20 par ressource, moment du premier entrepôt)
-    Rendre la domination plus fréquente entre IA (2 victoires sur 40, contre 16 par richesse et 22 par technologie, sur la grande carte)
+    Remesurer la fréquence de la domination entre IA sur la grande carte, depuis la diplomatie à cinq états
+    (dernière mesure : de 4 % à 12 % des parties avec la traversée de l’eau et des armées plus grandes)
     Vérifier les dépenses de matériaux en partie humaine (départs sans fer et débouchés du bois et de la pierre en fin de partie)
-    Mesurer l’efficacité de l’artillerie au regard de son coût
-    Évaluer le profil d’IA scientifique
-
-Interface
-    Éviter que la durée ou « sans science » touche le titre sur le bouton de recherche
-    Ouvrir le menu contextuel sur une tuile occupée par une autre unité
 
 ----------FAIT-----------------
 
@@ -39,6 +34,25 @@ Choix de la difficulté des royaumes IA au démarrage (facile, moyen, difficile)
 Avertissement avant de finir un tour sans recherche si des technologies restent à découvrir.
 Les villes indiquent leur propriétaire sur la carte et son profil dans l’infobulle.
 Les colons sont exemptés de l’attrition et des alertes de ravitaillement.
+
+Sauvegardes et reprise
+    Plusieurs sauvegardes, dont les trois dernières automatiques, écrites sans abîmer la précédente
+    Reprise de la dernière partie ou choix d’une sauvegarde depuis l’accueil
+    Menu pause et paramètres
+Ruines à explorer, que fouillent aussi les IA de royaume
+Diplomatie à cinq états, prix des matériaux selon les stocks et les besoins
+Zones de contrôle des unités et des forts
+Ordres de marche de plusieurs tours, sélection et attaque de groupe
+File d’attente de recherches
+Démobilisation des unités, soins dans les villes et réparations près des ports
+Blocus naval des routes maritimes
+Révoltes annoncées un tour avant, que l’on peut payer pour éviter ou écourter
+Bilan de fin de partie avec les courbes de tous les royaumes
+Tutoriel, aide en jeu, musique et sons
+Menu contextuel sur une tuile occupée par une unité
+Durée de la recherche affichée sans toucher le titre
+Efficacité de l’artillerie mesurée à coût égal, et construite par les IA par utilité
+Profil d’IA scientifique évalué, puis réglé à parité avec les autres
 
 Économie des villes
     Capacité de base par ville (20 par ressource, 100 or)

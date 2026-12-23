@@ -83,9 +83,9 @@ L'IA suit un cycle de vie adaptatif :
 * **Logique :** Arbre de décision avec pondération dynamique selon l'état du royaume (avantage militaire → agression).
 
 ### Diplomatie
-* **Départ :** Guerre entre grands royaumes, paix avec les cités-états.
-* **Relations :** Guerre, paix et alliance. Une rupture coûte de la réputation, et les délais empêchent d'alterner guerre et paix.
-* **Commerce :** Accord qui rapporte de l'or aux deux signataires, et échange de matériaux contre de l'or.
+* **Départ :** Tous les royaumes sont neutres, cités-états comprises. Les IA déclarent leurs guerres quand elles y ont intérêt.
+* **Relations :** Neutre, guerre, trêve, alliance et protecteur. Déclarer une guerre ou rompre une alliance coûte de la réputation, et les délais empêchent d'alterner guerre et paix.
+* **Commerce :** Accord qui rapporte de l'or aux deux signataires, et échange de matériaux contre de l'or, à un prix qui dépend des stocks et des besoins de l'IA.
 * **Cités-états :** Leur influence se gagne par des dons, du commerce ou une aide militaire ; elle mène au protectorat. Les prendre fâche les autres.
 * **Domination :** Il faut éliminer tout le monde, alliés compris. Une alliance peut toujours être rompue après son engagement.
 
@@ -107,9 +107,9 @@ L'IA suit un cycle de vie adaptatif :
 ---
 
 ## 9. Objectifs Secondaires ("Si on se chauffe")
-* **Événements Dynamiques :** Âges d'or, révoltes, famines, tempêtes.
-* **Biomes Évolutifs :** La forêt peut brûler (devient plaine), le désert s'étend avec le vent. (on verra)
-* **Multijoueur :** Mode LAN.
+* **Événements Dynamiques :** *Réalisé.* Âges d'or, révoltes, famines, tempêtes et incendies de forêt.
+* **Biomes Évolutifs :** La forêt peut brûler et devient plaine (réalisé). Reste : le désert s'étend avec le vent. (on verra)
+* **Multijoueur :** Mode LAN. Seul le jeu à plusieurs sur le même écran existe.
 
 ---
 
@@ -129,13 +129,17 @@ L'IA suit un cycle de vie adaptatif :
 
 ## 11. Propositions prioritaires
 
-1. **Reprendre une partie.** Garder les trois derniers tours complets en plus de la sauvegarde manuelle. Écrire chaque sauvegarde dans un fichier temporaire avant de la remplacer. À l’accueil, afficher le tour, la carte et les joueurs pour choisir la partie à reprendre.
+Les propositions réalisées gardent leur numéro, ici comme dans les parties 12 et 13.
+
+1. **Reprendre une partie.** *Réalisé.* Trois sauvegardes automatiques en plus de celles du joueur, écrites dans un fichier temporaire avant de remplacer l’ancienne. L’accueil reprend la dernière partie ou ouvre la liste, qui montre le tour, la carte et les joueurs.
 2. **Minicarte cliquable.** Dessiner le littoral exploré, les territoires et les villes connus, avec un rectangle indiquant la vue actuelle. Un clic recentre la caméra. Au passage de main, reconstruire la vue selon les découvertes du nouveau joueur.
-3. **Calque de ravitaillement.** Montrer les tuiles desservies par les villes et les routes en reprenant le calcul de `Logistics.get_supplied_tiles`. Pour chaque unité isolée, indiquer le nombre de tours avant la première perte de PV. Tenir compte d’Intendance et des unités autonomes.
+3. **Calque de ravitaillement.** Montrer les tuiles desservies par les villes et les routes en reprenant le calcul de `Logistics.get_supplied_tiles`. Pour chaque unité isolée, indiquer le nombre de tours avant la première perte de PV. Tenir compte d’Intendance et des unités autonomes. Déjà en place : une icône sur l’unité hors ravitaillement et, dans son infobulle, le nombre de tours écoulés.
 4. **Suivi des victoires.** Réunir les résultats de `Victory.progress` dans un panneau accessible pendant la partie. Afficher les rivaux restant à éliminer, les technologies acquises et la durée de maintien de l’or au-dessus du seuil de la carte. Respecter les informations cachées des autres royaumes.
 5. **Grands travaux municipaux.** Tester la transformation d’une ferme en exploitation irriguée contre du bois et de la pierre du réseau local. Montrer le coût et le gain alimentaire avant confirmation. Mesurer les achats en fin de partie et leur effet sur la croissance, notamment pour les IA.
 
 ## 12. Vingt pistes à étudier
+
+Réalisées : 8, 9, 10, 13 et 15. En partie : 19.
 
 ### Comprendre la carte et retrouver une information
 
@@ -149,32 +153,32 @@ L'IA suit un cycle de vie adaptatif :
 
 ### Donner au joueur des choix de gestion
 
-8. **File de recherches.** Programmer jusqu’à trois technologies en tenant compte des prérequis que la file débloquera. Afficher la date estimée de chaque découverte et signaler les dépendances cassées si le joueur change l’ordre.
-9. **Démobilisation.** Permettre de dissoudre une unité devenue trop coûteuse. Afficher l’économie d’entretien par tour et demander confirmation avant de retirer l’unité.
-10. **Soins et réparations.** Proposer à une troupe blessée de rester un tour dans une ville alliée pour récupérer des PV contre des ressources. Pour un navire, exiger un port. Afficher le coût et les PV récupérés avant de choisir.
+8. **File de recherches.** *Réalisé.* File sans limite de longueur, qui ajoute d’elle-même les prérequis manquants et reste toujours dans un ordre réalisable. Chaque carte montre son rang et sa durée estimée.
+9. **Démobilisation.** *Réalisé.* Une unité ou un groupe se renvoie par le clic droit ou la touche Suppr. La confirmation annonce l’entretien économisé et les matériaux rendus.
+10. **Soins et réparations.** *Réalisé autrement.* Les soins sont automatiques et gratuits en fin de tour, sur le territoire d’une ville du royaume ou d’un allié, et près d’un port pour un navire. Il faut ne pas avoir combattu et que la ville ait de la nourriture. L’infobulle annonce les PV à venir.
 11. **Reconversion d’une tuile.** Autoriser la démolition d’un bâtiment pour libérer son emplacement. Prévisualiser les changements de production et d’entretien. Commencer par les fermes, mines et scieries pour limiter les effets sur les réseaux.
 12. **Prochaine extension de ville.** Laisser le joueur désigner une tuile parmi les candidates à la prochaine expansion gratuite. Conserver le tirage pondéré si le joueur s’abstient ou si une autre ville s’empare de la cible.
-13. **Réponse aux révoltes.** Permettre de financer des secours pour raccourcir une révolte. Comparer le coût immédiat en or à la production que la ville retrouverait pendant les tours gagnés.
+13. **Réponse aux révoltes.** *Réalisé.* Une révolte s’annonce un tour avant. Payer l’évite ou y met fin, et la perte attendue est affichée à côté du prix.
 14. **Remise en activité après conquête.** Tester une baisse temporaire de production dans une ville capturée. Afficher sa durée avant l’assaut et mesurer l’effet sur la fréquence des victoires par domination, déjà rares sur grande carte.
-15. **Blocus naval.** En cas de guerre, permettre à un navire ennemi de suspendre une liaison en occupant son chenal. Montrer les villes qui perdraient l’accès au stock commun, en tenant compte des routes de secours. Rétablir la liaison à la levée du blocus.
+15. **Blocus naval.** *Réalisé.* Un navire de guerre ennemi coupe une liaison tant qu’il occupe son trajet et qu’aucun détour n’est possible. L’annonce et l’infobulle nomment les villes touchées et disent si elles restent reliées autrement.
 
 ### Préparer, comparer et reproduire des parties
 
 16. **Continents ou archipels.** Choisir la répartition des terres indépendamment de la taille de carte. Vérifier sur plusieurs graines que chaque royaume dispose d’un site de départ viable et de possibilités d’expansion.
 17. **Code de partie à partager.** Copier depuis l’accueil ou la partie en cours un code contenant la graine effective, la taille et les réglages des royaumes. À l’import, présenter les paramètres avant de générer la même carte de départ.
 18. **Difficulté par adversaire.** Garder un niveau commun puis autoriser une exception pour chaque grand royaume. Permettre par exemple d’affronter des Barbares difficiles et des Marchands moyens dans la même partie.
-19. **Bilan de fin de partie.** Relever à chaque tour la population, l’or, le nombre de villes et les technologies acquises. Sur les courbes finales, repérer les conquêtes et les découvertes qui ont changé le classement.
+19. **Bilan de fin de partie.** *Réalisé en partie.* Les courbes montrent l’or, la population, les villes, l’armée, les technologies et le territoire, avec les guerres, les prises de villes et les éliminations. Reste à y repérer les découvertes qui ont changé le classement.
 20. **Reprise reproductible.** Sauvegarder l’état des tirages aléatoires de la partie, y compris ceux des événements, des extensions et des IA. Tester deux parties avec les mêmes décisions sur vingt tours, dont une rechargée à mi-parcours, et comparer leurs résultats.
 
 ## 13. Trente-six nouvelles pistes inspirées des forums 4X
 
-Les discussions citées donnent des exemples de ce que certains joueurs apprécient ou trouvent frustrant. Les règles et les valeurs ci-dessous sont des propositions pour Imperium Novum, à tester. Les pistes 19 à 24 supposent l’intégration de la diplomatie.
+Les discussions citées donnent des exemples de ce que certains joueurs apprécient ou trouvent frustrant. Les règles et les valeurs ci-dessous sont des propositions pour Imperium Novum, à tester. Les pistes 19 à 24 s’appuient sur la diplomatie, désormais intégrée. La piste 1 est réalisée, la 13 l’est en partie.
 
 ### Exploration et géographie
 
 Des joueurs apprécient les ruines, les quêtes et les découvertes qui changent leur manière de jouer. Les avis sur les canaux sont plus mitigés, surtout quand un port suffit déjà à desservir une ville. [Exploration dans Endless Legend](https://steamcommunity.com/app/289130/discussions/0/613936673347277098/) · [Utilité des canaux sur CivFanatics](https://forums.civfanatics.com/threads/do-you-use-canals.655115/page-2)
 
-1. **Fouilles de ruines.** Immobiliser une unité deux tours sur un site antique pour récupérer des matériaux ou déchiffrer des archives scientifiques. La progression reste sur place si l’unité doit se retirer.
+1. **Fouilles de ruines.** *Réalisé autrement.* La première unité d’un grand royaume qui entre dans une ruine la fouille aussitôt, sans s’immobiliser. Elle y trouve de l’or, des matériaux, de la science, une carte, une recrue ou des soins, parfois un éboulement.
 2. **Pistes d’exploration.** Un relais abandonné donne un indice géographique, par exemple « au-delà du massif, sur la côte nord ». Retrouver la destination révèle un passage ou un mouillage utile tout en préservant le brouillard autour.
 3. **Sauvetages en mer.** Un naufrage déclenche un appel de détresse temporaire. Un bateau qui ramène les rescapés à un port peut y installer des habitants. L’itinéraire de retour rend la mission risquée en temps de guerre.
 4. **Sites naturels à préserver.** Une forêt ancienne procure de la science à une université voisine tant qu’elle reste intacte. La transformer en scierie donne un rendement immédiat en bois et fait perdre cet avantage.
@@ -196,7 +200,7 @@ Sur CivFanatics, les repères servent à mémoriser les plans et à éviter de c
 
 Les discussions sur les économies détaillées valorisent les prix réactifs et la fiscalité tout en soulignant le risque d’opacité. Les avis sur les découvertes accélérées défendent surtout la possibilité de dévier d’un parcours de recherche habituel. [Économies 4X sur Reddit](https://www.reddit.com/r/4Xgaming/comments/18p7orw/4x_games_with_very_deep_economic_systems/) · [Débat sur les inspirations scientifiques](https://forums.civfanatics.com/threads/do-people-actually-like-eurekas-inspirations.632904/)
 
-13. **Marché régional.** Acheter un matériau manquant dans une ville reliée à une cité-État. Son prix monte avec les achats successifs puis redescend progressivement. Afficher le prix total de la commande et limiter les volumes.
+13. **Marché régional.** Acheter un matériau manquant dans une ville reliée à une cité-État. Son prix monte avec les achats successifs puis redescend progressivement. Afficher le prix total de la commande et limiter les volumes. Déjà en place : les échanges par lots de 10 dans l’écran de diplomatie, à un prix qui suit les stocks et les besoins de l’IA. Manquent le lien avec une ville reliée à la cité-État et les commandes de plusieurs lots.
 14. **Outillage consommable.** Transformer du bois et du fer en outils pour accélérer une mine ou une ferme pendant une période courte. Montrer le rendement supplémentaire prévu, déduction faite des matériaux investis.
 15. **Fiscalité modulable.** Choisir pour plusieurs tours un taux d’impôt faible, normal ou élevé. Une baisse favorise la croissance des villes, une hausse finance une dépense urgente. Prévoir l’effet sur le trésor et sur le prochain habitant.
 16. **Contrats de livraison.** Négocier avec un partenaire commercial la livraison de quantités fixes pendant plusieurs tours. Prévoir une clause de suspension si une livraison ferait passer le fournisseur sous ses réserves.
