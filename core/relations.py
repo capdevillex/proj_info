@@ -181,6 +181,18 @@ def are_allied(state, a: int, b: int) -> bool:
     return a != b and status_of(state, a, b) in ALLIED
 
 
+def partners_of(state, kingdom_id: int) -> FrozenSet[int]:
+    """Alliés d'un royaume, cités-états qu'il protège et partenaires commerciaux."""
+    diplomacy = getattr(state, "diplomacy", None)
+    if diplomacy is None:
+        return frozenset()
+    return frozenset(
+        k.kingdom_id for k in state.kingdoms
+        if are_allied(state, kingdom_id, k.kingdom_id)
+        or k.kingdom_id != kingdom_id and diplomacy.relation(kingdom_id, k.kingdom_id).trade
+    )
+
+
 def friends_of(state, kingdom_id: int) -> FrozenSet[int]:
     """Royaumes qui ne sont pas en guerre avec celui-ci, pour les calculs qui ne reçoivent que
     la carte."""

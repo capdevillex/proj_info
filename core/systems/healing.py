@@ -6,14 +6,19 @@ son royaume ou d'un allié ; un navire, sur l'eau qui touche un de leurs ports. 
 n'ait pas combattu depuis la fin du tour précédent, donc une garnison attaquée à chaque tour ne
 récupère rien, et que la ville ait de la nourriture en réserve. Un royaume qui n'a pas pu payer
 son entretien ne soigne personne.
+
+Avec la technologie Médecine, ses troupes se soignent aussi à terre partout où elles sont
+ravitaillées, aux mêmes conditions, avec la nourriture de la ville qui les ravitaille.
 """
 
 from typing import Collection, Dict, List, NamedTuple, Optional, Tuple
 
 from config import GameConfig as gc
 from core.relations import are_allied
+from core.systems.logistics import Logistics
 from core.systems.networks import network_of
 from core.systems.sea_routes import has_port
+from world.technology import kingdom_effect
 
 
 class Healing(NamedTuple):
@@ -24,10 +29,18 @@ class Healing(NamedTuple):
     sheltered: bool = True  # elle est au bon endroit
 
 
+def has_field_healing(state, owner: int) -> bool:
+    """Le royaume soigne ses troupes partout où elles sont ravitaillées."""
+    return kingdom_effect(state, owner, "field_healing") > 0
+
+
 def healing_places(state, owner: int, boats: bool = False) -> Dict[int, object]:
     """Tuiles où un royaume soigne ses troupes, ou répare ses navires : {tuile: ville}."""
     tiles = state.map.tiles
     places = {}
+    if not boats and has_field_healing(state, owner):
+        places = {t: city for t, city in Logistics.supplying_cities(state, owner).items()
+                  if not tiles[t].is_water()}
     for city in state.cities:
         if city.owner != owner and not are_allied(state, owner, city.owner):
             continue
@@ -58,7 +71,12 @@ def planned_healing(
         places = healing_places(state, unit.owner, boat)
     city = places.get(unit.tile_id if tile_id is None else tile_id)
     if city is None:
-        where = "sur l'eau, contre un de vos ports" if boat else "sur les terres d'une de vos villes"
+        if boat:
+            where = "sur l'eau, contre un de vos ports"
+        elif has_field_healing(state, unit.owner):
+            where = "à terre, là où vos villes la ravitaillent"
+        else:
+            where = "sur les terres d'une de vos villes"
         return Healing(0, where, sheltered=False)
     if unit.has_fought:
         return Healing(0, "elle a combattu ce tour-ci")

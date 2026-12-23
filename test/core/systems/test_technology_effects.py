@@ -1,8 +1,13 @@
 """Tests des effets technologiques branchés hors de l'économie."""
 import pytest
 
+from ai_helpers import add_city, make_grid_map, make_state
+from config import GameConfig as gc
+from core.game_engine import GameEngine
 from core.game_state import GameState
+from core.relations import Status
 from core.systems.combat import Combat
+from core.systems.healing import planned_healing
 from core.systems.logistics import Logistics
 from core.systems.movement import Movement
 from core.systems.research import BASE_SCIENCE, Research
@@ -12,7 +17,7 @@ from world.city import City
 from world.construction import Road
 from world.kingdom import Kingdom
 from world.technology import TECH_TREE
-from world.unit import Archer, Boat, Cavalry, Plane, Soldier
+from world.unit import Archer, Boat, Cavalry, Plane, Soldier, UnitType
 
 
 @pytest.fixture
@@ -110,3 +115,58 @@ def test_astronomy_requires_navigation_and_adds_to_writing(state):
     kingdom.research_progress = TECH_TREE["astronomie"].cost - 1
     assert Research.update(state) == [(0, "astronomie")]
     assert Research.science_per_turn(state, 0) == pytest.approx(BASE_SCIENCE * 1.35)
+
+
+def test_town_planning_reaches_one_tile_further():
+    map_ = make_grid_map(gc.CITY_EXTENSION_RADIUS + 3, 1)
+    state = make_state(map_)
+    engine = GameEngine(state)
+    edge = gc.CITY_EXTENSION_RADIUS + 1
+    city = add_city(state, 0, 0, range(edge))
+    city.stock.update({name: 100 for name in city.stock})
+    assert not engine.can_buy_tile(edge, city, 0)
+    state.get_kingdom(0).researched.add("urbanisme")
+    assert engine.buy_tile(edge, city, 0)
+    assert not engine.can_buy_tile(edge + 1, city, 0)
+
+
+def test_medicine_heals_wherever_supplies_arrive():
+    state = make_state(make_grid_map(12, 1, water={4}))
+    city = add_city(state, 0, 1, [0, 2])
+    city.stock.update(food=20, gold=20)
+    engine = GameEngine(state)
+    away = [engine.spawn_unit(UnitType.SOLDIER, tile, 0) for tile in (3, 5, 11)]
+    engine.move_unit(away[1], 4)
+    for unit in away:
+        unit.hp = 40
+    assert not any(planned_healing(state, unit).amount for unit in away)
+    state.get_kingdom(0).researched.add("medecine")
+    near, afloat, lost = (planned_healing(state, unit) for unit in away)
+    assert near.amount == gc.HEALING_RATIO * Soldier.BASE_HP
+    assert "ravitaillent" in afloat.refusal and "ravitaillent" in lost.refusal
+    engine.end_turn()
+    assert away[0].hp == 40 + near.amount
+    away[0].has_fought = True
+    assert planned_healing(state, away[0]).amount == 0  # les autres conditions demeurent
+
+
+def test_embassies_show_the_cities_of_partners():
+    state = make_state(make_grid_map(20, 1), ai_kingdoms=2)
+    add_city(state, 0, 0)
+    partner, ally = add_city(state, 1, 8), add_city(state, 2, 16)
+    state.update_fow()
+    before = state.visibility
+    state.diplomacy.edit(0, 1).trade = True
+    state.diplomacy.edit(0, 1).status = Status.NEUTRAL
+    state.update_fow()
+    assert state.visibility == before
+    state.get_kingdom(0).researched.add("ambassades")
+    state.update_fow()
+    assert state.visibility == before | partner.get_visibility_mask(state.map)
+    assert state.get_kingdom_visibility(0) == state.visibility
+    state.diplomacy.edit(0, 1).trade = False
+    state.diplomacy.edit(0, 2).status = Status.ALLIANCE
+    state.update_fow()
+    assert state.visibility == before | ally.get_visibility_mask(state.map)
+    # Seul le royaume qui a la technologie en profite
+    assert not state.partner_vision(2)

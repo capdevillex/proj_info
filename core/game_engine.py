@@ -1,8 +1,8 @@
 from typing import Callable, Dict, Iterable, List, Optional
 
 from core.actions import (
-    CityFounded, RuinExplored, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned,
-    UnitsHealed,
+    CityFounded, RuinExplored, SoldiersGathered, UnitAttacked, UnitDisbanded, UnitMoved,
+    UnitRemoved, UnitSpawned, UnitsHealed,
 )
 from core.game_state import GameState, TurnPhase
 from core.history import CAPTURE
@@ -13,6 +13,7 @@ from core.systems.control_zone import ControlZone
 from core.systems.diplomacy import Diplomacy
 from core.systems.disband import DisbandPlan, disband_plan, materials_back
 from core.systems.forecast import warehouse_plan
+from core.systems.formation import FormationPlan, plan_among, plan_around
 from core.systems.healing import heal_units
 from core.systems.networks import Network, city_networks, network_of
 from core.systems.orders import Orders
@@ -22,9 +23,9 @@ from core.relations import can_capture
 from core.treasury import MATERIALS
 from core.ai.base_ai import BaseAI
 from core.placement import hop_distances, pick_city_state_tile, too_close_tiles, viable_start_tiles
-from world.unit import Unit, UnitType, UNIT_CLASS_MAP
+from world.unit import Phalanx, Unit, UnitType, UNIT_CLASS_MAP
 from world.construction import CONSTRUCTION_CLASSES, available_constructions, is_coastal
-from world.city import City
+from world.city import City, extension_radius
 from world.biome import Biome
 from world.kingdom import Kingdom
 from config import GameConfig as gc
@@ -39,6 +40,10 @@ UNIT_MATERIALS = {
     UnitType.ARTILLERY: {"wood": 20, "iron": 12},
     UnitType.BOAT: {"wood": 20},
     UnitType.PLANE: {"iron": 20},
+}
+# Une phalange vaut ses soldats, pour ce que rend sa démobilisation
+UNIT_MATERIALS[UnitType.PHALANX] = {
+    name: Phalanx.RANKS * amount for name, amount in UNIT_MATERIALS[UnitType.SOLDIER].items()
 }
 
 
@@ -389,6 +394,38 @@ class GameEngine:
             self.remove_unit(unit)
         return plan
 
+    def phalanx_plan(self, units: Iterable[Unit], owner: int,
+                     pivot: Optional[Unit] = None) -> FormationPlan:
+        """Phalange que formeraient ces soldats, ou un seul avec ses voisins, et sinon pourquoi."""
+        units = list(units)
+        if len(units) == 1:
+            return plan_around(self.state, units[0], owner)
+        return plan_among(self.state, units, owner, pivot)
+
+    def form_phalanx(self, units: Iterable[Unit], owner: int,
+                     pivot: Optional[Unit] = None) -> Optional[Unit]:
+        """Réunit trois soldats en une phalange (voir core/systems/formation.py).
+
+        Args:
+            units: les trois soldats, ou celui qui appelle deux de ses voisins
+            pivot: soldat dont la phalange prend la tuile, s'il touche les deux autres
+
+        Returns:
+            La phalange, qui a fini son tour, ou None si c'est refusé (rien ne change alors).
+        """
+        plan = self.phalanx_plan(units, owner, pivot)
+        if plan.error is not None:
+            return None
+        self._announce(SoldiersGathered, plan.soldiers)
+        for soldier in plan.soldiers:
+            self.remove_unit(soldier)
+        phalanx = self.spawn_unit(UnitType.PHALANX, plan.soldiers[0].tile_id, owner)
+        phalanx.hp, phalanx.upkeep_cost = plan.hp, plan.upkeep
+        phalanx.has_moved = phalanx.has_attacked = True
+        phalanx.has_fought = any(soldier.has_fought for soldier in plan.soldiers)
+        phalanx.turns_without_supply = max(s.turns_without_supply for s in plan.soldiers)
+        return phalanx
+
     #  Gestion du combat
     def attack_unit(self, attacker: Unit, target_tile_id: int) -> dict:
         """
@@ -491,7 +528,7 @@ class GameEngine:
         Returns:
             L'unité créée, ou None si l'achat est refusé (rien n'est alors débité).
         """
-        if not self.can_recruit_at(tile_id, owner):
+        if UNIT_CLASS_MAP[unit_type].RANKS > 1 or not self.can_recruit_at(tile_id, owner):
             return None
         cost = self.unit_cost(unit_type)
         if not self.can_afford(owner, cost, tile_id):
@@ -507,7 +544,7 @@ class GameEngine:
         """Vérifie qu'une ville peut annexer une tuile, ressources comprises.
 
         La tuile doit être terrestre, libre de toute ville, adjacente au territoire
-        et à CITY_EXTENSION_RADIUS tuiles au plus du centre.
+        et assez proche du centre (voir extension_radius).
         """
         tile = self.state.map.tiles.get(tile_id)
         if city.owner != owner or tile is None or tile.is_water():
@@ -518,7 +555,7 @@ class GameEngine:
             return False
         if not network_of(self.state, city).can_pay(gc.TILE_BUY_COST):
             return False
-        return self.state.map.dist(city.center_tile_id, tile_id) <= gc.CITY_EXTENSION_RADIUS
+        return self.state.map.dist(city.center_tile_id, tile_id) <= extension_radius(self.state, owner)
 
     def buy_tile(self, tile_id: int, city: City, owner: int) -> bool:
         """Annexe une tuile au territoire d'une ville du royaume, dont le réseau la paie.

@@ -22,6 +22,11 @@ BUILDING_TECH_BONUSES = {
 }
 
 
+def extension_radius(state, owner: int) -> int:
+    """Distance maximale, en tuiles, entre le centre d'une ville et une tuile qu'elle annexe."""
+    return gc.CITY_EXTENSION_RADIUS + int(kingdom_effect(state, owner, "city_radius_bonus"))
+
+
 class City:
     """
     Représente une ville sur la carte.
@@ -106,11 +111,12 @@ class City:
         # les tuiles candidates sont les tuiles voisines des tuiles déjà contrôlées
         candidate_tiles = set()
         # bfs depuis la tuile centrale en stockant les disances pour ne pas dépasser le rayon d'extension
+        radius = extension_radius(game_state, self.owner)
         visited = set()
         queue = [(self.center_tile_id, 0)]
         while queue:
             current_tile_id, distance = queue.pop(0)
-            if distance >= gc.CITY_EXTENSION_RADIUS:
+            if distance >= radius:
                 continue
             visited.add(current_tile_id)
             current_tile = game_state.map.tiles[current_tile_id]

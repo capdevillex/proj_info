@@ -1599,7 +1599,8 @@ def research_panel_fits_every_window():
         assert all(inside.contains(card) for card in cards)
         assert all(card.collidelist(cards[:i]) == -1 for i, card in enumerate(cards))
         # Nom, coût et état doivent rester lisibles.
-        assert min(card.height for card in cards) >= 56
+        assert panel._viewport.bottom <= panel.rect.height and not panel._buttons  # sans défiler
+        assert min(card.height for card in cards) >= 46
         buttons = [game.ui.research_button, game.ui.view_mode_button, *game.ui._admin_buttons]
         rects = [button.rect for button in buttons]
         assert all(rect.bottom <= height - gc.STATUS_H for rect in rects)
@@ -1758,7 +1759,7 @@ def occupied_tiles_have_a_menu():
     ], watch)
     menus = [actions for actions, _, _ in seen]
     offered = {"manage_city", "build"}  # aucune recrue : la tuile est prise
-    assert menus[1] == offered | {"disband"} and menus[3] == menus[6] == offered, menus
+    assert menus[1] == offered | {"disband", "phalanx"} and menus[3] == menus[6] == offered, menus
     assert menus[0] == menus[2] == menus[4] == set(), menus
     # Le clic droit n'attaque ni ne désélectionne ; le clic gauche attaque toujours
     assert seen[6][1] is friend and not seen[7][2], seen

@@ -12,10 +12,15 @@ class Combat:
     # Triangle d'acier : efficacité des unités les unes contre les autres
     EFFECTIVENESS = {
         UnitType.SOLDIER: {UnitType.CAVALRY: 1.5, UnitType.ARCHER: 0.6},  # Soldat > Cavalerie
-        UnitType.ARCHER: {UnitType.SOLDIER: 1.5, UnitType.CAVALRY: 0.7},  # Archer > Soldat
+        UnitType.ARCHER: {  # Archer > Soldat, Phalange
+            UnitType.SOLDIER: 1.5, UnitType.CAVALRY: 0.7, UnitType.PHALANX: 1.5,
+        },
         UnitType.CAVALRY: {  # Cavalerie > Archer, Artillerie
             UnitType.ARCHER: 1.5, UnitType.SOLDIER: 0.7, UnitType.ARTILLERY: 1.5,
+            UnitType.PHALANX: 0.5,
         },
+        UnitType.PHALANX: {UnitType.CAVALRY: 1.5, UnitType.ARCHER: 0.6},  # Comme les soldats
+        UnitType.ARTILLERY: {UnitType.PHALANX: 1.5},  # Artillerie > Phalange, trop serrée
         UnitType.BABY: {UnitType.ARCHER: 1.5, UnitType.SOLDIER: 1},
     }
 
@@ -46,6 +51,7 @@ class Combat:
     # Spécialisation : bonus d'attaque selon le terrain de l'ATTAQUANT
     POSITION_TERRAIN_BONUS = {
         UnitType.SOLDIER: EMBARKED_ATTACK,
+        UnitType.PHALANX: EMBARKED_ATTACK,
         UnitType.CAVALRY: EMBARKED_ATTACK,
         UnitType.ARCHER: {Biome.MOUNTAIN: 1.25, **EMBARKED_ATTACK},  # Tir en hauteur
         UnitType.ARTILLERY: EMBARKED_ATTACK,

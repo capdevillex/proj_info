@@ -29,6 +29,7 @@ class UnitType(Enum):
     PLANE   = 6
     BOAT    = 7
     ARTILLERY = 8
+    PHALANX = 9
 
 
 class Unit:
@@ -56,6 +57,8 @@ class Unit:
     SELF_SUPPLIED:  bool = False  # échappe à l'attrition loin des villes
     SIEGE:          bool = False  # ignore la protection des forts
     SPLASH_RADIUS:  int = 0       # rayon (en tuiles) des dégâts de zone autour de la cible
+    RANKS:          int = 1       # unités réunies en une seule ; au-delà d'une, elle ne s'achète pas
+    MEMBER:         type = None   # leur classe
 
 
 
@@ -91,6 +94,11 @@ class Unit:
     def is_boat(self) -> bool:
         """Vrai navire : ni avion, ni troupe embarquée."""
         return not self.LAND_AFFINITY and not self.FLY
+
+    @property
+    def ranks_attack(self) -> float:
+        """Attaque des troupes qui composent l'unité, réduite par ses blessures."""
+        return self.RANKS * (self.MEMBER or self).BASE_ATTACK * max(0, self.hp) / self.BASE_HP
 
     def get_size(self):
         """Retourne la taille pour dessiner l'unité."""
@@ -159,6 +167,20 @@ class Soldier(Unit):
     SIZE         = 4
     BASE_COST    = 20
     UPKEEP_COST  = 1
+
+class Phalanx(Unit):
+    """Trois soldats réunis (voir core/systems/formation.py) : un mur lent, qui ne frappe qu'une fois."""
+    UNIT_TYPE    = UnitType.PHALANX
+    RANKS        = 3
+    MEMBER       = Soldier
+    MAX_DISTANCE = 2
+    ATTACK_RANGE = 1
+    BASE_ATTACK  = 48
+    BASE_DEFENSE = 14
+    BASE_HP      = RANKS * Soldier.BASE_HP
+    SIZE         = 4
+    BASE_COST    = RANKS * Soldier.BASE_COST
+    UPKEEP_COST  = RANKS * Soldier.UPKEEP_COST
 
 class Cavalry(Unit):
     UNIT_TYPE    = UnitType.CAVALRY
@@ -263,6 +285,7 @@ UNIT_CLASS_MAP = {
     UnitType.PLANE:   Plane,
     UnitType.BOAT:    Boat,
     UnitType.ARTILLERY: Artillery,
+    UnitType.PHALANX: Phalanx,
 }
 
 def create_unit(unit_type, tile_id, owner=0, x=0.0, y=0.0):

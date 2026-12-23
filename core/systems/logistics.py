@@ -33,9 +33,14 @@ class Logistics:
         Returns:
             set: IDs des tuiles ravitaillées, vide si le royaume n'a pas de ville
         """
+        return set(Logistics.supplying_cities(state, kingdom_id))
+
+    @staticmethod
+    def supplying_cities(state: GameState, kingdom_id: int) -> dict:
+        """Tuiles ravitaillées d'un royaume, et la ville la plus proche dont chacune dépend."""
         tiles = state.map.tiles
         supplied = {
-            tile_id
+            tile_id: city
             for city in state.cities
             if city.owner == kingdom_id or are_allied(state, kingdom_id, city.owner)
             for tile_id in city.tile_ids
@@ -45,17 +50,23 @@ class Logistics:
         # Réseau : les routes reliées aux villes, de proche en proche
         queue = deque(supplied)
         while queue:
-            for neighbor_id in tiles[queue.popleft()].neighbors:
+            current = queue.popleft()
+            for neighbor_id in tiles[current].neighbors:
                 if neighbor_id not in supplied and Movement.has_road(tiles[neighbor_id]):
-                    supplied.add(neighbor_id)
+                    supplied[neighbor_id] = supplied[current]
                     queue.append(neighbor_id)
 
         # Rayonnement autour du réseau
-        frontier = supplied
+        frontier = list(supplied)
         radius = Logistics.SUPPLY_RANGE + int(kingdom_effect(state, kingdom_id, "supply_range_bonus"))
         for _ in range(radius):
-            frontier = {n for tile_id in frontier for n in tiles[tile_id].neighbors} - supplied
-            supplied = supplied | frontier
+            reached = []
+            for tile_id in frontier:
+                for neighbor_id in tiles[tile_id].neighbors:
+                    if neighbor_id not in supplied:
+                        supplied[neighbor_id] = supplied[tile_id]
+                        reached.append(neighbor_id)
+            frontier = reached
 
         return supplied
 

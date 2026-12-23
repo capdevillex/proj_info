@@ -78,7 +78,8 @@ def test_extra_column():
 
 def test_highlight_transitive_links_in_both_directions():
     assert highlighted_links("monnaie") == {
-        ("outillage", "monnaie"), ("monnaie", "logistique"), ("monnaie", "philosophie")
+        ("outillage", "monnaie"), ("monnaie", "logistique"), ("monnaie", "philosophie"),
+        ("monnaie", "urbanisme"),
     }
     assert ("forge", "armures") in highlighted_links("tactique")
     assert ("armures", "tactique") in highlighted_links("forge")

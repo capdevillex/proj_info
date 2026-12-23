@@ -16,6 +16,10 @@ technologies acquises d'un royaume s'additionnent. Clés utilisées :
     supply_range_bonus   tuiles supplémentaires de portée du ravitaillement
     movement_bonus       points de mouvement supplémentaires
     vision_bonus         tuiles de vision supplémentaires pour les unités
+    phalanx              permet de former des phalanges (core/systems/formation.py)
+    field_healing        les troupes ravitaillées se soignent aussi hors des villes
+    city_radius_bonus    tuiles supplémentaires entre une ville et ce qu'elle peut annexer
+    partner_vision       montre les villes des alliés et des partenaires commerciaux
 """
 
 from dataclasses import dataclass, field
@@ -61,6 +65,10 @@ _TECHNOLOGIES = [
         "Croissance des villes 50 % plus rapide", {"growth_bonus": 0.5},
     ),
     Technology(
+        "urbanisme", "Urbanisme", "Économie", 300, ("monnaie",),
+        "Vos villes s'étendent 1 tuile plus loin de leur centre", {"city_radius_bonus": 1},
+    ),
+    Technology(
         "philosophie", "Philosophie", "Économie", 900, ("ecriture", "monnaie"),
         "+50 % de science", {"science_bonus": 0.5},
     ),
@@ -72,6 +80,11 @@ _TECHNOLOGIES = [
     Technology(
         "forge", "Forge", "Militaire", 25, (),
         "+10 % d'attaque", {"attack_bonus": 0.10},
+    ),
+    Technology(
+        "phalange", "Phalange", "Militaire", 150, ("forge",),
+        "Trois soldats voisins peuvent former une phalange, lente mais très solide",
+        {"phalanx": 1},
     ),
     Technology(
         "armures", "Armures", "Militaire", 250, ("forge",),
@@ -86,10 +99,20 @@ _TECHNOLOGIES = [
         "+1 tuile de portée du ravitaillement et +10 % de défense",
         {"supply_range_bonus": 1, "defense_bonus": 0.10},
     ),
+    Technology(
+        "medecine", "Médecine", "Militaire", 400, ("irrigation",),
+        "Vos troupes se soignent partout où elles sont ravitaillées, à terre",
+        {"field_healing": 1},
+    ),
     # Exploration
     Technology(
         "cartographie", "Cartographie", "Exploration", 20, (),
         "+1 tuile de vision pour les unités", {"vision_bonus": 1},
+    ),
+    Technology(
+        "ambassades", "Ambassades", "Exploration", 50, (),
+        "Vous voyez les villes de vos alliés, protégés et partenaires commerciaux",
+        {"partner_vision": 1},
     ),
     Technology(
         "navigation", "Navigation", "Exploration", 100, ("cartographie",),

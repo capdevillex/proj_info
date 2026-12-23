@@ -3,7 +3,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from config import GameConfig as gc
 from core.history import History
-from core.relations import DiplomacyState
+from core.relations import DiplomacyState, partners_of
 from core.ruins import observe
 from core.treasury import TreasuryHolder
 from world.biome import Biome
@@ -193,6 +193,7 @@ class GameState(TreasuryHolder):
         for city in self.cities:
             if city.owner == self.current_player:
                 self.visibility |= city.get_visibility_mask(self.map)
+        self.visibility |= self.partner_vision(self.current_player)
         self.update_discovered()
         observe(self, self.current_player, self.visibility)
 
@@ -215,6 +216,16 @@ class GameState(TreasuryHolder):
         for city in self.cities:
             if city.owner == kingdom_id:
                 vis |= city.get_visibility_mask(self.map)
+        return vis | self.partner_vision(kingdom_id)
+
+    def partner_vision(self, kingdom_id: int) -> int:
+        """Bitmask des villes que montrent à un royaume ses partenaires, s'il a des ambassades."""
+        vis = 0
+        if kingdom_effect(self, kingdom_id, "partner_vision"):
+            partners = partners_of(self, kingdom_id)
+            for city in self.cities:
+                if city.owner in partners:
+                    vis |= city.get_visibility_mask(self.map)
         return vis
 
     # Villes

@@ -48,6 +48,12 @@ class UnitDisbanded(NamedTuple):
     unit: Unit
 
 
+class SoldiersGathered(NamedTuple):
+    """Des soldats vont disparaître pour former une phalange, sur la tuile du premier."""
+
+    soldiers: Tuple[Unit, ...]
+
+
 class RuinExplored(NamedTuple):
     """Un royaume vient de fouiller une ruine."""
 

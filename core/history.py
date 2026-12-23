@@ -121,7 +121,7 @@ def _measure(state) -> Dict[int, Dict[str, int]]:
             row[LAND] += len(city.tile_ids)
     for unit in state.units:
         if unit.owner in numbers:
-            numbers[unit.owner][ARMY] += unit.BASE_ATTACK * max(0, unit.hp) / unit.BASE_HP
+            numbers[unit.owner][ARMY] += unit.ranks_attack
     return {kid: {name: round(value) for name, value in row.items()}
             for kid, row in numbers.items()}
 

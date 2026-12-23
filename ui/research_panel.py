@@ -171,14 +171,21 @@ def queue_label(state, kingdom) -> str:
     return f"File : {len(durations)} technologies, {turns_label(last)}"
 
 
-def tree_layout(tree):
-    """Coordonnées par profondeur. Chaque filière commence sur sa propre ligne.
+# Lignes choisies pour que les liens ne traversent aucune carte ; les autres se déduisent
+_ROWS = {
+    "cartographie": 0, "ambassades": 1, "outillage": 2, "ecriture": 3, "forge": 4,
+    "agriculture": 6, "equitation": 1, "armures": 4, "phalange": 5, "medecine": 6,
+    "intendance": 5,
+}
 
-    Un enfant hérite de la ligne de son premier parent, sauf si elle est occupée.
+
+def tree_layout(tree):
+    """Coordonnées par profondeur : la colonne est l'étape, la ligne celle de la filière.
+
+    Un enfant hérite de la ligne de son premier parent, ou de la première libre en dessous.
     Écriture garde une ligne libre à l'étape 2 pour ses deux liens directs à l'étape 3.
     """
-    lanes = ("cartographie", "equitation", "outillage", "ecriture", "forge", "agriculture")
-    preferred_rows = {key: row for row, key in enumerate(lanes)}
+    preferred_rows = _ROWS
     positions = {}
     occupied = set()
 
@@ -194,7 +201,7 @@ def tree_layout(tree):
         occupied.add((column, row))
         return column, row
 
-    for key in (*lanes, *tree):
+    for key in (*preferred_rows, *tree):
         if key in tree:
             place(key)
     return positions
@@ -256,7 +263,7 @@ _TITLE_H = 40
 _BRANCH_H = 20
 _GUTTER = 40  # couloir des liens, à droite de chaque colonne
 _CARD_GAP = 6
-_MIN_CARD_H = 56
+_MIN_CARD_H = 47
 _CARD_PAD = 10
 _CLOSE_SIZE = 24
 _ARROW = 4
@@ -521,7 +528,7 @@ class ResearchPanel:
         if not (hovered and card_actions(kingdom, tech)):  # ses boutons prennent cette place
             draw_text(surface, detail, C_TEXT, midright=(right, second))
         if current:
-            gauge(surface, pygame.Rect(left, card.bottom - 14, right - left, 7),
+            gauge(surface, pygame.Rect(left, card.bottom - (14 if large else 11), right - left, 7),
                   kingdom.research_progress / tech.cost, C_BLUE_ACC)
 
     @staticmethod
