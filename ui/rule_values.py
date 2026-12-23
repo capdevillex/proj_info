@@ -20,13 +20,14 @@ from ui.labels import biome_label, resource_label, unit_label
 from world.biome import Biome
 from world.construction import CONSTRUCTION_CLASSES, Port, Road, University
 from world.technology import TECH_TREE
-from world.unit import UNIT_CLASS_MAP, UnitType
+from world.unit import UNIT_CLASS_MAP, Phalanx, UnitType
 
 # Unités que l'on peut recruter, dans l'ordre où l'aide les présente
 RECRUITS = (
     UnitType.SOLDIER, UnitType.ARCHER, UnitType.CAVALRY, UnitType.ARTILLERY,
     UnitType.COLON, UnitType.BOAT, UnitType.PLANE,
 )
+TROOPS = (*RECRUITS, UnitType.PHALANX)  # avec celle qui se forme sur la carte
 
 
 def decimal(number) -> str:
@@ -69,7 +70,7 @@ def _strengths() -> str:
     """Toutes les unités avantagées contre d'autres."""
     pairs = [
         (unit, " et ".join(unit_label(target).lower() for target in favourite_targets(unit)))
-        for unit in RECRUITS
+        for unit in TROOPS
     ]
     return ", ".join(f"{unit_label(unit).lower()} bat {targets}" for unit, targets in pairs if targets)
 
@@ -85,7 +86,7 @@ def _terrain_costs() -> str:
 def _slow_sailors() -> str:
     """Troupes qu'une seule tuile d'eau occupe tout un tour (un colon n'en fait jamais plus)."""
     names = [
-        f"{unit_label(unit).lower()}" for unit in RECRUITS
+        f"{unit_label(unit).lower()}" for unit in TROOPS
         if UNIT_CLASS_MAP[unit].EMBARKS and not UNIT_CLASS_MAP[unit].WATER_AFFINITY
         and UNIT_CLASS_MAP[unit].MAX_DISTANCE <= Movement.TERRAIN_COSTS[Biome.WATER]
     ]
@@ -142,6 +143,7 @@ def rule_values(wealth_goal: int = None) -> dict:
         "university_upkeep": University.UPKEEP,
         "university_cost": cost_label(University.COST),
         # Armée
+        "phalanx_size": Phalanx.RANKS,
         "soldier_upkeep": f"{UNIT_CLASS_MAP[UnitType.SOLDIER].UPKEEP_COST} or",
         "disband_share": percent(gc.DISBAND_MATERIAL_SHARE),
         "healing": percent(gc.HEALING_RATIO),

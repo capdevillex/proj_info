@@ -20,8 +20,8 @@ from dataclasses import dataclass
 from typing import Callable, NamedTuple, Optional
 
 from core.actions import (
-    CityFounded, RuinExplored, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned,
-    UnitsHealed,
+    CityFounded, RuinExplored, SoldiersGathered, UnitAttacked, UnitDisbanded, UnitMoved,
+    UnitRemoved, UnitSpawned, UnitsHealed,
 )
 from ui.view_mode import is_tile_visible
 
@@ -43,6 +43,7 @@ _GHOST_TIME = 1.0
 _POP_TIME = 0.36
 _FOUND_TIME = 0.5
 _FAREWELL_TIME = 0.8
+_GATHER_TIME = 0.4
 _HEAL_TIME = 1.1
 _CHEER_TIME = 0.5
 _REPLY_DELAY = 0.05  # entre l'attaque et la riposte
@@ -98,6 +99,7 @@ STYLES = {
     "BOAT": Style(step=0.2, height=2, tilt=13, squash=0.1, facing=1, gait="sail",
                   trail="splash", weapon="ball"),
     "PLANE": Style(weapon="bomb"),
+    "PHALANX": Style(step=0.24, hops=2, height=3, tilt=5, squash=0.12, facing=-1),
 }
 # À pied sur l'eau, on barbote
 _SWIM = Style(height=2, tilt=15, squash=0.15, gait="sail", trail="splash")
@@ -434,6 +436,16 @@ def _farewell(home: Place):
     return pose
 
 
+def _gather(home: Place, center: Place):
+    """L'unité rejoint les rangs d'une phalange en deux bonds."""
+
+    def pose(p):
+        return Pose(home.toward(center, p * p * (3 - 2 * p)), lift=6 * abs(math.sin(p * 2 * math.pi)),
+                    alpha=min(1.0, (1 - p) * 5), grounded=False)
+
+    return pose
+
+
 def _cheer(home: Place):
     """Deux bonds de victoire."""
 
@@ -478,7 +490,7 @@ class Animator:
         self.enabled = True
         self.on_sound = None  # appelée avec le nom d'un son et son atténuation, à l'instant voulu
         self.slots = {}  # unité -> décalage dans sa pile à la dernière image
-        self._leaver = None  # unité dont la sortie est déjà réglée : fondation ou démobilisation
+        self._leavers = set()  # unités dont la sortie est déjà réglée : fondation, démobilisation
         self._random = random.Random(0)  # à part : ne jamais toucher aux tirages du jeu
         self.clear()
 
@@ -819,8 +831,8 @@ class Animator:
 
     def _remove(self, state, action) -> None:
         unit = action.unit
-        if unit is self._leaver:
-            self._leaver = None
+        if unit in self._leavers:
+            self._leavers.remove(unit)
             return
         actor = self.actors.get(unit)
         if not self._sees(state, unit):
@@ -860,7 +872,7 @@ class Animator:
         unit = action.unit
         if not self._sees(state, unit):
             return
-        self._leaver = unit
+        self._leavers.add(unit)
         place = Place(*state.map.tiles[unit.tile_id].center)
         clip = self._leave(unit, self.now, _FOUND_TIME, _settle_in(place))
         end = clip.end - 0.1
@@ -874,13 +886,23 @@ class Animator:
         unit = action.unit
         if not self._sees(state, unit):
             return
-        self._leaver = unit
+        self._leavers.add(unit)
         place = self._place(state, unit.tile_id)
         clip = self._leave(unit, self._free_at(unit), _FAREWELL_TIME, _farewell(place))
         self._burst("puff", clip.end - 0.3, place._replace(dx=place.dx + 14, dy=place.dy + 6),
                     (_DUST,), 4, speed=16, gravity=-10)
         if unit.owner == state.current_player:
             self._sound("tumble", clip.start)
+
+    def _assemble(self, state, action) -> None:
+        """Les soldats se rejoignent ; la phalange surgit ensuite sur leur tuile."""
+        center = self._place(state, action.soldiers[0].tile_id)
+        for unit in action.soldiers:
+            if self._sees(state, unit):
+                self._leavers.add(unit)
+                self._leave(unit, self._free_at(unit), _GATHER_TIME,
+                            _gather(self._place(state, unit.tile_id), center))
+        self._tiles[action.soldiers[0].tile_id] = self.now + _GATHER_TIME * 0.8
 
     def _heal(self, state, action) -> None:
         """PV rendus au-dessus de chaque blessé, tous à la fois."""
@@ -910,6 +932,7 @@ class Animator:
         UnitAttacked: _attack,
         CityFounded: _found,
         UnitDisbanded: _disband,
+        SoldiersGathered: _assemble,
         UnitsHealed: _heal,
         UnitRemoved: _remove,
         RuinExplored: _ruin,

@@ -100,6 +100,26 @@ kooookoook
 .kkkkkkkk.
 """
 
+SPEAR = """
+..k..
+.kwk.
+kwggk
+kgGGk
+.kgk.
+.kbk.
+.kbk.
+.kbk.
+.kbk.
+.kbk.
+.kbk.
+.kbk.
+.kbk.
+.kbk.
+.kbk.
+.kbk.
+.kbk.
+.kbk.
+"""
 PLANE = """
 .......kk.......
 ......kwDk......
@@ -235,8 +255,10 @@ def units(pack: Pack) -> dict:
     metal = {(177, 177, 177): TEAM_LIGHT, (129, 129, 129): TEAM_MID, (81, 81, 81): TEAM_DARK}
     shield = {(211, 160, 97): TEAM_MID, (153, 112, 59): TEAM_DARK}
     melee, ranged = "Characters/Soldiers/Melee/", "Characters/Soldiers/Ranged/"
+    soldier = recolor(pack.cut(melee + "CyanMelee/SwordsmanCyan", 0, 0), shield)
     return {
-        "soldier": recolor(pack.cut(melee + "CyanMelee/SwordsmanCyan", 0, 0), shield),
+        "soldier": soldier,
+        "phalanx": phalanx(soldier.subsurface(soldier.get_bounding_rect())),
         "archer": recolor(
             pack.cut(ranged + "CyanRanged/BowmanCyan", 0, 32), metal, rows=range(0, 7)
         ),
@@ -253,6 +275,15 @@ def units(pack: Pack) -> dict:
         "plane": drawing(PLANE),
         "baby": drawing(BABY),
     }
+
+
+def phalanx(soldier):
+    """Trois soldats serrés derrière leurs boucliers, lances dressées."""
+    spear = drawing(SPEAR)
+    return compose(
+        (27, 24), *((spear, x, y) for x, y in ((3, 3), (11, 0), (19, 3))),
+        (soldier, 6, 7), (soldier, 0, 12), (soldier, 12, 12),
+    )
 
 
 def buildings(pack: Pack) -> dict:

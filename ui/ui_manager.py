@@ -36,6 +36,7 @@ from ui.city_panel import CityPanel
 from ui.control_marks import control_sections
 from ui.diplomacy_desk import DiplomacyDesk
 from ui.disband_desk import DisbandDesk
+from ui.formation_desk import FormationDesk
 from ui.glyphs import draw_glyph, glyph
 from ui.handoff_screen import HandoffScreen
 from ui.help_panel import HelpPanel
@@ -98,6 +99,7 @@ from ui.view_mode import (
 from ui.widgets import banner, gauge, heading, keycap, keycap_width, pennant
 from ui.world_image import BUILDING_SPRITES
 from world.biome import Biome
+from world.city import extension_radius
 from world.construction import CONSTRUCTION_CLASSES, available_constructions, is_coastal
 from world.technology import TECH_TREE
 from world.tile import Tile
@@ -261,6 +263,7 @@ class UIManager:
         self.city_panel = CityPanel()
         self.diplomacy = DiplomacyDesk(self)
         self.disband = DisbandDesk(self)
+        self.formation = FormationDesk(self)
         self.handoff = HandoffScreen()
         self.help_panel = HelpPanel()
         self.victory_panel = VictoryPanel()
@@ -805,6 +808,8 @@ class UIManager:
         zone = self.diplomacy.panel.zone_at(mouse_pos)
         if zone is not None:
             return ("diplomacy", zone)
+        if not self._context_menu_visible and self.marches.formation_at(mouse_pos):
+            return ("phalanx",)
         # Ne pas masquer le menu ouvert avec l'infobulle des tuiles voisines
         if self._context_menu_visible or self.map_mouse.active or self.is_mouse_over_ui(mouse_pos):
             return None
@@ -830,6 +835,8 @@ class UIManager:
                 return [TooltipSection(btn.text, ((text, color),))]
             if action_type == "disband":
                 return [self.disband.tooltip(payload)]
+            if action_type == "phalanx":
+                return [self.formation.tooltip(payload)]
             if action_type == "appease":
                 extra = ((unrest_title(self.game_engine.state, payload), C_RED),
                          (loss_text(self.game_engine.state, payload), C_TEXT))
@@ -849,6 +856,9 @@ class UIManager:
             return self.inventory_panel.tooltip(mouse_pos)
         if self.diplomacy.panel.contains(mouse_pos):
             return self.diplomacy.panel.tooltip(mouse_pos)
+        soldiers = self.marches.formation_at(mouse_pos)
+        if soldiers:
+            return [self.formation.tooltip(soldiers)]
         if self.hovered_tile is None:
             return []
         sections = self.marches.tooltip()
@@ -923,7 +933,11 @@ class UIManager:
 
         units = self.disband.candidates(visible_units(state, tile))
         if units:
-            raw_cats.append(("Armée", [("disband", units, None, "Démobiliser")]))
+            opts = [("disband", units, None, "Démobiliser")]
+            soldiers = self.formation.candidates(units)
+            if soldiers:
+                opts.insert(0, ("phalanx", soldiers, None, "Former une phalange"))
+            raw_cats.append(("Armée", opts))
 
         self._context_menu_tile = tile
         self._context_menu_pos = pos
@@ -976,10 +990,11 @@ class UIManager:
         if tile is None:
             return None
         map_ = self.game_engine.state.map
+        radius = extension_radius(self.game_engine.state, player)
         return next((
             city for city in self.game_engine.state.get_cities_by_owner(player)
             if tile.neighbors & city.tile_ids
-            and map_.dist(city.center_tile_id, tile_id) <= gc.CITY_EXTENSION_RADIUS
+            and map_.dist(city.center_tile_id, tile_id) <= radius
         ), None)
 
     def _construction_options(self, tile: Tile) -> list:
@@ -1130,12 +1145,13 @@ class UIManager:
         """Entrée du menu que les règles interdisent ici ; son infobulle dit pourquoi."""
         if action_type == "found_city":
             return payload[1] is not None
-        return action_type == "disband" and self.disband.refusal(payload) is not None
+        desk = {"disband": self.disband, "phalanx": self.formation}.get(action_type)
+        return desk is not None and desk.refusal(payload) is not None
 
     def _menu_icon(self, action_type, payload):
         """Illustration d'une entrée du menu, à la couleur du royaume qui agit."""
         state = self.game_engine.state
-        by_unit = action_type in ("found_city", "disband")
+        by_unit = action_type in ("found_city", "disband", "phalanx")
         owner = payload[0].owner if by_unit else state.current_player
         color = tuple(self.renderer.get_owner_color(state, owner))
         if action_type == "buy_tile":
@@ -1144,8 +1160,9 @@ class UIManager:
             return glyph("peace", C_GOLD, 2)
         if action_type == "build" and payload not in BUILDING_SPRITES:
             return glyph("road", C_TEXT_DIM, 2)
-        if action_type in ("buy_unit", "disband"):
-            name = (payload if action_type == "buy_unit" else payload[0].unit_type).name
+        if action_type in ("buy_unit", "disband", "phalanx"):
+            name = {"buy_unit": payload, "phalanx": UnitType.PHALANX}.get(action_type)
+            name = (name or payload[0].unit_type).name
             sprite = UNIT_SPRITES.get(name, f"units/{name}")
         else:
             name = payload if action_type == "build" else "Ville"
@@ -1413,6 +1430,9 @@ class UIManager:
                         elif action_type == "disband":
                             self.disband.ask(payload)
                             return "disband"
+                        elif action_type == "phalanx":
+                            self.formation.ask(payload)
+                            return "phalanx"
                         elif action_type == "manage_city":
                             self.city_panel.open(payload)
                             return "city_panel"

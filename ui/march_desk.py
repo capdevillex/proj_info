@@ -62,7 +62,9 @@ class MarchDesk:
         self.rect = pygame.Rect(0, 0, 0, 0)  # panneau, vide quand il est caché
         self.cancel_button = Button(0, 0, 0, _BUTTON_H, "Annuler l'ordre (X)")
         self.resume_button = Button(0, 0, 0, _BUTTON_H, "Reprendre (G)", primary=True)
-        self._buttons = []  # ceux du panneau affiché
+        self.phalanx_button = Button(0, 0, 0, _BUTTON_H, "Former une phalange")
+        self._buttons = []  # ceux du panneau affiché, sauf celui de la phalange
+        self._soldiers = []  # sélection que ce dernier réunirait, vide quand il est caché
         self._sending = None  # ordre donné dont l'horaire n'est pas prêt : (unités, calcul, plan)
 
     @property
@@ -80,7 +82,7 @@ class MarchDesk:
         self.preview.reset()
         self._ui.renderer.framed_units = self._ui.renderer.march_tiles = frozenset()
         self.rect = pygame.Rect(0, 0, 0, 0)
-        self._buttons = []
+        self._buttons, self._soldiers = [], []
 
     # ---------- Sélection ----------
 
@@ -264,11 +266,17 @@ class MarchDesk:
         """Le panneau est affiché et recouvre ce point."""
         return self.rect.collidepoint(pos)
 
+    def formation_at(self, pos) -> list:
+        """Soldats que réunirait le bouton « Former une phalange », s'il est sous ce point."""
+        return self._soldiers if self.phalanx_button.rect.collidepoint(pos) else []
+
     def _layout(self) -> None:
         """Place le panneau s'il a quelque chose à dire : groupe, ordre en cours ou halte."""
-        orders, units = self._orders, self._concerned()
+        orders, units, formation = self._orders, self._concerned(), self._ui.formation
         ordered = [unit for unit in units if orders.get(unit)]
         self._buttons = []
+        group = self._own_chosen()
+        self._soldiers = group if formation.is_choice(group) else []
         if ordered:
             self.cancel_button.set_text(
                 "Annuler l'ordre (X)" if len(ordered) == 1 else "Tout annuler (X)"
@@ -279,7 +287,8 @@ class MarchDesk:
         if not ordered and not self.selector.group:
             self.rect = pygame.Rect(0, 0, 0, 0)
             return
-        height = 2 * _PAD + 3 * _LINE_H + 4 + (_BUTTON_H + 6) * bool(self._buttons)
+        rows = bool(self._buttons) + bool(self._soldiers)
+        height = 2 * _PAD + 3 * _LINE_H + 4 + (_BUTTON_H + 6) * rows
         self.rect = pygame.Rect(0, 0, _WIDTH, height)
         area = self._ui.map_area()
         self.rect.bottomleft = area.left + _MARGIN, area.bottom - _MARGIN
@@ -288,9 +297,15 @@ class MarchDesk:
             button.set_size(share, _BUTTON_H)
             button.set_position(self.rect.x + _PAD + i * (share + 6),
                                 self.rect.bottom - _PAD - _BUTTON_H)
+        if self._soldiers:
+            self.phalanx_button.muted = formation.refusal(self._soldiers) is not None
+            self.phalanx_button.set_size(_WIDTH - 2 * _PAD, _BUTTON_H)
+            self.phalanx_button.set_position(
+                self.rect.x + _PAD, self.rect.bottom - _PAD - _BUTTON_H - (_BUTTON_H + 6) * (rows - 1)
+            )
 
     def update_buttons(self, mouse_pos, dt: float) -> None:
-        for button in self._buttons:
+        for button in (*self._buttons, *([self.phalanx_button] if self._soldiers else ())):
             button.update(mouse_pos, dt)
 
     def click_panel(self, pos) -> None:
@@ -299,6 +314,9 @@ class MarchDesk:
             if button in self._buttons and button.is_clicked(pos):
                 action()
                 return
+        if self._soldiers and self.phalanx_button.is_clicked(pos):
+            self._ui.formation.ask(self._soldiers)
+            return
         units = self._concerned()
         if units:
             choose_units(self.selector, units, self._state)
@@ -349,7 +367,7 @@ class MarchDesk:
         else:
             hint = _composition(units)
         draw_text(screen, hint, C_TEXT, max_width=width, midleft=(x, y + 2 * _LINE_H + 4))
-        for button in self._buttons:
+        for button in (*self._buttons, *([self.phalanx_button] if self._soldiers else ())):
             button.draw(screen)
 
     # ---------- Carte ----------

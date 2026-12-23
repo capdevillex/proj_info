@@ -35,6 +35,7 @@ UNIT_SPRITES = {
     "PLANE": "units/plane",
     "BOAT": "units/boat",
     "ARTILLERY": "units/artillery",
+    "PHALANX": "units/phalanx",
 }
 
 _UNKNOWN_OWNER_COLOR = (150, 150, 150)  # propriétaire sans royaume enregistré
@@ -55,6 +56,7 @@ _SELECTION_PERIOD = 0.9  # secondes, sautillement de l'unité sélectionnée
 
 _HP_BAR_WIDTH = 13  # pour une unité de _HP_REFERENCE points de vie
 _HP_REFERENCE = 75
+_HP_BAR_MAX = 26  # largeur de la plus robuste, pour ne pas déborder de sa tuile
 _HP_GOOD, _HP_MEDIUM, _HP_LOW = (96, 214, 92), (236, 190, 60), (226, 62, 52)
 _HP_BACK = (23, 23, 23)
 _EXHAUSTED_ALPHA = 0.5  # voir Unit.get_opacity()
@@ -348,7 +350,7 @@ class RenderPipeline:
             color = _HP_LOW
         else:
             color = _HP_GOOD if ratio > 0.5 else _HP_MEDIUM
-        width = round(_HP_BAR_WIDTH * unit.BASE_HP / _HP_REFERENCE) * factor
+        width = min(_HP_BAR_MAX, round(_HP_BAR_WIDTH * unit.BASE_HP / _HP_REFERENCE)) * factor
         back = pygame.Rect(cx - width // 2, top, width, 3 * factor)
         pygame.draw.rect(screen, _HP_BACK, back)
         inside = back.inflate(-2 * factor, -2 * factor)

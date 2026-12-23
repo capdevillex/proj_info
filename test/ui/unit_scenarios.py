@@ -264,6 +264,113 @@ def hidden_blockades_do_not_betray_the_ship():
     assert not cut  # le royaume 1 ne voit rien : cette liaison lui semble ouverte
 
 
+def _three_soldiers(game):
+    """Trois soldats du joueur, qui connaît la phalange : celui du milieu touche les deux autres."""
+    game.state.get_kingdom(0).researched |= {"forge", "phalange"}
+    tiles = game.state.map.tiles
+    free = {t.id for t in game.free_land_tiles()}
+    middle = next(t for t in sorted(free) if len(tiles[t].neighbors & free) >= 2)
+    places = [middle, *sorted(tiles[middle].neighbors & free)[:2]]
+    return [game.engine.spawn_unit(UnitType.SOLDIER, tile, 0) for tile in places]
+
+
+def right_click_forms_a_phalanx():
+    """Dans la vraie boucle : le menu, la demande, puis la phalange, sélectionnée."""
+    game = Game()
+    game.found_player_city()
+    trio = _three_soldiers(game)
+    managers = []
+
+    def click_entry():
+        rect = managers[0].menu_entry_rect(lambda action, _: action == "phalanx")
+        return _mouse_event(managers[0], 1, rect.center)
+
+    def click_soldier():
+        tile = game.state.map.tiles[trio[0].tile_id]
+        return _mouse_event(managers[0], 3, _tile_pos(managers[0], tile))
+
+    _play([game], [click_soldier, [], click_entry, [], _key(pygame.K_RETURN), [], []],
+          lambda ui: managers.__setitem__(slice(None), [ui]))
+    phalanx, = [u for u in game.state.units if u.unit_type is UnitType.PHALANX]
+    assert phalanx.tile_id == trio[0].tile_id and not set(trio) & set(game.state.units)
+    assert managers[0].selected_unit is phalanx
+    assert any("Phalange formée" in text for text, _ in managers[0].notifications.messages)
+
+
+def phalanx_entry_says_why_not():
+    """L'entrée reste visible quand elle est refusée ; son infobulle donne la raison."""
+    game = Game()
+    ui = game.ui
+    city = game.found_player_city()
+    trio = _three_soldiers(game)
+    kingdom = game.state.get_kingdom(0)
+
+    def tooltip():
+        ui.open_construction_menu(game.state.map.tiles[trio[0].tile_id])
+        rect = ui.menu_entry_rect(lambda action, _: action == "phalanx")
+        return rect, _texts(ui._tooltip_sections(rect.center))
+
+    text = tooltip()[1]
+    for part in ("300/300", "Entretien : 3 or", "Un seul coup", "ne se sépare plus"):
+        assert part in text, text
+    kingdom.researched.remove("phalange")
+    rect, text = tooltip()
+    assert "Il faut la technologie Phalange" in text
+    assert game.click(rect.center) is None and not ui.diplomacy.dialog.visible
+    kingdom.researched.add("phalange")
+    trio[1].has_moved = True
+    assert "a déjà agi" in tooltip()[1]
+    trio[1].has_moved = False
+    city.center_tile_id = trio[1].tile_id
+    assert f"{city.name} restera sans garnison" in tooltip()[1]
+    archer = game.engine.spawn_unit(UnitType.ARCHER, game.free_land_tiles()[0].id, 0)
+    ui.open_construction_menu(game.state.map.tiles[archer.tile_id])
+    assert ui.menu_entry_rect(lambda action, _: action == "phalanx") is None
+
+
+def three_chosen_soldiers_have_a_button():
+    """Le panneau de sélection propose la phalange pour trois soldats, dans toutes les fenêtres."""
+    game = Game()
+    ui, marches = game.ui, game.ui.marches
+    game.found_player_city()
+    trio = _three_soldiers(game)
+    archer = game.engine.spawn_unit(UnitType.ARCHER, game.free_land_tiles()[0].id, 0)
+    for size in SIZES:
+        ui.update_positions(*size)
+        marches.select(trio)
+        ui.update((0, 0), 0.02)
+        button = marches.phalanx_button
+        assert marches.rect.contains(button.rect) and not button.muted, size
+        assert ui._tooltip_key(button.rect.center) == ("phalanx",)
+        ui.draw(pygame.Surface(size), UnitType.SOLDIER, button.rect.center)
+    for others in (trio[:2], [*trio[:2], archer], [*trio, archer]):
+        marches.select(others)
+        ui.update((0, 0), 0.02)
+        assert not marches.formation_at(button.rect.center)
+    trio[2].has_attacked = True
+    marches.select(trio)
+    ui.update((0, 0), 0.02)
+    assert button.muted and "déjà agi" in _texts(ui._tooltip_sections(button.rect.center))
+    ui.formation.ask(trio)
+    assert not ui.diplomacy.dialog.visible
+    trio[2].has_attacked = False
+    game.click(button.rect.center)
+    assert ui.diplomacy.dialog.visible
+
+
+def soldiers_join_the_ranks():
+    """Les soldats glissent vers la phalange : aucun ne meurt, et tout finit au repos."""
+    game = Game()
+    trio = _three_soldiers(game)
+    animator = game.renderer.animator
+    animator.clear()
+    phalanx = game.engine.form_phalanx(trio, 0)
+    assert all(animator.actors[u].gone for u in trio) and phalanx in animator.actors
+    assert not any(effect.image == "ghost" for effect in animator.effects)
+    _animate(game)
+    assert not animator.active and not animator._leavers
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -276,6 +383,10 @@ SCENARIOS = {
         blockades_are_drawn_and_explained,
         the_fullest_tooltip_fits_every_window,
         hidden_blockades_do_not_betray_the_ship,
+        right_click_forms_a_phalanx,
+        phalanx_entry_says_why_not,
+        three_chosen_soldiers_have_a_button,
+        soldiers_join_the_ranks,
     )
 }
 

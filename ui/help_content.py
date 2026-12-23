@@ -11,7 +11,7 @@ from core.game_engine import GameEngine
 from core.game_state import GameState
 from core.map_size import MapSize
 from ui.labels import resource_label, unit_label
-from ui.rule_values import RECRUITS, cost_label, rule_values
+from ui.rule_values import TROOPS, cost_label, rule_values
 from ui.status_bar import status_hints
 from ui.view_mode import ViewMode
 from world.biome import Biome
@@ -97,7 +97,7 @@ _TEXTS = {
         "Une ville récolte les ressources de ses tuiles. Chacune fournit aussi {city_gold} or par "
         "tour, et au moins 1 de chaque : {crafted}.",
         "Son territoire grandit seul avec l'âge. Annexer une tuile voisine coûte {tile_cost}, à "
-        "{city_radius} du centre au plus.",
+        "{city_radius} du centre au plus, un peu plus loin avec Urbanisme.",
         "Un habitant mange {food_per_inhabitant} par tour. La ville grandit après {growth_turns} "
         "où elle produit plus de {growth_food} nourriture par habitant, et rétrécit si elle a faim.",
         "Un impôt de 1 or s'ajoute tous les {tax_inhabitants}, et la récolte de matériaux augmente.",
@@ -149,7 +149,7 @@ _TEXTS = {
         "Démobiliser (Suppr, ou clic droit) supprime l'entretien d'une unité qui n'a pas agi et ne touche "
         "aucun ennemi. Chez vous, elle rend {disband_share} de ses matériaux, moins si elle est blessée.",
         "Une unité blessée récupère {healing} de sa vie en fin de tour chez vous ou chez un allié ; un "
-        "navire, contre un port. Pas si elle a combattu, si la ville n'a plus de nourriture ou si "
+        "navire, contre un port. Avec Médecine, partout à terre où elle est ravitaillée. Pas si elle a combattu, si la ville n'a plus de nourriture ou si "
         "l'entretien reste impayé.",
     ),
     "Diplomatie": (
@@ -212,10 +212,11 @@ def _buildings() -> Table:
 
 def _units() -> Table:
     rows = []
-    for unit_type in RECRUITS:
+    for unit_type in TROOPS:
         cls = UNIT_CLASS_MAP[unit_type]
         rows.append((
-            unit_label(unit_type), cost_label(GameEngine.unit_cost(unit_type)),
+            unit_label(unit_type),
+            f"{cls.RANKS} soldats réunis" if cls.RANKS > 1 else cost_label(GameEngine.unit_cost(unit_type)),
             str(cls.UPKEEP_COST), str(cls.BASE_HP), str(cls.BASE_ATTACK), str(cls.BASE_DEFENSE),
             str(cls.MAX_DISTANCE), str(cls.ATTACK_RANGE),
         ))
@@ -242,5 +243,8 @@ def help_pages(state: GameState = None) -> List[Page]:
         "bateau ou un avion.",
         _units(),
         "Solde : or par tour. Pas : tuiles de plaine par tour. Tir : portée de l'attaque.",
+        "Phalange, une fois sa technologie acquise : clic droit sur un soldat qui en touche deux "
+        "autres, ou choisissez-en {phalanx_size}. Ils ne doivent pas avoir agi. Elle garde leurs PV, "
+        "ne frappe qu'une fois par tour et ne se sépare plus.".format_map(values),
     )))
     return pages

@@ -31,6 +31,7 @@ UNIT_LABELS = {
     "PLANE": "Avion",
     "BOAT": "Bateau",
     "ARTILLERY": "Artillerie",
+    "PHALANX": "Phalange",
 }
 
 MAP_SIZE_LABELS = {MapSize.MEDIUM: "Moyenne", MapSize.LARGE: "Grande"}
