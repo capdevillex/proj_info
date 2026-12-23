@@ -12,7 +12,7 @@ from ui.event_brush import Painter, clamp, noise
 
 _DURATION = 3.0
 _STRIKES = (0.85, 1.9)  # instants de la foudre : deux seulement, espacés
-_NIGHT = (22, 26, 58)
+_NIGHT = (112, 122, 168)  # multiplié : un bleu de nuit
 _DROPS, _CLOUDS = 130, 9  # au plus, quelle que soit la zone
 
 event_art.add("drop", {"d": (188, 214, 255), "e": (128, 164, 236)},
@@ -82,10 +82,10 @@ def _flash(t: float) -> float:
 
 
 def _ground(brush, scene, t):
-    brush.shade(brush.visible, _NIGHT, 0.46 * _presence(t))
+    brush.shade(brush.visible, _NIGHT, _presence(t))
     glow = _flash(t)
     if glow:
-        brush.shade(brush.visible, (214, 224, 255), 0.24 * glow)
+        brush.glow(brush.visible, (52, 56, 70), glow)
 
 
 def _sky(brush, scene, t):

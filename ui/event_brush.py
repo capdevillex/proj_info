@@ -14,7 +14,7 @@ from ui.terrain import PIXELS_PER_CELL
 from ui.world_image import neighbour_differs
 
 _CACHE_LIMIT = 400  # images agrandies gardées
-_KEY = (255, 0, 255)  # transparent des ombres : plus rapide qu'un canal alpha
+_STEPS = 12  # paliers d'intensité des teintes
 
 
 @dataclass(frozen=True)
@@ -52,31 +52,47 @@ class Brush:
         """Oublie les ombres préparées, qui dépendent de la carte."""
         self._shades.clear()
 
-    def shade(self, tiles, color: tuple, alpha: float) -> None:
-        """Ombre translucide sur des tuiles, au bord tramé."""
-        alpha = round(255 * clamp(alpha))
-        if not alpha or not tiles:
+    def shade(self, tiles, color: tuple, strength: float) -> None:
+        """Teinte des tuiles en la multipliant : assombrit ou ternit, bord tramé."""
+        self._tint(tiles, color, strength, pygame.BLEND_RGB_MULT)
+
+    def glow(self, tiles, color: tuple, strength: float) -> None:
+        """Lueur sur des tuiles, par addition."""
+        self._tint(tiles, color, strength, pygame.BLEND_RGB_ADD)
+
+    def _tint(self, tiles, color: tuple, strength: float, blend: int) -> None:
+        # Par paliers : l'image agrandie n'est refaite que s'il change, ou si la vue change.
+        # Une fusion sans canal alpha reste rapide même quand elle couvre tout l'écran.
+        step = round(_STEPS * clamp(strength))
+        if not step or not tiles:
             return
-        key = (frozenset(tiles), color, id(self.world.ids))
-        shade = self._shades.get(key)
-        if shade is None:
+        key = (frozenset(tiles), color, blend, id(self.world.ids))
+        entry = self._shades.get(key)
+        if entry is None:
             if len(self._shades) >= 40:
                 self._shades.clear()
-            shade = self._shades[key] = [*self._build_shade(tiles, color), None, None, None]
-        surface, origin, view_key, scaled, position = shade
-        if view_key != self.view.key:
-            placement = self.view.place(surface.get_size(), origin)
+            entry = self._shades[key] = [*self._mask(tiles), None, None, None]
+        mask, origin, seen, scaled, position = entry
+        if seen != (self.view.key, step):
             scaled = position = None
+            placement = self.view.place(mask.shape[::-1], origin)
             if placement is not None:
                 source, position, size = placement
-                scaled = pygame.transform.scale(surface.subsurface(source), size)
-                scaled.set_colorkey(_KEY)
-            shade[2:] = self.view.key, scaled, position
+                neutral = (255, 255, 255) if blend == pygame.BLEND_RGB_MULT else (0, 0, 0)
+                tint = tuple(round(n + (c - n) * step / _STEPS) for n, c in zip(neutral, color))
+                part = mask[source.top : source.bottom, source.left : source.right]
+                surface = pygame.Surface(source.size)
+                surface.fill(neutral)
+                pixels = pygame.surfarray.pixels3d(surface)
+                pixels[part.T] = tint
+                del pixels  # rend la surface à pygame
+                scaled = pygame.transform.scale(surface, size)
+            entry[2:] = (self.view.key, step), scaled, position
         if scaled is not None:
-            scaled.set_alpha(alpha)
-            self.screen.blit(scaled, position)
+            self.screen.blit(scaled, position, special_flags=blend)
 
-    def _build_shade(self, tiles, color: tuple):
+    def _mask(self, tiles):
+        """Pixels de ces tuiles dans le rectangle qui les contient, et la position de celui-ci."""
         ids = self.world.ids
         cells = [cell for t in tiles for cell in self.state.map.tiles[t].cells]
         size = PIXELS_PER_CELL
@@ -87,12 +103,7 @@ class Brush:
         rim |= neighbour_differs(rim) & inside
         rows, columns = np.ogrid[: inside.shape[0], : inside.shape[1]]
         inside &= ~(rim & ((rows + columns) % 2 == 0))
-        surface = pygame.Surface(inside.shape[::-1])
-        surface.fill(_KEY)
-        pixels = pygame.surfarray.pixels3d(surface)
-        pixels[inside.T] = color
-        del pixels  # rend la surface à pygame
-        return surface, (left, top)
+        return inside, (left, top)
 
     def point(self, wx: float, wy: float) -> tuple:
         view = self.view

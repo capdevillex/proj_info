@@ -13,8 +13,8 @@ from ui.animation_sprites import effect_image
 from ui.event_brush import Painter, clamp
 
 _INTRO, _OUTRO = 2.8, 1.8
-_DULL = (112, 88, 62)
-_TINT, _TINT_LASTING = 0.44, 0.3
+_DULL = (184, 160, 136)  # multiplié : une terre roussie
+_TINT, _TINT_LASTING = 1.0, 0.7
 _ROLL_PERIOD = 7.0  # secondes entre deux passages de la boule d'herbes
 
 _RIPE = {"y": (255, 222, 96), "o": (214, 150, 40), "g": (150, 170, 66), "k": (60, 40, 20)}

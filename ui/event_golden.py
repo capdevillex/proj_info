@@ -11,7 +11,7 @@ from ui.animation_sprites import effect_image
 from ui.event_brush import Painter, clamp, noise
 
 _INTRO, _OUTRO = 2.8, 1.8
-_CONFETTI = 46
+_CONFETTI = 32
 _COLORS = ((236, 80, 74), (84, 170, 236), (255, 214, 74), (120, 208, 104), (214, 130, 226))
 
 _GOLD = {"y": (255, 214, 74), "w": (255, 250, 214), "o": (206, 142, 36), "r": (220, 58, 66),
