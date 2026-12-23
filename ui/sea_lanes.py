@@ -4,12 +4,16 @@ import math
 
 import pygame
 
-from core.systems.sea_routes import SeaRoute, sea_routes
-from ui.view_mode import is_tile_known
+from core.systems.sea_routes import SeaRoute, all_sea_routes, cut_routes, sea_routes_from
+from ui.view_mode import is_tile_known, is_tile_visible
 
 # Du dessous vers le dessus : (couleur, largeur en cellules de la carte)
 _LAYERS = (((18, 44, 84), 1.25), ((250, 246, 226), 0.75))
 _DASH, _GAP = 1.5, 1.25  # longueurs en cellules : une tuile en fait environ 6
+# Liaison coupée : points espacés et croix
+_CUT_LAYERS = (((18, 44, 84), 1.25), ((255, 150, 120), 0.75))
+_DOT_STEP = 2.5
+_CROSS = 1.5  # demi-largeur de la croix, en cellules
 
 
 def is_route_known(state, route: SeaRoute) -> bool:
@@ -41,19 +45,54 @@ def port_place(tiles, tile) -> tuple[tuple[float, float], str]:
     return (x, y), "ouest" if x < center_x else "est"
 
 
-def sea_lanes(state, place_of) -> list[tuple]:
-    """Lignes brisées des routes maritimes connues, d'un port à l'autre par les tuiles d'eau.
+def known_routes(state, port: int | None = None) -> list[tuple[SeaRoute, bool]]:
+    """Liaisons que le joueur connaît, toutes ou celles d'un port : [(liaison, coupée)].
+
+    Il sait toujours si les siennes sont coupées, mais les navires qui bloquent (route.blockers)
+    et le détour qu'ils imposent ne sont que ceux qu'il voit. La liaison d'un autre royaume lui
+    semble donc ouverte tant qu'aucun bloqueur n'est en vue.
+    """
+    def sees(tile_id):
+        return is_tile_visible(state, tile_id)
+
+    routes = all_sea_routes(state, sees) if port is None else sea_routes_from(state, port, sees)
+    routes = [route for route in routes if is_route_known(state, route)]
+    if not routes:
+        return []
+    cut = {
+        frozenset(route.ports) for route in cut_routes(state)
+        if route.cities[0].owner == state.current_player
+    }
+    return [(route, bool(route.blockers) or frozenset(route.ports) in cut) for route in routes]
+
+
+def lane_of(state, route: SeaRoute, place_of) -> tuple:
+    """Ligne brisée d'une liaison, d'un port à l'autre par les tuiles d'eau.
 
     `place_of` donne la position d'un port d'après sa tuile (voir port_place).
     """
     tiles = state.map.tiles
-    lanes = []
-    for route in sea_routes(state):
-        if not is_route_known(state, route):
-            continue
-        start, end = (place_of(tiles[port])[0] for port in route.ports)
-        lanes.append((start, *(tiles[t].center for t in route.water), end))
+    start, end = (place_of(tiles[port])[0] for port in route.ports)
+    return (start, *(tiles[t].center for t in route.water), end)
+
+
+def sea_lanes(state, place_of) -> tuple[list[tuple], list[tuple]]:
+    """Tracés des liaisons connues : (ouvertes, coupées)."""
+    lanes = [], []
+    for route, cut in known_routes(state):
+        lanes[cut].append(lane_of(state, route, place_of))
     return lanes
+
+
+def _middle(lane: tuple) -> tuple:
+    """Milieu d'une ligne brisée."""
+    left = sum(math.dist(a, b) for a, b in zip(lane, lane[1:])) / 2
+    for a, b in zip(lane, lane[1:]):
+        length = math.dist(a, b)
+        if left <= length:
+            return tuple(p + (q - p) * left / (length or 1) for p, q in zip(a, b))
+        left -= length
+    return lane[-1]
 
 
 def _dashes(start: tuple, end: tuple) -> list[tuple]:
@@ -83,3 +122,28 @@ def draw_sea_lanes(surface, lanes: list[tuple], cell_size: float) -> None:
             pygame.draw.line(surface, color, start, end, width_px)
             for point in (start, end):
                 pygame.draw.circle(surface, color, point, width_px // 2)
+
+
+def draw_cut_lanes(surface, lanes: list[tuple], cell_size: float) -> None:
+    """Dessine les liaisons coupées : des points espacés, et une croix au milieu.
+
+    La croix ne montre pas où est le navire, que le joueur ne voit peut-être pas.
+    """
+    dots = set()
+    for lane in lanes:
+        for start, end in zip(lane, lane[1:]):
+            count = max(1, round(math.dist(start, end) / _DOT_STEP))
+            dots.update(
+                tuple(round((a + (b - a) * (i + 0.5) / count) * cell_size) for a, b in zip(start, end))
+                for i in range(count)
+            )
+    crosses = [_middle(lane) for lane in lanes]
+    for color, width in _CUT_LAYERS:
+        width_px = max(1, round(width * cell_size))
+        for dot in sorted(dots):
+            pygame.draw.circle(surface, color, dot, max(1, width_px // 2))
+        for x, y in crosses:
+            for side in (-1, 1):
+                ends = [((x - k * _CROSS) * cell_size, (y - k * side * _CROSS) * cell_size)
+                        for k in (-1, 1)]
+                pygame.draw.line(surface, color, *ends, width_px)

@@ -11,15 +11,16 @@ from dataclasses import dataclass
 from config import GameConfig as gc
 from core.relations import are_hostile
 from core.systems.combat import Combat
+from core.systems.diplomacy import name_of
 from core.systems.healing import planned_healing
 from core.systems.movement import Movement
 from core.systems.networks import network_of
-from core.systems.sea_routes import has_port, sea_reach, sea_routes_from
+from core.systems.sea_routes import has_port, sea_reach
 from core.treasury import MATERIALS
 from ui.diplomacy_content import owner_color, relation_line
 from ui.labels import biome_label, kingdom_kind_label, names_label, resource_label, tile_resource_label, unit_label
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM
-from ui.sea_lanes import is_route_known
+from ui.sea_lanes import known_routes
 from ui.unrest_content import unrest_lines
 from ui.view_mode import (
     ViewMode, can_control, is_kingdom_known, is_tile_known, is_tile_visible, visible_units,
@@ -116,6 +117,10 @@ def tile_section(state, tile, selected_unit=None) -> TooltipSection:
         lines.append((f"Construction : {construction.name}", C_TEXT))
         if construction.name == "Port":
             lines += _sea_link_lines(state, tile)
+    if tile.is_water():
+        for route, cut in known_routes(state):
+            if cut and tile.id in route.water:
+                lines += _cut_lines(state, route, " – ".join(city.name for city in route.cities))
     city = city_owning_tile(state, tile.id)
     if city is not None:
         color = owner_color(state, city.owner)
@@ -127,18 +132,47 @@ def tile_section(state, tile, selected_unit=None) -> TooltipSection:
 
 
 def _sea_link_lines(state, tile) -> list[Line]:
-    """Villes que relie un port, si le joueur peut le savoir."""
-    names = [
-        route.cities[1].name for route in sea_routes_from(state, tile.id)
-        if is_route_known(state, route)
-    ]
+    """Villes que relie un port, si le joueur peut le savoir, et ce qui coupe ses liaisons."""
+    routes = known_routes(state, tile.id)
+    names = [route.cities[1].name for route, cut in routes if not cut]
+    lines = []
     if names:
         linked = names_label(list(dict.fromkeys(names)), _NAMES_CHARS)
-        return [(f"Route maritime vers {linked}", C_TEXT)]
+        lines.append((f"Route maritime vers {linked}", C_TEXT))
+    for route, cut in routes:
+        if cut:
+            lines += _cut_lines(state, route, f"vers {route.cities[1].name}")
+    if lines:
+        return lines
     city = city_owning_tile(state, tile.id)
     if city is None or city.owner != state.current_player:
         return []
     return [(f"Aucun autre port à {gc.SEA_ROUTE_RANGE} tuiles d'eau au plus", C_TEXT_DIM)]
+
+
+def _cut_lines(state, route, name: str) -> list[Line]:
+    """Dit qu'une liaison est coupée, et par qui si le navire est en vue."""
+    lines = [(f"Liaison coupée : {name}", C_RED)]
+    if route.blockers:
+        owner = route.blockers[0].owner
+        culprit = name_of(state, owner) if is_kingdom_known(state, owner) else "un royaume inconnu"
+        lines.append((f"Blocus : navire de {culprit}", C_RED))
+    else:
+        lines.append(("Blocus : navire hors de vue", C_RED))
+    a, b = route.cities
+    if a.owner == state.current_player and b in network_of(state, a).cities:
+        lines.append(("Villes encore reliées autrement", C_TEXT_DIM))
+    return lines
+
+
+def _blockade_lines(state, unit) -> list[Line]:
+    """Liaisons connues que coupe un navire."""
+    if not unit.is_boat:
+        return []
+    return [
+        (f"Bloque {route.cities[0].name} – {route.cities[1].name}", C_GOLD)
+        for route, _ in known_routes(state) if unit in route.blockers
+    ]
 
 
 def _healing_lines(state, unit) -> list[Line]:
@@ -177,6 +211,7 @@ def unit_section(
             C_TEXT,
         ),
     ]
+    lines += _blockade_lines(state, unit)
     if can_control(mode, unit.owner, state.current_player):
         lines += _healing_lines(state, unit)
         without_supply = getattr(unit, "turns_without_supply", 0)

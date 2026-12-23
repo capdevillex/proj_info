@@ -7,11 +7,13 @@ import sys
 import traceback
 
 # Prépare aussi l'environnement
-from ui_scenarios import Game, _animate, _key, _mouse_event, _play, _tile_pos
+from ui_scenarios import Game, _animate, _key, _mouse_event, _play, _tile_pos, _two_shores
 
 import pygame
 
+from core.systems.sea_routes import cut_routes, sea_routes
 from ui.scale import logical_size
+from ui.sea_lanes import known_routes
 from ui.tooltip_content import unit_section
 from ui.view_mode import ViewMode
 from world.construction import Port
@@ -175,6 +177,74 @@ def port_tells_boats_about_repairs():
     assert "Réparations : +18 PV en fin de tour" in section()
 
 
+
+def _blockaded_strait(game):
+    """Deux ports du joueur que des navires ennemis coupent l'un de l'autre."""
+    state = game.state
+    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    west, east, _ = _two_shores(game)
+    for tile in (west, east):
+        tile.constructions.append(Port(tile))
+    boats = []
+    while routes := sea_routes(state):  # un navire par détour possible
+        water = routes[0].water
+        boats.append(game.engine.spawn_unit(UnitType.BOAT, water[len(water) // 2], 1))
+    return west, east, boats
+
+
+def blockades_are_drawn_and_explained():
+    """Tracé en points et croix, infobulles du port, de l'eau et du navire, puis annonces."""
+    game = Game()
+    state, ui, world = game.state, game.ui, game.renderer.world
+    state.use_ti = state.use_fow = False
+    west, east, boats = _blockaded_strait(game)
+    [route] = cut_routes(state)
+    world.update(state)
+    assert world._cut_lanes and not world._sea_lanes
+    sea = world._terrain.water_pixels().T
+    alpha = pygame.surfarray.array_alpha(world._road_layer)
+    assert alpha[sea].any() and not alpha[~sea].any()
+    cut_image = pygame.image.tobytes(world._road_layer, "RGBA")
+
+    def tooltip(tile):
+        ui.hovered_tile = tile
+        return _texts(ui._tooltip_sections((0, 0)))
+
+    assert "Liaison coupée : vers Large" in tooltip(west) and "navire de Barbares" in tooltip(west)
+    sea_tile = state.map.tiles[route.water[0]]
+    assert "Liaison coupée : Rive – Large" in tooltip(sea_tile)
+    assert "Bloque Rive – Large" in _texts([unit_section(state, route.blockers[0])])
+    for boat in boats:
+        game.engine.remove_unit(boat)
+    texts = [text for text, _ in game.engine.diplomacy.pop_news(0)]
+    assert [text for text in texts if "locus" in text] == [
+        "Blocus : liaison Rive – Large coupée par un navire de Barbares", "Blocus levé : liaison Rive – Large rétablie"
+    ], texts
+    world.update(state)
+    assert world._sea_lanes and not world._cut_lanes
+    assert pygame.image.tobytes(world._road_layer, "RGBA") != cut_image
+    assert "Route maritime vers Large" in tooltip(west)
+
+
+def hidden_blockades_do_not_betray_the_ship():
+    """Le navire caché n'est ni nommé, ni montré : la carte est la même où qu'il soit."""
+    game = Game()
+    state, ui, world = game.state, game.ui, game.renderer.world
+    _, _, boats = _blockaded_strait(game)
+    state.use_ti, state.use_fow = False, True
+    state.visibility = 0
+    [route] = cut_routes(state)
+    ui.hovered_tile = state.map.tiles[route.ports[0]]
+    text = _texts(ui._tooltip_sections((0, 0)))
+    assert "navire hors de vue" in text and "Barbares" not in text, text
+    [lane] = [route for route, cut in known_routes(state) if cut]
+    assert not lane.blockers and lane.water == route.water  # ni détour, ni bloqueur révélé
+    state.current_player = 1
+    state.cities[-1].owner = state.cities[-2].owner = 2
+    [(_, cut)] = known_routes(state)
+    assert not cut  # le royaume 1 ne voit rien : cette liaison lui semble ouverte
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -184,6 +254,8 @@ SCENARIOS = {
         disbanded_unit_says_goodbye,
         wounded_units_are_healed,
         port_tells_boats_about_repairs,
+        blockades_are_drawn_and_explained,
+        hidden_blockades_do_not_betray_the_ship,
     )
 }
 

@@ -89,6 +89,8 @@ _TEXTS = {
         "L'or est commun à tout le royaume.",
         "Un port se bâtit au bord de l'eau. Deux ports à {sea_range} au plus se relient seuls, "
         "comme par une route ; chacun coûte {port_upkeep} or par tour.",
+        "Un navire ennemi sur le trajet le coupe tant qu'il y reste, sauf détour libre à la même "
+        "portée. Postez-y le vôtre pour garder la place, ou coulez l'intrus.",
         "L'entrepôt a {warehouse_levels} niveaux, jusqu'à +{warehouse_max} par matériau et "
         "+{warehouse_max_gold} or. Le premier coûte {warehouse_cost}.",
         "Au-delà du minimum à garder, chaque habitant change {conversion_speed} par tour en or, "

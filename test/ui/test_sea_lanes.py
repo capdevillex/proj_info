@@ -3,7 +3,7 @@ import pytest
 
 from ai_helpers import make_grid_map
 from helpers import MockGameState
-from ui.sea_lanes import port_place, sea_lanes
+from ui.sea_lanes import known_routes, port_place, sea_lanes
 from world.city import City
 from world.construction import Port
 
@@ -20,7 +20,9 @@ def state():
 
 
 def lanes(state):
-    return sea_lanes(state, lambda tile: port_place(state.map.tiles, tile))
+    opened, cut = sea_lanes(state, lambda tile: port_place(state.map.tiles, tile))
+    assert not cut
+    return opened
 
 
 def test_lane_goes_through_every_water_tile(state):
@@ -48,3 +50,23 @@ def test_only_ones_own_lanes_cross_unknown_waters(state):
     assert lanes(state) == []
     state.discovered = 0b0111110
     assert len(lanes(state)) == 1
+
+
+def test_a_foreign_lane_looks_open_while_the_blocker_is_hidden(state):
+    """Le joueur sait que la sienne est coupée ; celle d'un autre, seulement s'il voit le navire."""
+    from world.unit import Boat
+
+    boat = Boat(3, owner=1)
+    state.map.tiles[3].add_unit(boat)
+    state.use_fow, state.visibility = True, 0
+
+    def kinds():
+        return [len(lanes) for lanes in sea_lanes(state, lambda tile: ((0, 0), "est"))]
+
+    assert kinds() == [0, 1]
+    [(route, cut)] = known_routes(state)
+    assert cut and not route.blockers  # coupée, par un navire inconnu
+    state.current_player = 2
+    assert kinds() == [1, 0]
+    state.visibility = 1 << 3
+    assert kinds() == [0, 1] and known_routes(state)[0][0].blockers == (boat,)

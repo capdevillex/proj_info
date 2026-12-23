@@ -12,7 +12,7 @@ import pygame
 
 from core.systems.sea_routes import has_port
 from ui.roads import draw_roads, road_segments
-from ui.sea_lanes import draw_sea_lanes, port_place, sea_lanes
+from ui.sea_lanes import draw_cut_lanes, draw_sea_lanes, port_place, sea_lanes
 from ui.sprites import load_image, team_image
 from ui.terrain import PIXELS_PER_CELL, Terrain
 from ui.view_mode import is_tile_known
@@ -171,6 +171,7 @@ class WorldImage:
         self._objects = []
         self._roads = []
         self._sea_lanes = []
+        self._cut_lanes = []  # liaisons coupées par un blocus
         self._port_places = {}  # tuile -> position du port, qui ne dépend que de la carte
         self._road_layer = None
 
@@ -183,9 +184,9 @@ class WorldImage:
         terrain_changes = self._terrain.refresh()
         zones += terrain_changes
         zones += self._update_territory(state)
-        previous_roads = self._roads, self._sea_lanes
+        previous_roads = self._roads, self._sea_lanes, self._cut_lanes
         zones += self._update_objects(state)
-        if previous_roads != (self._roads, self._sea_lanes) or terrain_changes:
+        if previous_roads != (self._roads, self._sea_lanes, self._cut_lanes) or terrain_changes:
             self._road_layer = self._draw_links()
         zones += self._update_fog(state)
         if zones:
@@ -194,13 +195,14 @@ class WorldImage:
 
     def _draw_links(self):
         """Couche des routes de terre et de mer, None s'il n'y en a pas."""
-        if not self._roads and not self._sea_lanes:
+        if not (self._roads or self._sea_lanes or self._cut_lanes):
             return None
         size, water = self.surface.get_size(), self._terrain.water_pixels().T
         layers = []
         # Même sur une côte concave, chaque tracé reste sur son élément
         for links, draw, outside in (
             (self._roads, draw_roads, water), (self._sea_lanes, draw_sea_lanes, ~water),
+            (self._cut_lanes, draw_cut_lanes, ~water),
         ):
             if links:
                 layer = pygame.Surface(size, pygame.SRCALPHA)
@@ -298,7 +300,8 @@ class WorldImage:
             x, y = (round(value * PIXELS_PER_CELL) for value in tile.center)
             objects.append((y, x, *item))
         objects.sort(key=lambda item: item[:2])
-        roads, lanes = road_segments(state), sea_lanes(state, self._port_place)
+        roads = road_segments(state)
+        lanes, cut_lanes = sea_lanes(state, self._port_place)
 
         zones = [
             pygame.Rect(x - _OBJECT_REACH, y - _OBJECT_REACH, 2 * _OBJECT_REACH, 2 * _OBJECT_REACH)
@@ -308,11 +311,13 @@ class WorldImage:
             (x1, y1), (x2, y2) = start, end
             zone = pygame.Rect(min(x1, x2), min(y1, y2), abs(x1 - x2) + 1, abs(y1 - y2) + 1)
             zones.append(pygame.Rect([v * PIXELS_PER_CELL for v in zone]).inflate(16, 16))
-        for lane in set(lanes).symmetric_difference(self._sea_lanes):
+        changed = set(lanes).symmetric_difference(self._sea_lanes)
+        for lane in changed | set(cut_lanes).symmetric_difference(self._cut_lanes):
             left, top = (min(axis) * PIXELS_PER_CELL for axis in zip(*lane))
             right, bottom = (max(axis) * PIXELS_PER_CELL for axis in zip(*lane))
             zones.append(pygame.Rect(left, top, right - left, bottom - top).inflate(16, 16))
-        self._objects, self._roads, self._sea_lanes = objects, roads, lanes
+        self._objects, self._roads = objects, roads
+        self._sea_lanes, self._cut_lanes = lanes, cut_lanes
         return zones
 
     def _compose(self, zone) -> None:
