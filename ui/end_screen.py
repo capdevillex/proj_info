@@ -18,6 +18,7 @@ from ui.button import Button
 from ui.fonts import DISPLAY, HEADING, TEXT, TITLE, draw_text, text_width
 from ui.frames import panel as draw_panel
 from ui.palette import C_GOLD, C_RED, C_TEXT, C_TEXT_DIM
+from ui.stats_screen import STATS_KEY, StatsScreen
 
 # Raccourci de la boucle principale qui lance une nouvelle partie
 NEW_GAME_KEY = pygame.K_r
@@ -32,6 +33,7 @@ _PANEL_SIZE = (520, 280)
 _DEFEATS_HEIGHT = 30  # ligne ajoutée au panneau pour nommer les joueurs vaincus
 _BUTTON_SIZE = (220, 40)
 _BUTTON_GAP = 20
+_STATS_H = 46  # ligne du bouton des graphiques, sous les deux autres
 _VEIL = (16, 9, 8, 175)  # voile assombrissant la partie en arrière-plan
 
 VICTORY_LABELS = {
@@ -98,9 +100,15 @@ def _shared_summary(state) -> EndSummary:
 
 
 class EndScreen:
-    """Panneau modal centré, avec ses deux boutons."""
+    """Panneau modal centré, avec ses boutons."""
 
-    def __init__(self):
+    def __init__(self, stats: StatsScreen = None):
+        """
+        Args:
+            stats: écran des graphiques que la boucle principale affiche au besoin
+        """
+        self.stats = stats or StatsScreen()
+        self.stats_button = Button(0, 0, 2 * _BUTTON_SIZE[0] + _BUTTON_GAP, 34, "Bilan de la partie (B)")
         self.continue_button = Button(0, 0, *_BUTTON_SIZE, "Continuer (Entrée)", HEADING, primary=True)
         self.new_game_button = Button(0, 0, *_BUTTON_SIZE, "Nouvelle partie (R)", HEADING)
         self._veil = None
@@ -120,9 +128,13 @@ class EndScreen:
                 return False
             if event.key in _CONTINUE_KEYS:
                 engine.continue_after_end()
+            elif event.key == STATS_KEY:
+                self.stats.open(engine.state)
         elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             if self.continue_button.is_clicked(event.pos):
                 engine.continue_after_end()
+            elif self.stats_button.is_clicked(event.pos):
+                self.stats.open(engine.state)
             elif self.new_game_button.is_clicked(event.pos):
                 pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=NEW_GAME_KEY))
         return True
@@ -138,6 +150,7 @@ class EndScreen:
         panel = pygame.Rect((0, 0), _PANEL_SIZE)
         if summary.defeats:
             panel.height += _DEFEATS_HEIGHT
+        panel.height += _STATS_H
         panel.center = screen.get_rect().center
         draw_panel(screen, panel)
 
@@ -157,7 +170,10 @@ class EndScreen:
         mouse_pos = mouse_pos or pygame.mouse.get_pos()
         x = panel.centerx - _BUTTON_SIZE[0] - _BUTTON_GAP // 2
         for button in (self.continue_button, self.new_game_button):
-            button.set_position(x, panel.bottom - _BUTTON_SIZE[1] - 26)
+            button.set_position(x, panel.bottom - _BUTTON_SIZE[1] - 26 - _STATS_H)
             button.update(mouse_pos, dt)
             button.draw(screen)
             x += _BUTTON_SIZE[0] + _BUTTON_GAP
+        self.stats_button.set_position(self.continue_button.rect.x, panel.bottom - 34 - 24)
+        self.stats_button.update(mouse_pos, dt)
+        self.stats_button.draw(screen)

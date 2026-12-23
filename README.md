@@ -94,6 +94,13 @@ Partitions, crédits, licences et façon de refaire les fichiers : [audio/README
 - Une dépense est payée par l'inventaire de la ville la plus proche, donc celui de son réseau, et par l'or du royaume.
 - Une ville prise emporte sa part des inventaires communs, proportionnelle à sa capacité.
 
+## Bilan de la partie
+
+- À la fin de la partie, **B** ou le bouton « Bilan de la partie » montre les courbes de tous les royaumes, tour par tour : or, population, villes, armée, technologies et territoire. Guerres, prises de villes et éliminations sont placées au-dessus du tracé.
+- Survolez le tracé pour lire les valeurs d'un tour. Les cités-états sont masquées ; un bouton ajoute leur moyenne.
+- Si vous continuez à jouer, le bilan reste accessible et ses courbes se prolongent. Avant la fin, rien n'en est montré.
+- Une partie reprise d'une ancienne sauvegarde commence ses courbes au tour du chargement.
+
 ## Révoltes
 
 - Une révolte s'annonce un tour avant d'éclater. Seul le royaume concerné est prévenu, par une annonce et par un bouton d'alerte sous la diplomatie, qui mène à la ville.

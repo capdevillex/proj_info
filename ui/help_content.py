@@ -141,7 +141,8 @@ _TEXTS = {
         "Technologie : les {tech_count} technologies sont acquises.",
         "Richesse : {wealth_gold} or gardés {wealth_turns} de suite. Seuls beaucoup de villes et "
         "d'entrepôts peuvent les contenir.",
-        "Une fois la partie finie, vous pouvez continuer à jouer.",
+        "Une fois la partie finie, vous pouvez continuer à jouer. Touche B : le bilan, avec les "
+        "courbes de tous les royaumes et les moments marquants.",
         "Après {event_grace}, des événements peuvent survenir : âge d'or, famine, "
         "révolte, tempête ou incendie. Aucun ne détruit un royaume à lui seul.",
         "Une révolte s'annonce un tour avant. Elle coûte un habitant, puis l'or et les matériaux de "

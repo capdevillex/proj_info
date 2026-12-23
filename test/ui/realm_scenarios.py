@@ -1,4 +1,4 @@
-"""Scénarios d'interface de la gestion du royaume : file de recherches, révoltes.
+"""Scénarios d'interface de la gestion du royaume : file de recherches, révoltes, bilan.
 
 Lancés par test_realm_scenarios.py. Usage manuel, depuis la racine :
     python test/ui/realm_scenarios.py [nom_du_scenario]
@@ -13,12 +13,17 @@ from ui_scenarios import SCREEN_SIZE, Game, _card_center, _key, _mouse_event, _p
 import pygame
 
 from config import GameConfig as gc
+from core.history import CAPTURE, ELIMINATION, METRICS, WAR, Curve, Moment
 from core.systems.events import visible_events
 from core.systems.research import Research
 from core.systems.unrest import appease_cost
 from ui import main
+from ui.end_screen import EndScreen
+from ui.fonts import text_width
 from ui.research_panel import CardAction
 from ui.scale import SCALES, logical_size
+from ui.stats_screen import build_series, moment_text
+from world.kingdom import Kingdom
 from world.selector import UnitSelector
 from world.technology import TECH_TREE
 from world.unit import UnitType
@@ -221,6 +226,120 @@ def revolt_fits_every_window():
             ui.city_panel.close()
 
 
+def _finished_game(turns=300, city_states=6):
+    """Partie finie à huit royaumes, dont un éliminé, avec ses courbes."""
+    game = Game()
+    state = game.state
+    for kid in range(len(state.kingdoms), 8):
+        state.add_kingdom(Kingdom(kid, f"Royaume de Valombre {kid}", (30 * kid, 40, 90), is_ai=True))
+    for kid in range(8, 8 + city_states):
+        state.add_kingdom(Kingdom(kid, f"Cité {kid}", (90, 90, 90), is_ai=True, is_city_state=True))
+    for kingdom in state.kingdoms:
+        kid = kingdom.kingdom_id
+        state.history.curves[kid] = Curve(
+            1, {name: [(t * (kid + 2)) // 9 for t in range(turns)] for name in METRICS})
+    state.history.moments = [Moment(t, WAR, t % 7, 7) for t in range(2, turns, 3)] + [
+        Moment(turns // 2, CAPTURE, 1, 5, "Auffrac"), Moment(turns // 2, ELIMINATION, 5)]
+    state.history.gone = {5}
+    state.turn = turns
+    state.winner, state.victory_type, state.victory_turn = 1, "wealth", turns
+    return game
+
+
+def stats_wait_for_the_end():
+    """Avant la fin, ni la touche, ni un bouton, ni l'ouverture directe ne montrent les courbes."""
+    game = Game()
+    ui = game.ui
+    ui.open_stats()
+    ui.stats_screen.open(game.state)
+    ui.update_positions(*SCREEN_SIZE)
+    assert not ui.stats_screen.visible and not ui.stats_available
+    assert not ui.is_mouse_over_ui(ui.stats_button.rect.center)
+    assert game.click(ui.stats_button.rect.center) != "stats"
+
+
+def stats_open_from_the_end_screen_and_after():
+    """B, onglets, fermeture, Continuer, puis le bouton du HUD ; les courbes se prolongent."""
+    game = _finished_game()
+    game.found_player_city()
+    holder, seen = [], {}
+
+    def frames():
+        ui = holder[0]
+        stats = ui.stats_screen
+        yield _key(pygame.K_b)
+        yield []
+        seen["ouvert"] = stats.visible
+        yield _mouse_event(ui, 1, stats.zones()["land"].center)
+        yield _mouse_event(ui, 1, stats.zones()["city_states"].center)
+        yield _key(pygame.K_SPACE)  # ne finit pas le tour
+        yield _key(pygame.K_RETURN)  # ferme le bilan, pas l'écran de fin
+        yield []
+        seen["réglages"] = stats.metric, stats.with_city_states, stats.visible
+        seen["en attente"] = game.engine.game_over_pending, game.state.turn
+        yield _key(pygame.K_RETURN)
+        yield []
+        yield _mouse_event(ui, 1, ui.stats_button.rect.center)
+        yield []
+        seen["après"] = stats.visible, game.engine.game_over_pending
+        yield _mouse_event(ui, 1, stats.zones()["close"].center)
+        yield []
+        seen["fermé"] = stats.visible
+
+    _play([game], frames(), lambda ui: holder or holder.append(ui))
+    assert seen == {
+        "ouvert": True, "réglages": ("land", True, False), "en attente": (True, 300),
+        "après": (True, False), "fermé": False,
+    }, seen
+    game.engine.end_turn()
+    assert game.state.history.curves[0].last_turn == 301
+
+
+def stats_say_what_happened():
+    """Un éliminé s'arrête à sa chute, les traits diffèrent, les moments sont en phrases."""
+    game = _finished_game()
+    state = game.state
+    series = build_series(state)
+    assert len(series) == 8 and len({s.pattern for s in series}) == 8
+    assert max(series[5].points) == 150 and max(series[0].points) == 300
+    assert [s.name for s in build_series(state, True)][8:] == ["Cités-états (moy.)"]
+    assert "prend Auffrac à" in moment_text(state, state.history.moments[-2])
+    state.history.curves.clear()  # vieille sauvegarde d'une partie déjà finie
+    game.ui.open_stats()
+    game.ui.stats_screen.draw(game.screen, state, (600, 300))
+
+
+def stats_fit_every_window():
+    """Tracé, onglets, tableau et bouton de fin tiennent partout, à huit royaumes et 300 tours."""
+    game = _finished_game()
+    ui, state = game.ui, game.state
+    end = EndScreen(ui.stats_screen)
+    for size in WINDOWS:
+        screen = pygame.Surface(size)
+        ui.update_positions(*size)
+        end.draw(screen, state, (0, 0))
+        assert screen.get_rect().contains(end.stats_button.rect)
+        assert not end.stats_button.rect.colliderect(end.continue_button.rect)
+        assert ui.stats_button.rect.colliderect(ui.diplomacy_button.rect) is False
+        for shown in (False, True):
+            ui.open_stats()
+            stats = ui.stats_screen
+            stats.with_city_states = shown
+            for metric in METRICS:
+                stats.metric = metric
+                stats.draw(screen, state, (0, 0))
+                stats.draw(screen, state, stats.plot.center)
+                assert all(stats.plot.collidepoint(p) for s in stats._series
+                           for p in stats.curve_points(s)), (size, metric)
+            boxes = list(stats.zones().values())
+            assert screen.get_rect().contains(stats.rect) and stats.plot.height >= 100, size
+            assert all(stats.rect.contains(box) for box in boxes)
+            assert all(box.collidelist(boxes[:i]) == -1 for i, box in enumerate(boxes))
+            assert text_width("Technologies") <= stats.zones()["techs"].width - 6
+            assert stats.plot.bottom + 18 <= stats._row_rect(-1).top
+            stats.close()
+
+
 SCENARIOS = {
     scenario.__name__: scenario
     for scenario in (
@@ -232,6 +351,10 @@ SCENARIOS = {
         revolt_is_bought_off_from_the_menu_or_refused,
         revolt_stays_private,
         revolt_fits_every_window,
+        stats_wait_for_the_end,
+        stats_open_from_the_end_screen_and_after,
+        stats_say_what_happened,
+        stats_fit_every_window,
     )
 }
 

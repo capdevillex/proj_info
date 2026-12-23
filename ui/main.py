@@ -22,6 +22,7 @@ from ui.settings_panel import SettingsPanel, set_animations
 from ui.start_screen import LOADING, TUTORIAL, StartScreen
 from ui.scale import Display, preference_path
 from ui.sound_panel import SoundPanel
+from ui.stats_screen import STATS_KEY
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
 from ui.view_mode import ViewMode, visible_tile_ids
@@ -295,7 +296,7 @@ def main():
     camera = Camera()
     ui_manager = UIManager(game_engine, renderer, button_font, camera, audio)
     unit_selector = UnitSelector()
-    end_screen = EndScreen()
+    end_screen = EndScreen(ui_manager.stats_screen)
     pause = PauseMenu(ui_manager, session, settings_panel)
     _open_game(game_engine, ui_manager, unit_selector)
     if settings == TUTORIAL:
@@ -336,6 +337,9 @@ def main():
 
             if sound_panel.handle_event(event):
                 ui_manager.cancel_end_turn_confirmation()
+                continue
+
+            if ui_manager.stats_screen.handle_event(event):
                 continue
 
             if game_engine.game_over_pending and end_screen.handle_event(event, game_engine):
@@ -414,6 +418,8 @@ def main():
                     ui_manager.toggle_diplomacy_panel()
                 if event.key == pygame.K_h:
                     ui_manager.toggle_help_panel()
+                if event.key == STATS_KEY:
+                    ui_manager.open_stats()
                 if event.key == pygame.K_F1:
                     _toggle_view_mode(ui_manager, unit_selector)
 
@@ -588,6 +594,7 @@ def main():
             ui_manager.handoff.draw(screen, display.mouse(), dt)
             if game_engine.game_over_pending:
                 end_screen.draw(screen, gs, display.mouse(), dt)
+            ui_manager.stats_screen.draw(screen, gs, display.mouse())
             if pause.active:
                 pause.take_picture(screen)
                 pause.draw(screen, display.mouse())
@@ -633,6 +640,7 @@ def main():
 
         if game_engine.game_over_pending:
             end_screen.draw(screen, gs, mouse_pos, dt)
+        ui_manager.stats_screen.draw(screen, gs, mouse_pos)
         if pause.active:
             pause.take_picture(screen)
             pause.draw(screen, display.mouse())

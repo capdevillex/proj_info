@@ -65,6 +65,7 @@ from ui.research_panel import (
 )
 from ui.sprites import load_image, team_image
 from ui.status_bar import fit_hints, status_hints, tile_segments
+from ui.stats_screen import StatsScreen
 from ui.stock_widgets import RESOURCE_COLORS, payer_label
 from ui.tooltip import Tooltip
 from ui.tooltip_content import (
@@ -215,6 +216,10 @@ class UIManager:
         #  Ville révoltée ou sur le point de l'être, sous la diplomatie ; masqué sinon
         self.unrest_button = Button(x=0, y=0, width=200, height=40)
 
+        #  Graphiques, une fois la partie finie, si le joueur la continue
+        self.stats_button = Button(x=0, y=0, width=200, height=26, text="Bilan de la partie (B)")
+        self.stats_screen = StatsScreen()
+
         #  Bouton du menu pause, d'où l'on quitte la partie
         self.quit_button = Button(
             x=0,
@@ -293,6 +298,7 @@ class UIManager:
         self.inventory_panel.reset()
         self.diplomacy.reset()
         self.help_panel.close()
+        self.stats_screen.close()
         self.tutorial.stop()
         self._enemy_owner = None
         self.notifications.clear()
@@ -557,7 +563,9 @@ class UIManager:
         self.help_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.diplomacy_button.rect.topright = sw - 12, self._turn_indicator_rect().bottom + 6
 
-        self.unrest_button.rect.topright = sw - 12, self.diplomacy_button.rect.bottom + 6
+        self.stats_button.rect.topright = sw - 12, self.diplomacy_button.rect.bottom + 6
+        above = self.stats_button if self.stats_available else self.diplomacy_button
+        self.unrest_button.rect.topright = sw - 12, above.rect.bottom + 6
 
         # Fin du tour, bas droite
         self.next_turn_button.set_position(
@@ -617,6 +625,7 @@ class UIManager:
         self.diplomacy_button.primary = self.diplomacy.pending() > 0
         self.diplomacy_button.update(mouse_pos, dt)
         self.diplomacy.dialog.update(mouse_pos, dt)
+        self.stats_button.update(mouse_pos, dt)
         self.unrest_button.update(mouse_pos, dt)
 
         # Mettre à jour les boutons du menu contextuel
@@ -667,6 +676,8 @@ class UIManager:
         self.quit_button.draw(screen)
         self.help_button.draw(screen)
         self.diplomacy_button.draw(screen)
+        if self.stats_available:
+            self.stats_button.draw(screen)
         self._draw_unrest_button(screen)
 
         # Menu contextuel, au-dessus des boutons qu'il peut recouvrir
@@ -1330,6 +1341,10 @@ class UIManager:
             self.toggle_diplomacy_panel()
             return "diplomacy_panel"
 
+        if self.stats_available and self.stats_button.is_clicked(mouse_pos):
+            self.open_stats()
+            return "stats"
+
         troubled = self._troubled_city()
         if troubled is not None and self.unrest_button.is_clicked(mouse_pos):
             self.open_city_panel(troubled)
@@ -1372,6 +1387,18 @@ class UIManager:
             return "help_panel"
 
         return None
+
+    @property
+    def stats_available(self) -> bool:
+        """Les graphiques montrent tous les royaumes : ils attendent la fin de la partie."""
+        return self.game_engine.state.victory_type is not None
+
+    def open_stats(self) -> None:
+        """Ouvre les graphiques si la partie est finie."""
+        if self.stats_available:
+            self.close_panel()
+            self.close_construction_menu()
+            self.stats_screen.open(self.game_engine.state)
 
     def open_city_panel(self, city) -> None:
         """Montre une ville du joueur et ouvre son panneau à la place des autres."""
@@ -1578,13 +1605,13 @@ class UIManager:
         """
         blocked = (self.research_panel.visible or self.inventory_panel.visible
                    or self.diplomacy.panel.visible or self.diplomacy.dialog.visible
-                   or self.help_panel.visible)
+                   or self.help_panel.visible or self.stats_screen.visible)
         return blocked or self._is_over_fixed_ui(mouse_pos)
 
     def big_panels(self) -> tuple:
         """Panneaux qui passent sur la carte et sur ses boutons, ouverts ou non."""
         return (self.research_panel, self.inventory_panel, self.city_panel, self.diplomacy.panel,
-                self.diplomacy.dialog, self.help_panel)
+                self.diplomacy.dialog, self.help_panel, self.stats_screen)
 
     def is_covered(self, rect) -> bool:
         """Indique si un grand panneau ouvert ou une confirmation passe sur cette emprise."""
@@ -1609,6 +1636,8 @@ class UIManager:
         if self.quit_button.rect.collidepoint(mouse_pos):
             return True
         if self.diplomacy_button.rect.collidepoint(mouse_pos):
+            return True
+        if self.stats_available and self.stats_button.rect.collidepoint(mouse_pos):
             return True
         if self.unrest_button.rect.collidepoint(mouse_pos) and self._troubled_city() is not None:
             return True
