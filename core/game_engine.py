@@ -25,6 +25,7 @@ from core.systems.unrest import appease_cost, unrest_in
 from core.relations import can_capture
 from core.treasury import MATERIALS
 from core.ai.base_ai import BaseAI
+from core.characters.service import Characters
 from core.placement import hop_distances, pick_city_state_tile, too_close_tiles, viable_start_tiles
 from world.unit import Phalanx, Unit, UnitType, UNIT_CLASS_MAP
 from world.construction import CONSTRUCTION_CLASSES, available_constructions, is_coastal
@@ -98,6 +99,7 @@ class GameEngine:
         self.events = Events(event_rng or getattr(game_state, "rng", None))
         self.diplomacy = Diplomacy(self)  # guerre, paix, commerce et cités-états
         self.orders = Orders(self)  # marches de plusieurs tours
+        self.characters = Characters(self)  # gouverneurs, généraux et explorateurs
 
         # Événements du dernier round (GameEvent), à filtrer par visible_events() pour l'UI
         self.last_events: list = []
@@ -373,6 +375,7 @@ class GameEngine:
         if unit in self.state.units:
             self.state.units.remove(unit)
             self.orders.leave(unit)
+            self.characters.unit_gone(unit)
             self.visibility.update(self.state)
             self.state.update_fow()
             if unit.is_boat:
@@ -427,6 +430,8 @@ class GameEngine:
         if plan.error is not None:
             return None
         self._announce(SoldiersGathered, plan.soldiers)
+        leaders = (self.state.roster.of_unit(s.id) for s in plan.soldiers)
+        leader = next((c for c in leaders if c is not None), None)
         place = plan.soldiers[0].tile_id
         # La phalange reprend l'occupation que tenait le soldat dont elle prend la tuile
         held = [(c, c.occupation) for c in self.state.cities if c.center_tile_id == place]
@@ -437,6 +442,8 @@ class GameEngine:
             city.occupation = occupation
         phalanx.hp, phalanx.upkeep_cost = plan.hp, plan.upkeep
         phalanx.has_moved = phalanx.has_attacked = True
+        if leader is not None:  # la phalange reste sous les ordres de ses soldats
+            leader.units.append(phalanx.id)
         phalanx.has_fought = any(soldier.has_fought for soldier in plan.soldiers)
         phalanx.turns_without_supply = max(s.turns_without_supply for s in plan.soldiers)
         return phalanx
@@ -461,13 +468,16 @@ class GameEngine:
 
         if result["defender_killed"]:
             self.diplomacy.on_kill(attacker.owner, result["defender"])
+            self.characters.unit_killed(result["defender"], attacker)
             self.remove_unit(result["defender"])  # Effet de bord : retirer l'unité du jeu
             # (remove_unit met déjà à jour la visibilité)
         if result["attacker_killed"]:
+            self.characters.unit_killed(attacker, result["defender"])
             self.remove_unit(attacker)  # Tué par la riposte
         for victim, _, killed in result["splash"]:
             if killed:
                 self.diplomacy.on_kill(attacker.owner, victim)
+                self.characters.unit_killed(victim, attacker)
                 self.remove_unit(victim)  # Tué par les dégâts de zone
 
         self._check_conquest()
@@ -673,6 +683,7 @@ class GameEngine:
         if self._ai_playing:
             return  # une IA ne peut pas terminer le round elle-même
         self._march(self.state.current_player)
+        self._play_characters(self.state.current_player)
         self.diplomacy.close_turn(self.state.current_player)
 
         next_player = self._next_human()
@@ -693,6 +704,17 @@ class GameEngine:
         self._marching = True
         try:
             self.orders.end_turn(kingdom_id)
+        finally:
+            self._marching = False
+        self._check_blockades()
+
+    def _play_characters(self, kingdom_id: int) -> None:
+        """Fait agir les personnages d'un joueur, après ses propres ordres de marche."""
+        if not self.characters.of(kingdom_id):
+            return
+        self._marching = True  # les blocus qu'ils posent sont annoncés en une fois
+        try:
+            self.characters.end_turn(kingdom_id)
         finally:
             self._marching = False
         self._check_blockades()
@@ -830,6 +852,7 @@ class GameEngine:
         """Applique l'attrition logistique et retire les unités qui en meurent."""
         for unit in Logistics.update(self.state):
             print(f"💀 {unit.unit_type.name} {unit.id} succombe au manque de ravitaillement")
+            self.characters.unit_killed(unit)
             self.remove_unit(unit)
 
     def _check_blockades(self, round_over: bool = False) -> None:
@@ -912,6 +935,7 @@ class GameEngine:
         Le vainqueur prend aussi sa part de l'inventaire de son réseau et de l'or du royaume,
         selon ses capacités de stockage.
         """
+        self.characters.city_lost(city)
         old_owner = city.owner
         self.state.history.note(self.state.turn, CAPTURE, new_owner, old_owner, city.name)
         self.diplomacy.on_capture(old_owner, new_owner)
