@@ -17,8 +17,10 @@ from ui_scenarios import Game, _hotseat_game, _key, _play, _tile_pos
 import pygame
 
 from core.placement import hop_distances
+from core.relations import Status
 from ui.camera import screen_to_world
 from ui.ui_utils import compute_tile_size
+from world.kingdom import Kingdom
 from world.unit import UnitType
 
 
@@ -394,21 +396,120 @@ def a_group_spreads_out_and_halts():
         ends = [u.tile_id for u in state.units]
         assert not state.orders and len(set(ends)) == 6 and goal in ends
         assert not any(state.map.tiles[t].is_water() for t in ends)
-        # Un groupe n'attaque pas : le clic sur un ennemi est refusé et explique pourquoi
-        spot = next(
-            t for t in game.free_land_tiles() if state.visibility >> t.id & 1
-            and not ui.is_mouse_over_ui(hand.pos(t.id))
-        )
-        foe = hand.engine.spawn_unit(UnitType.SOLDIER, spot.id, 1)
-        yield []
-        yield from hand.drag(*reversed(_around(hand, state.units[:6])))
-        yield from hand.click(hand.pos(foe.tile_id))
-        assert any("n'attaque pas" in text for text, _ in ui.notifications.messages)
-        assert foe.hp == foe.BASE_HP and marches.selector.group
         done.append(True)
 
     _play([game], frames(), hand.watch)
     assert done
+
+
+def _besiege(game, kinds, status):
+    """Un soldat étranger entouré d'unités du joueur ; une dernière reste loin."""
+    state, engine = game.state, game.engine
+    free = {t.id for t in game.free_land_tiles()}
+    spot = max(sorted(free), key=lambda t: len(state.map.tiles[t].neighbors & free))
+    around = sorted(state.map.tiles[spot].neighbors & free)
+    assert len(around) >= len(kinds)
+    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    foe = engine.spawn_unit(UnitType.SOLDIER, spot, 1)
+    units = [engine.spawn_unit(kind, t, 0) for kind, t in zip(kinds, around)]
+    hops = hop_distances(state.map, (spot,))
+    empty = [t for t in free if not state.map.tiles[t].units]
+    *_, camp, far = sorted(empty, key=lambda t: (hops.get(t, 0), t))
+    assert hops[far] > 1
+    units.append(engine.spawn_unit(UnitType.SOLDIER, far, 0))
+    engine.spawn_unit(UnitType.COLON, camp, 1)  # sans colon ni ville, son royaume serait éliminé
+    state.diplomacy.edit(0, 1).status = status
+    state.diplomacy.met = {0: {1}, 1: {0}}
+    return foe, units
+
+
+def a_group_attacks_together():
+    """Prévision au survol, une seule confirmation, arrêt à la chute de la cible, hors de portée."""
+    hand, game, done = Hand(), Game(), []
+    foe, units = _besiege(game, [UnitType.SOLDIER] * 3, Status.WAR)
+    foe.hp = 40  # deux coups suffisent
+
+    def frames():
+        yield []
+        ui, state = hand.ui, hand.state
+        marches, dialog = ui.marches, ui.diplomacy.dialog
+        ui._center_on_tile(foe.tile_id, 2.0)
+        marches.select(units)
+        before = [unit.tile_id for unit in units]
+        with _pointing(hand, foe.tile_id):
+            for _ in range(20):
+                yield []
+            texts = [text for text, _ in marches.tooltip()[0].lines]
+            assert texts[0] == "Clic gauche : attaquer, 3 unités à portée"
+            assert "2 coups : la cible tombe" in texts and "1 unité hors de portée" in texts
+            assert marches.preview.plan is None  # la tuile n'est pas une destination
+        yield from hand.click(hand.pos(foe.tile_id))
+        assert dialog.visible and foe.hp == 40
+        yield _key(pygame.K_ESCAPE)
+        assert not dialog.visible and foe.hp == 40 and marches.selector.group == units
+        yield from hand.click(hand.pos(foe.tile_id))
+        yield _key(pygame.K_RETURN)
+        yield []
+        assert not dialog.visible and foe not in state.units  # une seule fenêtre
+        assert sum(unit.unit_can_attack() for unit in units) == 2  # une à portée, et la lointaine
+        assert before == [unit.tile_id for unit in units] and not state.orders
+        assert marches.selector.group == units
+        assert ui.renderer.animator.active and len(ui.renderer.damage_numbers) >= 2
+        assert len({n["delay"] for n in ui.renderer.damage_numbers}) >= 2
+        for _ in range(200):
+            yield []
+        assert not ui.renderer.animator.active and not ui.renderer.damage_numbers
+        # Personne à portée : on le dit, rien ne bouge et rien n'est demandé
+        far = hand.engine.spawn_unit(UnitType.SOLDIER, foe.tile_id, 1)
+        ready = [unit for unit in units if unit.unit_can_attack()][-1:]
+        spent = [unit for unit in units if not unit.unit_can_attack()]
+        ui.renderer.clear_cache()
+        marches.select(ready + spent)
+        yield from hand.click(hand.pos(far.tile_id))
+        assert not dialog.visible and far.hp == far.BASE_HP and not state.orders
+        assert any("Aucune unité à portée" in text for text, _ in ui.notifications.messages)
+        done.append(True)
+
+    _play([game], frames(), hand.watch)
+    assert done
+
+
+def a_group_attack_may_declare_war():
+    """En paix, la confirmation de guerre suffit ; un allié ne s'attaque pas."""
+    for status in (Status.PEACE, Status.ALLIANCE):
+        hand, game, done = Hand(), Game(), []
+        foe, units = _besiege(game, [UnitType.SOLDIER, UnitType.ARCHER], status)
+
+        def frames():
+            yield []
+            ui, state = hand.ui, hand.state
+            marches, dialog = ui.marches, ui.diplomacy.dialog
+            ui._center_on_tile(foe.tile_id, 2.0)
+            marches.select(units)
+            yield []
+            with _pointing(hand, foe.tile_id):
+                yield []
+                yield []
+                line = marches.tooltip()[0].lines[0][0]
+                assert ("déclarer la guerre" in line) is (status is Status.PEACE)
+                assert ("alliance" in line) is (status is Status.ALLIANCE)
+            yield from hand.click(hand.pos(foe.tile_id))
+            assert foe.hp == foe.BASE_HP and state.diplomacy.relation(0, 1).status is status
+            assert dialog.visible is (status is Status.PEACE)
+            if dialog.visible:
+                assert dialog._title.startswith("Guerre contre")
+                assert any("2 coups" in text for text, *_ in dialog._lines)
+                yield _key(pygame.K_RETURN)
+                yield []
+                assert not dialog.visible and foe.hp < foe.BASE_HP
+                assert state.diplomacy.relation(0, 1).status is Status.WAR
+                assert all(unit.has_attacked for unit in units[:2]) and not units[2].has_attacked
+            else:
+                assert any("alliance" in text for text, _ in ui.notifications.messages)
+            done.append(True)
+
+        _play([game], frames(), hand.watch)
+        assert done
 
 
 def orders_survive_save_and_load():
@@ -546,6 +647,8 @@ SCENARIOS = {
         a_rectangle_selects_units,
         an_order_lasts_several_turns,
         a_group_spreads_out_and_halts,
+        a_group_attacks_together,
+        a_group_attack_may_declare_war,
         orders_survive_save_and_load,
         two_humans_keep_their_orders_apart,
         the_tutorial_accepts_the_new_gestures,

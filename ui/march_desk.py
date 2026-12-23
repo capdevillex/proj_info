@@ -14,6 +14,7 @@ import pygame
 
 from core.systems.orders import HALTS
 from ui.animation import unit_shift
+from ui.assault_desk import AssaultDesk
 from ui.button import Button
 from ui.fonts import HEADING, draw_text
 from ui.frames import panel
@@ -56,6 +57,7 @@ class MarchDesk:
         self._ui = ui_manager
         self.selector = UnitSelector()  # celui de la boucle de jeu, qu'elle donne ici
         self.preview = MarchPreview(ui_manager)
+        self.assault = AssaultDesk(ui_manager)
         self.rect = pygame.Rect(0, 0, 0, 0)  # panneau, vide quand il est caché
         self.cancel_button = Button(0, 0, 0, _BUTTON_H, "Annuler l'ordre (X)")
         self.resume_button = Button(0, 0, 0, _BUTTON_H, "Reprendre (G)", primary=True)
@@ -125,7 +127,8 @@ class MarchDesk:
         if pygame.key.get_mods() & pygame.KMOD_SHIFT:
             self.toggle(tile)
         elif self.selector.group:
-            self.send(tile)
+            if not self.assault.click(self.selector.group, tile):
+                self.send(tile)
         else:
             return False
         return True
@@ -216,6 +219,8 @@ class MarchDesk:
         selector, tile = self.selector, self._ui.hovered_tile
         if tile is None or not selector.chosen or pygame.key.get_mods() & pygame.KMOD_SHIFT:
             return None
+        if self.assault.forecast(selector.group, tile) is not None:
+            return None
         unit = selector.selected_unit
         if unit is not None and (
             tile.id == unit.tile_id or selector.is_tile_reachable(tile.id)
@@ -227,6 +232,10 @@ class MarchDesk:
 
     def tooltip(self) -> list:
         """Section d'infobulle qui explique ce que ferait un clic sur la tuile survolée."""
+        if not pygame.key.get_mods() & pygame.KMOD_SHIFT:
+            sections = self.assault.tooltip(self.selector.group, self._ui.hovered_tile)
+            if sections:
+                return sections
         plan = self.preview.plan
         if plan is None:
             return []
@@ -295,7 +304,7 @@ class MarchDesk:
         halted = [order for order in found if order.halt]
         reasons = " ou ".join(dict.fromkeys(HALTS[order.halt] for order in halted))
         if not found:
-            return "Clic gauche sur une tuile : s'y répartir"
+            return "Clic gauche : s'y répartir, ou attaquer"
         if len(units) == 1:
             if halted:
                 return f"En halte : {reasons}"
@@ -343,6 +352,10 @@ class MarchDesk:
         """Trajets, et rectangle de sélection avec le nombre d'unités qu'il touche."""
         area, box = self._ui.map_area(), self._ui.map_mouse.box
         self.preview.draw(screen, area)
+        if self._goal() is None and not pygame.key.get_mods() & pygame.KMOD_SHIFT:
+            plan = self.assault.forecast(self.selector.group, self._ui.hovered_tile)
+            if plan is not None:
+                self.preview.draw_assault(screen, area, plan)
         if not box:
             return
         inside = pygame.Surface(box.size, pygame.SRCALPHA)

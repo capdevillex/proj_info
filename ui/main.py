@@ -11,6 +11,7 @@ from core.saves import SaveError, SaveFolder
 from core.tutorial import stage
 from ui.animation import read_enabled
 from ui.audio import Audio
+from ui.blows import BlowReport
 from ui.camera import Camera
 from ui.end_screen import INPUT_EVENTS, EndScreen, end_summary
 from ui.labels import unit_label
@@ -26,7 +27,7 @@ from ui.sound_panel import SoundPanel
 from ui.stats_screen import STATS_KEY
 from ui.ui_manager import UIManager
 from ui.ui_utils import get_hovered_tile, compute_tile_size
-from ui.view_mode import ViewMode, visible_tile_ids
+from ui.view_mode import ViewMode
 from utils.console import tolerate_unencodable_output
 from world.unit import Unit, UnitType, UNIT_CLASS_MAP
 from world.selector import UnitSelector
@@ -181,29 +182,11 @@ def _attack_tile(
     ui_manager: UIManager, unit_selector: UnitSelector, tile_id: int, tile_size: int
 ) -> None:
     """Attaque la tuile avec l'unité sélectionnée et affiche tous les dégâts échangés."""
-    engine, state = ui_manager.game_engine, ui_manager.game_engine.state
     attacker = unit_selector.selected_unit
-    # Relevées avant l'attaque : les morts sont retirés du jeu et la vision change avec eux
-    attacker_tile_id = attacker.tile_id
-    visible_ids = visible_tile_ids(state, state.map.tiles)
-
-    result = engine.attack_unit(attacker, tile_id)
-    damages = [
-        (result["defender"], tile_id, result["damage"]),
-        (attacker, attacker_tile_id, result["counter_damage"]),
-    ]
-    damages += [
-        (unit, unit.tile_id, damage)
-        for unit, damage, _ in result["splash"]
-        if unit.tile_id in visible_ids  # ne pas trahir une victime cachée par le brouillard
-    ]
-    renderer = ui_manager.renderer
-    for unit, damaged_tile_id, damage in damages:
-        if damage > 0:
-            renderer.add_damage_number(
-                damaged_tile_id, damage, state.map, tile_size, ui_manager.camera.zoom,
-                delay=renderer.animator.time_to_hit(unit),
-            )
+    report, origin = BlowReport(ui_manager), attacker.tile_id
+    result = ui_manager.game_engine.attack_unit(attacker, tile_id)
+    report.add(attacker, origin, tile_id, result)
+    report.show(tile_size)
     if result["defender_killed"] or result["attacker_killed"]:
         unit_selector.deselect_unit()
 

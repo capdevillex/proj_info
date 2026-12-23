@@ -177,8 +177,18 @@ class MarchPreview:
         size = compute_tile_size(ui.screen_width, ui.screen_height, game_map)
         return tile_position(game_map, ui.camera, size, tile_id)
 
+    def draw_assault(self, screen, area, plan) -> None:
+        """Qui frapperait la cible, et dans quel ordre."""
+        target = self._position(plan.defender.tile_id)
+        places = [self._position(blow.attacker.tile_id) for blow in plan.blows]
+        for place in places:
+            self._draw_dots(screen, place, target, area, C_RED)
+        for number, place in enumerate(places, 1):
+            if area.collidepoint(place):
+                self._draw_stop(screen, place, str(number))
+
     @staticmethod
-    def _draw_dots(screen, start, end, area) -> None:
+    def _draw_dots(screen, start, end, area, color=C_GOLD) -> None:
         if not area.clipline(start, end):
             return
         dx, dy = end[0] - start[0], end[1] - start[1]
@@ -186,7 +196,7 @@ class MarchPreview:
         for i in range(count + 1):
             x, y = start[0] + dx * i // count, start[1] + dy * i // count
             screen.fill(SHADOW, (x - 3, y - 3, 6, 6))
-            screen.fill(C_GOLD, (x - 2, y - 2, 4, 4))
+            screen.fill(color, (x - 2, y - 2, 4, 4))
 
     @staticmethod
     def _draw_stop(screen, center, text: str = "") -> None:

@@ -485,5 +485,5 @@ def test_group_never_attacks():
     units = block(engine, 3)
     foe = spawn(engine, at(1, 0), owner=1)
     plan = engine.orders.give(units, foe.tile_id)
-    assert "n'attaque pas" in plan.error and foe.hp == foe.BASE_HP
+    assert "ennemi" in plan.error and foe.hp == foe.BASE_HP
     assert not engine.state.orders and not any(u.has_moved for u in units)

@@ -137,7 +137,7 @@ class Orders:
             return "Terre inconnue : aucun chemin sûr"
         if goal in finder.blocked:
             return ("Cible hors de portée : approchez, puis attaquez" if alone else
-                    "Un groupe n'attaque pas : visez une tuile libre")
+                    "Un ennemi tient cette tuile")
         if goal in finder.zone.closed:
             return "On ne s'arrête pas au centre d'une ville étrangère sans guerre"
         if alone and not finder.suits(units[0], goal):

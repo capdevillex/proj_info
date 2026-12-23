@@ -38,9 +38,16 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 - **Une unité** : sélectionnez-la, puis cliquez sur une tuile découverte hors de sa portée. Au survol, le trajet prévu s'affiche avec la fin de chaque tour et la durée. C'est celui qui demande le moins de tours, sans passer par la terra incognita. À durée égale, il évite de finir un tour en mer ou sans ravitaillement.
 - **Un groupe** : sélectionnez plusieurs unités, puis cliquez sur la tuile visée. Elles se répartissent autour, une par tuile. Si la destination est à terre, aucune ne reste sur l'eau, qu'elles peuvent traverser. Elles préfèrent les tuiles ravitaillées. Le jeu dit combien ne peuvent pas y aller. Un horaire commun leur évite de se gêner : certaines attendent leur tour, et la durée annoncée est celle de la dernière arrivée, sauf imprévu.
 - L'unité avance aussitôt, puis à la **fin** de chacun de vos tours : vous gardez la main pendant tout le tour pour la déplacer, la faire attaquer ou changer d'avis. Une unité en marche porte deux chevrons, une unité arrêtée deux barres.
-- Elle n'attaque jamais d'elle-même, ne déclare pas de guerre et ne prend une ville que si c'est sa destination. Un clic de groupe sur un ennemi est refusé.
+- Elle n'attaque jamais d'elle-même, ne déclare pas de guerre et ne prend une ville que si c'est sa destination.
 - Elle fait halte, avec une annonce, si un ennemi armé apparaît à 4 tuiles, si elle est attaquée, si une nouvelle guerre menace son trajet ou si une présence cachée l'arrête. **G** la remet en marche. Si le chemin est coupé, elle attend et repart seule quand il rouvre.
 - **X** annule l'ordre. Un déplacement à la main, une attaque ou un nouvel ordre le remplacent.
+
+## Attaque de groupe
+
+- Avec plusieurs unités sélectionnées, un clic gauche sur une unité étrangère visible prépare une attaque. Au survol : l'ordre des coups, l'état de la cible après eux, la riposte, les pertes prévues et les unités hors de portée.
+- Après **une seule confirmation**, les unités à portée frappent l'une après l'autre : d'abord celles qui ne subiront pas de riposte, puis les moins exposées, enfin celles qui en mourraient, toujours annoncées. Pour en épargner une, retirez-la d'abord avec **Maj + clic**.
+- Les coups cessent dès que la cible tombe, et les autres unités gardent leur attaque. Aucune ne se déplace pour frapper.
+- En paix, la confirmation est celle de la déclaration de guerre. Un allié ne s'attaque pas.
 
 ## Menu pause et sauvegardes
 

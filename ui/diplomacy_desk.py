@@ -128,8 +128,12 @@ class DiplomacyDesk:
         self.engine.diplomacy.break_alliance(player, other)
         self._after_action()
 
-    def ask_war(self, kingdom_id: int, other: int, then=None) -> None:
-        """Demande confirmation, déclare la guerre, puis appelle `then` (l'attaque voulue)."""
+    def ask_war(self, kingdom_id: int, other: int, then=None, lines=()) -> None:
+        """Demande confirmation, déclare la guerre, puis appelle `then` (l'attaque voulue).
+
+        Args:
+            lines: ce qu'il faut savoir de plus avant de confirmer, [(texte, couleur)]
+        """
         state = self.engine.state
         error = rules.war_error(state, kingdom_id, other)
         name = rules.known_name(state, kingdom_id, other)
@@ -143,7 +147,8 @@ class DiplomacyDesk:
             self._after_action()
 
         label = "Attaquer" if then is not None else "Déclarer"
-        self.dialog.ask(f"Guerre contre {name} ?", war_lines(state, kingdom_id, other), label, declare)
+        self.dialog.ask(f"Guerre contre {name} ?",
+                        [*war_lines(state, kingdom_id, other), *lines], label, declare)
 
     def guard_attack(self, unit, tile, attack) -> bool:
         """Intercepte un clic qui attaquerait un royaume avec qui l'on n'est pas en guerre.

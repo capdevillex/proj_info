@@ -508,10 +508,18 @@ class Animator:
             self.now, self.rate = 0.0, 1.0
             self._tiles.clear()
 
+    def hit_at(self, unit) -> float:
+        """Instant où le dernier coup reçu par l'unité porte à l'écran."""
+        actor = self.actors.get(unit)
+        return actor.hit_at if actor else 0.0
+
     def time_to_hit(self, unit) -> float:
         """Secondes avant que le dernier coup reçu par l'unité ne porte à l'écran."""
-        actor = self.actors.get(unit)
-        return max(0.0, actor.hit_at - self.now) / self.rate if actor else 0.0
+        return self.seconds_until(self.hit_at(unit))
+
+    def seconds_until(self, instant: float) -> float:
+        """Secondes avant un instant de la ligne de temps, à l'allure actuelle."""
+        return max(0.0, instant - self.now) / self.rate
 
     def play(self, state, action) -> None:
         """Met en scène une action du moteur, si le joueur courant peut la voir.

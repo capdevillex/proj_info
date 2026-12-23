@@ -66,9 +66,6 @@ _TEXTS = {
     "Déplacements": (
         "Clic gauche sur une unité, puis sur une tuile bleue. Une unité agit une fois par tour ; "
         "pâle, elle a déjà agi.",
-        "Plus loin que les tuiles bleues, le clic donne un ordre de marche : l'unité avance aussitôt, "
-        "puis à la fin de chaque tour. Un groupe se répartit autour de la tuile.",
-        "Ennemi proche, attaque ou guerre : elle fait halte et attend votre avis (G ou X).",
         "Coût d'entrée par terrain : {terrain_costs}. Une route le divise par {road_divisor}.",
         "Toute troupe traverse l'eau, sans port ni bateau, à {water_cost} par tuile. Y passent "
         "tout leur tour : {slow_sailors}.",
@@ -77,6 +74,14 @@ _TEXTS = {
         "Un fort fait de même, sans garnison, et interdit en plus de longer son enceinte. Il faut "
         "le contourner, ou l'occuper s'il est vide.",
         "Les avions ignorent ces zones ; ni eux ni les colons n'en ont. En paix, chacun passe.",
+    ),
+    "Manœuvres": (
+        "Plus loin que les tuiles bleues, le clic donne un ordre de marche : l'unité avance aussitôt, "
+        "puis à la fin de chaque tour. Un groupe se répartit autour de la tuile.",
+        "Ennemi proche, attaque ou guerre : une unité en marche fait halte et attend votre avis "
+        "(G ou X).",
+        "Un groupe attaque l'ennemi sur lequel vous cliquez : après confirmation, les unités à portée "
+        "frappent tour à tour jusqu'à sa chute, celles sans riposte d'abord. Les autres ne bougent pas.",
     ),
     "Villes": (
         "Un colon fonde une ville par le clic droit, à {city_spacing} au moins de toute autre par "
