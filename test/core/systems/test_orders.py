@@ -400,6 +400,36 @@ def test_nobody_stays_at_sea_when_the_goal_is_ashore(open_sea):
     assert set(ends) >= island and len(set(ends)) == 6
 
 
+def test_narrow_crossing_does_not_jam(open_sea):
+    """Une tuile de mer par tour, une seule file : les premières vont au fond et font de la place."""
+    engine = make_engine(height=1, water={at(x) for x in range(4, 8)})
+    units = [spawn(engine, at(x)) for x in range(4)]
+    open_sea(*units)
+    engine.orders.give(units, at(8))
+    turns = play_until_done(engine)
+    assert {u.tile_id for u in units} == {at(x) for x in range(8, 12)}
+    assert turns < 15 and not news(engine)
+
+
+def test_player_is_told_when_their_own_units_block_the_way():
+    engine = make_engine(height=1)
+    colon = spawn(engine, at(0), UnitType.COLON)
+    colon.max_distance = 1
+    engine.orders.give([colon], at(5))
+    assert colon.tile_id == at(1)
+    wall = spawn(engine, at(2))
+    engine.end_turn()
+    engine.end_turn()
+    assert engine.orders.get(colon).stuck == 1 and not news(engine)  # l'attente peut être brève
+    engine.end_turn()
+    engine.end_turn()
+    assert colon.tile_id == at(1) and engine.orders.get(colon).cut
+    assert len(news(engine)) == 1
+    engine.remove_unit(wall)
+    engine.end_turn()
+    assert colon.tile_id == at(2) and not engine.orders.get(colon).cut
+
+
 def test_troops_that_cannot_sail_stay_home(monkeypatch):
     monkeypatch.setitem(Movement.TERRAIN_COSTS, Biome.WATER, float("inf"))
     movement._terrain_costs.cache_clear()

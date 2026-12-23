@@ -326,7 +326,8 @@ class RenderPipeline:
     def _draw_order_mark(screen, game_state, unit, unit_rect, factor: int):
         """Signale un ordre du joueur, dans le coin haut gauche : flèches en marche, barres en halte."""
         order = game_state.orders.get(unit.id)
-        if order is None or unit.owner != game_state.current_player:
+        if (order is None or unit.owner != game_state.current_player
+                or order.target == unit.tile_id):  # arrivée, elle n'attend que les siennes
             return
         name = "pause" if order.halt or order.cut else "march"
         center = unit_rect.left, unit_rect.top + factor

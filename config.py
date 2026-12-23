@@ -111,6 +111,7 @@ class GameConfig:
     # Ordres de marche (voir core/systems/orders.py) ; distances en tuiles
     ORDER_ALERT_RANGE = 4  # un ennemi armé qui apparaît à cette distance fait faire halte
     ORDER_SPREAD_RADIUS = 8  # un groupe se répartit à cette distance au plus de sa destination
+    ORDER_PATIENCE = 3  # tours sans avancer avant de prévenir le joueur
     ORDER_SUPPLY_DETOUR = 2  # et s'en éloigne d'autant pour rester ravitaillé
 
     # Population des villes

@@ -209,7 +209,8 @@ class MarchDesk:
             lines = [(f"Clic gauche : s'y rendre en {turns}", C_GREEN)]
         else:
             what = f"{count} unités s'y répartissent" if count > 1 else "1 unité s'y rend"
-            lines = [(f"Clic gauche : {what} en {turns}", C_GREEN)]
+            # Elles se gênent parfois en chemin, surtout sur l'eau
+            lines = [(f"Clic gauche : {what} en {turns} au moins", C_GREEN)]
         if plan.left_out:
             verb = "peut" if len(plan.left_out) == 1 else "peuvent"
             lines.append((f"{plural(len(plan.left_out), 'unité')} ne {verb} pas y aller", C_RED))

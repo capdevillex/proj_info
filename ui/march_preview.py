@@ -137,7 +137,7 @@ class MarchPreview:
         tip = self._position(self._end(*last) if self.goal is None else self.goal)
         text = plural(self.turns, "tour")
         if not alone:
-            text = f"{plural(len(self.routes), 'unité')}, {text}"
+            text = f"{plural(len(self.routes), 'unité')}, {text} au moins"  # elles se croisent
         if area.collidepoint(tip):
             draw_label(screen, text, tip, area)
 

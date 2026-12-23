@@ -3,6 +3,7 @@ Répartition d'un groupe d'unités autour d'une tuile : une place par unité.
 
 Ce qui compte, dans l'ordre : placer le plus d'unités possible, éviter les tuiles sans
 ravitaillement (la tuile visée exceptée), rester près d'elle, arriver en peu de tours, marcher peu.
+Les durées comptent au carré : les premières unités vont au fond et laissent l'entrée aux suivantes.
 L'ensemble est optimal à la fois pour toutes les unités, donc sans croisements inutiles, et ne dépend
 pas de l'ordre où elles ont été choisies.
 
@@ -20,7 +21,7 @@ from core.placement import hop_distances
 from core.systems.routes import Pathfinder
 
 # Unités de la somme à minimiser ; Python calcule sur des entiers exacts, sans débordement
-_TENTH, _TURN, _HOP, _HUNGRY, _LEFT_OUT = 1, 10**7, 10**13, 10**18, 10**22
+_TENTH, _TURN, _HOP, _HUNGRY, _LEFT_OUT = 1, 10**7, 10**14, 10**19, 10**23
 
 
 def finish(work):
@@ -155,7 +156,7 @@ def _matching(finder, units, fields, places, rings, goal) -> Dict:
                 continue
             turns, _, cost, _ = field.reached[tile_id]
             hungry = tile_id != goal and tile_id not in supplied
-            line.append(hungry * _HUNGRY + rings[tile_id] * _HOP + turns * _TURN
+            line.append(hungry * _HUNGRY + rings[tile_id] * _HOP + turns * turns * _TURN
                         + round(10 * cost) * _TENTH)
         costs.append(line + [_LEFT_OUT] * len(units))
     chosen = yield from _assigning(costs)
@@ -167,3 +168,19 @@ def _matching(finder, units, fields, places, rings, goal) -> Dict:
 def deploy(*args) -> Tuple[Dict, list]:
     """Comme deploying(), d'une traite."""
     return finish(deploying(*args))
+
+
+def exchange(finder: Pathfinder, units, places: Dict, goal: int, passing: Collection) -> Dict:
+    """Redistribue entre des unités les places qu'elles ont déjà, {unité: tuile}, au mieux."""
+    units, tiles = sorted(units, key=lambda u: u.id), sorted(set(places.values()))
+    fields = [finder.field(unit, passing) for unit in units]
+    for field in fields:
+        field.search(tiles)
+    placed = finish(_matching(finder, units, fields, tiles, dict.fromkeys(tiles, 0), goal))
+    # Une unité momentanément sans chemin garde une place, la sienne si elle est encore libre
+    free = [t for t in tiles if t not in placed.values()]
+    for unit in units:
+        if unit not in placed and free:
+            placed[unit] = places[unit] if places[unit] in free else free[0]
+            free.remove(placed[unit])
+    return placed

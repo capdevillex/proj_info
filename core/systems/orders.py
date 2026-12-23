@@ -17,6 +17,8 @@ Prudence :
   Elle repart quand le joueur le demande (resume). Un ennemi déjà signalé ne l'arrête plus.
 - Chemin coupé, elle attend et repart d'elle-même dès qu'il rouvre. Le joueur est prévenu une fois.
 - Une place perdue en route est remplacée par une autre près de la même destination.
+- Une unité qui n'avance plus, à cause des siennes, fait redistribuer les places de son groupe. Tant
+  qu'il en reste en route, une unité arrivée peut donc avancer d'une place pour les laisser passer.
 
 Un groupe est l'ensemble des ordres d'un royaume qui ont la même destination.
 Les ordres sont dans GameState.orders, {identifiant d'unité: MarchOrder}, et sauvegardés avec lui.
@@ -29,7 +31,7 @@ from config import GameConfig as gc
 from core.placement import hop_distances
 from core.relations import are_hostile
 from core.systems.control_zone import ControlZone
-from core.systems.deployment import deploy, deploying, finish
+from core.systems.deployment import deploy, deploying, exchange, finish
 from core.systems.routes import Pathfinder, Route
 
 # Raisons d'une halte, complétées par « : » et les unités concernées
@@ -52,6 +54,7 @@ class MarchOrder:
     halt: str = ""  # raison d'une halte, qui dure jusqu'à resume() ; vide en marche
     told: bool = True  # le joueur connaît cette halte
     cut: bool = False  # aucun chemin pour l'instant
+    stuck: int = 0  # tours de suite sans avancer, gênée par les siennes
     foes: Set[int] = field(default_factory=set)  # unités ennemies déjà signalées
     wars: Set[int] = field(default_factory=set)  # royaumes déjà en guerre
 
@@ -92,8 +95,9 @@ class Orders:
     # ---------- Lecture ----------
 
     def get(self, unit) -> Optional[MarchOrder]:
-        """Ordre d'une unité, ou None."""
-        return self.state.orders.get(unit.id)
+        """Ordre d'une unité, None sans ordre ou si elle est arrivée."""
+        order = self.state.orders.get(unit.id)
+        return None if order is None or order.target == unit.tile_id else order
 
     def is_marching(self, unit) -> bool:
         """L'unité avancera d'elle-même à la fin du tour, ou attend que son chemin rouvre."""
@@ -104,10 +108,18 @@ class Orders:
         """Unités d'un royaume qui ont un ordre, en halte ou non."""
         if not self.state.orders:
             return []
-        return [u for u in self.state.units if u.owner == owner and u.id in self.state.orders]
+        return [u for u in self.state.units if u.owner == owner and self.get(u) is not None]
 
     def _marching(self, owner: int) -> list:
         return [u for u in self.followers(owner) if self.is_marching(u)]
+
+    def _group(self, owner: int, goal: int) -> list:
+        """Unités qui vont vers une destination, celles qui y attendent les autres comprises."""
+        orders = self.state.orders
+        return [
+            u for u in self.state.units if u.owner == owner and u.id in orders
+            and orders[u.id].goal == goal and not orders[u.id].halt
+        ]
 
     def route(self, unit, finder: Pathfinder) -> Optional[Route]:
         """Trajet qui reste à une unité, None sans ordre ou sans chemin."""
@@ -165,7 +177,8 @@ class Orders:
             targets, left_out = {units[0]: goal}, []
             yield from finder.field(units[0], passing).searching((goal,))
         else:
-            others = [self.get(u).target for u in self.followers(units[0].owner) if u not in units]
+            mine = {unit.id for unit in units}
+            others = [o.target for uid, o in self.state.orders.items() if uid not in mine]
             targets, left_out = yield from deploying(finder, units, goal, passing, others)
         routes = {u: finder.field(u, passing).route(target) for u, target in targets.items()}
         left_out += [u for u, route in routes.items() if route is None]
@@ -198,6 +211,7 @@ class Orders:
                     goal, route.legs[-1][-1], foes={foe.id for foe in foes}, wars=set(wars)
                 )
         self._advance([unit for unit in plan.routes if self.get(unit)])
+        self._dismiss(units[0].owner)
         return plan
 
     def cancel(self, units) -> int:
@@ -317,18 +331,53 @@ class Orders:
     # ---------- Marche ----------
 
     def _advance(self, units) -> None:
-        """Fait avancer d'un tour des unités d'un même royaume, sans qu'elles se gênent.
+        """Fait avancer d'un tour des unités d'un même royaume, sans qu'elles se gênent."""
+        waiting = [u for u in units if u.can_move()]
+        if not waiting:
+            return
+        owner = waiting[0].owner
+        finder = Pathfinder(self.state, owner)
+        lost = {
+            self.get(u).goal for u in waiting
+            if not finder.field(u, self._marching(owner)).can_stop(self.get(u).target)
+        }
+        self._redeploy(owner, lost, finder, new_places=True)
+        waiting, cut = self._with_a_route(waiting, finder)
+        waiting = self._march(waiting, finder)
+        if waiting or cut:  # les places prises par les premières barrent peut-être la route
+            goals = {self.get(u).goal for u in waiting + cut}
+            waiting += cut + self._redeploy(owner, goals, finder)
+            waiting, cut = self._with_a_route(waiting, finder)
+            waiting = self._march(waiting, finder)
+        for unit in waiting:  # bloquées par des unités qui ne bougeront plus ce tour-ci
+            self._go_round(unit, finder)
+        advancing = {self.get(u).goal for u in units if self.get(u) and not u.can_move()}
+        self._report_cut([
+            u for u in waiting + cut
+            if self.get(u) and u.can_move() and self._is_worth_telling(u, finder, advancing)
+        ])
+        self._dismiss(owner)
+
+    def _is_worth_telling(self, unit, finder: Pathfinder, advancing: Set[int]) -> bool:
+        """Le chemin est coupé, ou des unités du joueur le barrent depuis trop longtemps.
+
+        Args:
+            advancing: destinations dont le groupe avance encore ; y faire la queue est normal
+        """
+        order = self.get(unit)
+        order.stuck = 0 if order.goal in advancing else order.stuck + 1
+        mine = [other for other in self.state.units if other.owner == unit.owner]
+        return (order.stuck >= gc.ORDER_PATIENCE
+                or finder.field(unit, mine).route(order.target) is None)
+
+    def _march(self, waiting: list, finder: Pathfinder) -> list:
+        """Joue tous les déplacements possibles. Rend les unités restées sur place.
 
         Les plus proches de leur but partent d'abord et libèrent le passage. Une unité dont la
         halte est encore occupée par une autre en marche laisse passer son tour, puis réessaie.
         """
-        waiting = [u for u in units if u.can_move()]
-        if not waiting:
-            return
-        finder = Pathfinder(self.state, waiting[0].owner)
-        waiting, cut = self._with_a_route(waiting, finder)
         routes: Dict = {}  # gardés tant qu'aucun obstacle n'y change
-        moved = True
+        waiting, moved = list(waiting), True
         while waiting and moved:
             moved = False
             for unit in waiting:
@@ -350,35 +399,46 @@ class Orders:
                 routes = {u: r for u, r in routes.items() if r and changed.isdisjoint(r.tiles)}
                 waiting.remove(unit)
                 moved = True
-        for unit in waiting:  # bloquées par des unités qui ne bougeront plus ce tour-ci
-            route = self.route(unit, finder)
-            detour = finder.field(unit).route(self.get(unit).target)
-            if route is None:
-                cut.append(unit)
-            elif detour is not None and detour.turns <= route.turns + 1:
-                self._step(unit, detour, finder)
-        self._report_cut(cut)
+        return waiting
+
+    def _go_round(self, unit, finder: Pathfinder) -> None:
+        """Contourne les unités qui barrent la route, d'autant plus volontiers que l'attente a duré."""
+        route = self.route(unit, finder)
+        detour = finder.field(unit).route(self.get(unit).target)
+        patience = 1 + self.get(unit).stuck
+        if detour is not None and (route is None or detour.turns <= route.turns + patience):
+            self._step(unit, detour, finder)
 
     @staticmethod
     def _rank(unit, route: Optional[Route]) -> tuple:
         return (1, 0, 0, unit.id) if route is None else (0, route.turns, route.cost, unit.id)
 
-    def _with_a_route(self, units, finder: Pathfinder) -> tuple:
-        """Sépare les unités qui ont un chemin des autres, après avoir remplacé les places perdues."""
-        owner = units[0].owner
-        passing = self._marching(owner)
-        lost = {
-            self.get(u).goal for u in units
-            if not finder.field(u, passing).can_stop(self.get(u).target)
-        }
-        for goal in sorted(lost):
-            group = [u for u in passing if self.get(u).goal == goal]
-            others = [self.get(u).target for u in self.followers(owner) if u not in group]
-            targets, _ = deploy(finder, group, goal, passing, others)
+    def _redeploy(self, owner: int, goals: Set[int], finder: Pathfinder, new_places=False) -> list:
+        """Redistribue les places autour de ces destinations. Rend les unités qui repartent.
+
+        Args:
+            new_places: cherche d'autres places, au lieu d'échanger celles du groupe
+        """
+        restarted = []
+        for goal in sorted(goals):
+            group = self._group(owner, goal)
+            settled = {unit for unit in group if self.get(unit) is None}
+            passing = {*self._marching(owner), *group}
+            if new_places:
+                ids = {unit.id for unit in group}
+                others = [o.target for uid, o in self.state.orders.items() if uid not in ids]
+                targets, _ = deploy(finder, group, goal, passing, others)
+            else:
+                places = {unit: self.state.orders[unit.id].target for unit in group}
+                targets = exchange(finder, group, places, goal, passing)
             for unit, target in targets.items():
-                self.get(unit).target = target
-                if unit.tile_id == target:
-                    self.forget(unit)  # elle y est déjà
+                self.state.orders[unit.id].target = target
+                if unit in settled and self.get(unit) and unit.can_move():
+                    restarted.append(unit)
+        return restarted
+
+    def _with_a_route(self, units, finder: Pathfinder) -> tuple:
+        """Sépare les unités qui ont un chemin des autres, sans celles qui sont arrivées."""
         units = [u for u in units if self.get(u)]
         ready = [u for u in units if self.route(u, finder) is not None]
         return ready, [u for u in units if u not in ready]
@@ -388,13 +448,20 @@ class Orders:
         order, leg = self.get(unit), route.legs[0]
         if not self.engine.move_unit(unit, leg[-1], finder.zone, path=leg):
             return set()
-        order.cut = False
-        if unit.tile_id == order.target:
-            self.forget(unit)
-        elif unit.tile_id != leg[-1]:
+        order.cut, order.stuck = False, 0
+        if unit.tile_id not in (order.target, leg[-1]):
             order.halt = HIDDEN
             self._tell([unit], "halte", HALTS[HIDDEN])
         return finder.refresh()
+
+    def _dismiss(self, owner: int) -> None:
+        """Oublie les ordres des unités arrivées, quand plus personne ne les suit."""
+        orders = self.state.orders
+        coming = {self.get(unit).goal for unit in self._marching(owner)}
+        for unit in self.state.units:
+            if unit.owner == owner and unit.id in orders and self.get(unit) is None \
+                    and orders[unit.id].goal not in coming:
+                self.forget(unit)
 
     def _report_cut(self, units) -> None:
         new = [u for u in units if not self.get(u).cut]
