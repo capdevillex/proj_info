@@ -69,6 +69,14 @@ Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, c
 - Les coups cessent dès que la cible tombe, et les autres unités gardent leur attaque. Aucune ne se déplace pour frapper.
 - En paix, la confirmation est celle de la déclaration de guerre. Un allié ne s'attaque pas.
 
+## Ruines à explorer
+
+- La carte porte des ruines : 15 sur la grande, 10 sur la moyenne, loin des départs et également réparties entre les royaumes. La partie du tutoriel n'en a pas.
+- La première unité d'un grand royaume qui y entre la fouille, même en passant au cours d'une marche. Une ruine ne sert qu'une fois ; les cités-états n'y touchent pas.
+- On y trouve de l'or, des matériaux, de la science, une carte des environs, un soldat rescapé ou des soins, rarement un éboulement qui blesse sans tuer. Seul celui qui fouille apprend le résultat. Une récompense que ses villes ne pourraient pas garder est remplacée par une autre.
+- Elle ne gêne ni le passage ni la construction. Bâtir dessus (hors route) la fouille d'abord, au profit du bâtisseur.
+- Une ruine fouillée par un autre hors de votre vue vous paraît intacte jusqu'à ce que vous revoyiez sa tuile.
+
 ## Menu pause et sauvegardes
 
 **Échap** fait un pas à la fois : arrêter un geste de la souris, fermer ce qui est ouvert (son, bilan, confirmation, panneau, menu du clic droit), puis annuler la sélection, puis ouvrir le menu pause, que propose aussi le bouton « Menu » en bas à droite. On y reprend, sauvegarde, charge, règle les paramètres, lit l'aide, revient à l'accueil ou quitte. La partie est figée pendant ce temps.

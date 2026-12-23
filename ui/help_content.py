@@ -84,6 +84,9 @@ _TEXTS = {
         "(G ou X).",
         "Un groupe attaque l'ennemi sur lequel vous cliquez : après confirmation, les unités à portée "
         "frappent tour à tour jusqu'à sa chute, celles sans riposte d'abord. Les autres ne bougent pas.",
+        "Ruines : la première unité d'un grand royaume qui y entre, même en passant, la fouille : or, "
+        "matériaux, science, carte, recrue ou soins, rarement un éboulement. Une récompense que vos "
+        "entrepôts ne pourraient garder est remplacée. Bâtir dessus, hors route, la fouille aussi.",
     ),
     "Villes": (
         "Un colon fonde une ville par le clic droit, à {city_spacing} au moins de toute autre par "

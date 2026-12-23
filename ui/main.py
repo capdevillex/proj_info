@@ -61,6 +61,7 @@ def _setup_game(
     engine = GameEngine(gs)
     engine.setup_start_units()
     engine.setup_city_states(settings.city_states)
+    engine.setup_ruins()
     register_controllers(engine)
     return gs, engine
 

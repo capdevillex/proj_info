@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from config import GameConfig as gc
 from core.relations import are_hostile
+from core.ruins import INTACT, appearance
 from core.systems.combat import Combat
 from core.systems.diplomacy import name_of
 from core.systems.healing import planned_healing
@@ -114,6 +115,7 @@ def tile_section(state, tile, selected_unit=None) -> TooltipSection:
     resource = tile_resource_label(tile.resource)
     if resource:
         lines.append((f"Ressource : {resource}", C_GOLD))
+    lines += _ruin_lines(state, tile)
     for construction in tile.constructions:
         lines.append((f"Construction : {construction.name}", C_TEXT))
         if construction.name == "Port":
@@ -130,6 +132,19 @@ def tile_section(state, tile, selected_unit=None) -> TooltipSection:
     if not is_tile_visible(state, tile.id):
         lines.append(("Hors de vue", C_TEXT_DIM))
     return TooltipSection(biome_label(tile.biome), tuple(lines), C_BLUE_ACC)
+
+
+def _ruin_lines(state, tile) -> list[Line]:
+    """Ce que le joueur sait de la ruine d'une tuile, et comment la fouiller."""
+    ruin = appearance(state, tile.id)
+    if ruin is None:
+        return []
+    if ruin == INTACT:
+        return [
+            ("Ruine à explorer : entrez-y avec une unité", C_GOLD),
+            ("Bâtir dessus (hors route) la fouille aussi", C_TEXT_DIM),
+        ]
+    return [("Ruine déjà fouillée", C_TEXT_DIM)]
 
 
 def _sea_link_lines(state, tile) -> list[Line]:

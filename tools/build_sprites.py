@@ -134,6 +134,34 @@ BABY = """
 ...kkk..kkk...
 """
 
+# Ruine à fouiller : colonnes brisées et linteau, avec l'éclat de ce qu'elle cache
+RUIN = """
+.............kyk..
+.kkkkkkkk...kyYyk.
+kwwwwwwwwk..yYwYy.
+kgggggggGk..kyYyk.
+.kkwgGkkk....kyk..
+..kwgGk.....kwwk..
+..kwgGk.....kgGk..
+..kwgGk..kk.kwgk..
+..kwgGk.kyYkkwgGk.
+.kkwgGkkkYykkwgGkk
+kwwwwwwwkkkkwwwwgk
+kgGGGGGGGGGGGGGGDk
+.kkkkkkkkkkkkkkkk.
+"""
+# La même une fois fouillée : plus rien debout, ni éclat
+RUIN_EMPTY = """
+..kk..............
+.kgGk........kk...
+.kgGk.......kgGk..
+.kgGk..kkkk.kgGk..
+kkgGkkkGGGDkkgGkk.
+kgggGGGGGGGGGGGGDk
+kGDDDDDDDDDDDDDDDk
+.kkkkkkkkkkkkkkkk.
+"""
+
 
 class Pack:
     """Accès aux planches de l'archive, chacune chargée une seule fois."""
@@ -313,6 +341,7 @@ def main() -> None:
         "units": units(pack), "buildings": buildings(pack),
         "terrain": terrain(pack), "resources": resources(),
         "icons": {"ravitaillement": drawing(SUPPLY)},
+        "ruins": {"ruine": drawing(RUIN), "fouillee": drawing(RUIN_EMPTY)},
     }
     for folder, sprites in folders.items():
         (OUTPUT / folder).mkdir(parents=True, exist_ok=True)

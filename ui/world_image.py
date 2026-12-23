@@ -2,7 +2,7 @@
 Image du monde : tout ce qui ne bouge pas entre deux actions, réuni en une seule surface.
 
 De bas en haut : terrain, territoires, routes de terre et de mer, ressources, bâtiments, ports
-et villes, brouillard.
+et villes, ruines, brouillard.
 Dessiner la carte ne coûte alors qu'un agrandissement par image, quel que soit le nombre de
 couches.
 """
@@ -10,6 +10,7 @@ couches.
 import numpy as np
 import pygame
 
+from core.ruins import EXPLORED, appearance
 from core.systems.sea_routes import has_port
 from ui.roads import draw_roads, road_paths
 from ui.sea_lanes import draw_cut_lanes, draw_sea_lanes, port_place, sea_lanes
@@ -27,6 +28,7 @@ BUILDING_SPRITES = {
     "Fort": "buildings/fort",
     "Port": "buildings/port_est",
 }
+RUIN_SPRITES = {EXPLORED: "ruins/fouillee", None: "ruins/ruine"}
 # Images des villes : (population minimale, image)
 CITY_SPRITES = (
     (1, "buildings/ville1"), (3, "buildings/ville2"),
@@ -285,7 +287,8 @@ class WorldImage:
             building = tile.building
             city = centers.get(tile.id)
             has_resource = tile.resource and tile.resource != Resource.NONE
-            if not (building or city or has_resource) or not is_tile_known(state, tile.id):
+            ruin = appearance(state, tile.id)
+            if not (building or city or has_resource or ruin) or not is_tile_known(state, tile.id):
                 continue
             if city or building:
                 owner = city.owner if city else owner_of.get(tile.id)
@@ -295,6 +298,8 @@ class WorldImage:
                 else:
                     name = building.name
                     item = (BUILDING_SPRITES.get(name, f"buildings/{name}"), name, color)
+            elif ruin:  # recouverte par une ville ou un bâtiment, elle ne se voit plus
+                item = (RUIN_SPRITES.get(ruin, RUIN_SPRITES[None]), "Ruine", None)
             else:
                 item = (f"resources/{tile.resource.value}", tile.resource.value, None)
             x, y = (round(value * PIXELS_PER_CELL) for value in tile.center)

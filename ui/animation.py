@@ -20,7 +20,8 @@ from dataclasses import dataclass
 from typing import Callable, NamedTuple, Optional
 
 from core.actions import (
-    CityFounded, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned, UnitsHealed,
+    CityFounded, RuinExplored, UnitAttacked, UnitDisbanded, UnitMoved, UnitRemoved, UnitSpawned,
+    UnitsHealed,
 )
 from ui.view_mode import is_tile_visible
 
@@ -65,6 +66,10 @@ _DUST, _SMOKE, _SPLASH = (214, 196, 160), (120, 116, 120), (170, 214, 244)
 _YELLOW, _ORANGE = (255, 224, 92), (255, 150, 50)
 _HEAL = (150, 236, 130)
 _CONFETTI = ((236, 84, 84), (255, 214, 80), (110, 200, 120), (110, 170, 250))
+
+
+_RUIN_SOUNDS = {"gold": "coins", "materials": "build", "science": "research",
+                "recruit": "recruit", "collapse": "crash"}
 
 
 class Style(NamedTuple):
@@ -893,6 +898,12 @@ class Animator:
         self._tiles[unit.tile_id] = clip.start + 0.15
         return clip
 
+    def _ruin(self, state, action: RuinExplored) -> None:
+        """Le son d'une trouvaille, pour le seul joueur qui fouille."""
+        if action.owner == state.current_player:
+            arrived = max((actor.end for actor in self.actors.values()), default=self.now)
+            self._sound(_RUIN_SOUNDS.get(action.kind, "found"), arrived)
+
     _scenes = {
         UnitSpawned: _spawn,
         UnitMoved: _move,
@@ -901,6 +912,7 @@ class Animator:
         UnitDisbanded: _disband,
         UnitsHealed: _heal,
         UnitRemoved: _remove,
+        RuinExplored: _ruin,
     }
 
 
