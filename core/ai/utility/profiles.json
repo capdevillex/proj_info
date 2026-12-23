@@ -49,13 +49,13 @@
     }
   },
   "scientifique": {
-    "description": "Grandit, puis met tout dans les Universités ; villes gardées. Vise la Technologie.",
+    "description": "Grandit peu, puis met tout dans les Universités. Vise la Technologie.",
     "style": {
       "science_share": 1.0,
       "assault_ratio": 2.0,
-      "science_floor": 110,
+      "science_floor": 60,
       "wealth_horizon": 0,
-      "garrison": 0.8,
+      "garrison": 0.5,
       "army_share": 0.4,
       "belligerence": 0.2
     },
