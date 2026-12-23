@@ -39,8 +39,10 @@ pygame.init()
 font = fonts.font()
 button_font = font
 
-img_path = Path(".") / "img"
-SAVES = Path("saves")  # dossier des sauvegardes
+# Fichiers du jeu et sauvegardes se rangent par rapport au projet, d'où qu'on le lance
+ROOT = Path(__file__).resolve().parent.parent
+img_path = ROOT / "img"
+SAVES = ROOT / "saves"  # dossier des sauvegardes
 
 
 def _setup_game(

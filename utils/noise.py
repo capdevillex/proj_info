@@ -8,11 +8,12 @@ Author : Victor (whole file copied from the `nose` library on pypi)
 
 import math
 import json
+from pathlib import Path
 
 import numpy as np
 
 # Table de permutation standard de Ken Perlin (doublée à 512 pour éviter les débordements d'index)
-with open("utils/perm.json", encoding="utf-8") as f:
+with open(Path(__file__).with_name("perm.json"), encoding="utf-8") as f:
     _PERM = json.load(f)
 PERM = _PERM * 2
 _PERM_ARRAY = np.array(PERM)

@@ -4,9 +4,7 @@ Lancés par test_guide_scenarios.py. Usage manuel, depuis la racine :
     python test/ui/order_scenarios.py [nom_du_scenario]
 """
 import os
-import shutil
 import sys
-import tempfile
 import traceback
 from contextlib import contextmanager
 
@@ -575,15 +573,7 @@ def orders_survive_save_and_load():
         assert loaded.tile_id == goal
         done.append(True)
 
-    home, folder = os.getcwd(), tempfile.mkdtemp()
-    for name in ("img", "fonts", "audio"):
-        shutil.copytree(name, f"{folder}/{name}")
-    os.chdir(folder)  # la sauvegarde s'écrit dans le dossier courant
-    try:
-        _play([game], frames(), hand.watch)
-    finally:
-        os.chdir(home)
-        shutil.rmtree(folder, ignore_errors=True)
+    _play([game], frames(), hand.watch)
     assert done
 
 

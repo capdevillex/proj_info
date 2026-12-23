@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pygame
 
-SPRITE_DIR = Path(".") / "img" / "sprites"
+SPRITE_DIR = Path(__file__).resolve().parent.parent / "img" / "sprites"
 PLACEHOLDER_SIZE = 16  # côté du repli d'une image absente, en pixels
 
 # Teintes réservées aux couleurs de royaume dans les images -> part de clair (>0) ou d'ombre (<0)
