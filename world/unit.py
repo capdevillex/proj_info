@@ -87,6 +87,11 @@ class Unit:
     def __repr__(self):
         return f"{self.__class__.__name__}(id={self.id}, tile={self.tile_id}, owner={self.owner})"
 
+    @property
+    def is_boat(self) -> bool:
+        """Vrai navire : ni avion, ni troupe embarquée."""
+        return not self.LAND_AFFINITY and not self.FLY
+
     def get_size(self):
         """Retourne la taille pour dessiner l'unité."""
         return self.SIZE

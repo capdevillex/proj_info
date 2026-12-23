@@ -24,11 +24,6 @@ class Healing(NamedTuple):
     sheltered: bool = True  # elle est au bon endroit
 
 
-def is_boat(unit) -> bool:
-    """Indique si l'unité est un navire. Une troupe embarquée ou un avion n'en est pas un."""
-    return not unit.LAND_AFFINITY and not unit.FLY
-
-
 def healing_places(state, owner: int, boats: bool = False) -> Dict[int, object]:
     """Tuiles où un royaume soigne ses troupes, ou répare ses navires : {tuile: ville}."""
     tiles = state.map.tiles
@@ -55,7 +50,7 @@ def planned_healing(state, unit, places: Optional[Dict[int, object]] = None) -> 
     missing = unit.BASE_HP - unit.hp
     if missing <= 0:
         return Healing(0)
-    boat = is_boat(unit)
+    boat = unit.is_boat
     if places is None:
         places = healing_places(state, unit.owner, boat)
     city = places.get(unit.tile_id)
@@ -79,7 +74,7 @@ def heal_units(state, unpaid: Collection[int] = ()) -> List[Tuple[object, float]
     for unit in state.units:
         if unit.hp >= unit.BASE_HP or unit.has_fought or unit.owner in unpaid:
             continue
-        key = unit.owner, is_boat(unit)
+        key = unit.owner, unit.is_boat
         if key not in places:
             places[key] = healing_places(state, *key)
         amount = planned_healing(state, unit, places[key]).amount

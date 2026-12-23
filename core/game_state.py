@@ -82,6 +82,9 @@ class GameState(TreasuryHolder):
         # Relations entre royaumes (voir core/systems/diplomacy.py)
         self.diplomacy = DiplomacyState()
 
+        # Liaisons maritimes coupées : ports -> royaumes prévenus (voir core/systems/blockade.py)
+        self.blockades = {}
+
         # Événements à durée en cours (ActiveEvent, voir core/systems/events.py)
         self.active_events: list = []
 

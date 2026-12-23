@@ -108,6 +108,15 @@ class TestRoundTrip:
             json.dump(data, f)
         assert not any(u.has_fought and not u.has_attacked for u in load_game(path).units)
 
+    def test_blockades(self, game, path):
+        game.state.blockades = {(3, 8): [0, 1]}
+        data = save_game(game.state, path)
+        assert load_game(path).blockades == {(3, 8): [0, 1]}
+        del data["blockades"]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        assert load_game(path).blockades == {}
+
     def test_cities(self, game, path):
         save_game(game.state, path)
         loaded = load_game(path)

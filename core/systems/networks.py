@@ -4,7 +4,7 @@ Réseaux de villes : celles d'un royaume que la route ou la mer relie partagent 
 Deux villes sont reliées par une suite de tuiles voisines portant une route, dont une au
 moins dans le territoire de chacune, et de proche en proche par les autres villes du
 réseau. Un port vaut une route, et touche de plus les ports du royaume que la mer met à sa
-portée (voir sea_routes.py). Une route dans le territoire d'un autre royaume ne relie rien.
+portée (voir sea_routes.py), sauf blocus. Une route dans le territoire d'un autre royaume ne relie rien.
 L'or, lui, est commun à tout le royaume.
 
 Rien n'est stocké ici : un réseau est une vue sur les City.stock de ses villes. Ces parts
@@ -17,7 +17,7 @@ from typing import Dict, Iterator, List
 
 from config import GameConfig as gc
 from core.systems.movement import Movement
-from core.systems.sea_routes import has_port, sea_reach
+from core.systems.sea_routes import closed_waters, has_port, sea_reach
 from core.treasury import MATERIALS, RESOURCES, shares, withdraw_shared
 from world.city import City
 
@@ -186,12 +186,13 @@ def _linked_cities(state, start: City, kingdom: List[City]) -> List[City]:
     if not links:
         return [start]
     city_at = {t: city for city in state.cities for t in city.tile_ids}
+    closed = closed_waters(state, start.owner)
     linked, seen = {start.id}, set(links)
     while links:
         link = links.pop()
         nearby = [n for n in tiles[link].neighbors if _is_link(tiles[n])]
         if link in city_at and has_port(tiles[link]):
-            nearby += [n for n in sea_reach(tiles, link) if n in city_at and has_port(tiles[n])]
+            nearby += [n for n in sea_reach(tiles, link, closed) if n in city_at and has_port(tiles[n])]
         for tile_id in nearby:
             if tile_id in seen:
                 continue

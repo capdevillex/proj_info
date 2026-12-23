@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from config import GameConfig as gc
 from core.relations import are_hostile
 from core.systems.combat import Combat
-from core.systems.healing import is_boat, planned_healing
+from core.systems.healing import planned_healing
 from core.systems.movement import Movement
 from core.systems.networks import network_of
 from core.systems.sea_routes import has_port, sea_reach, sea_routes_from
@@ -145,7 +145,7 @@ def _healing_lines(state, unit) -> list[Line]:
     """PV qu'une unité blessée va récupérer, ou ce qui l'en empêche."""
     if unit.hp >= unit.BASE_HP:
         return []
-    word = "Réparations" if is_boat(unit) else "Soins"
+    word = "Réparations" if unit.is_boat else "Soins"
     plan = planned_healing(state, unit)
     if plan.refusal is None:
         return [(f"{word} : +{_number(plan.amount)} PV en fin de tour, sans combat", C_GREEN)]

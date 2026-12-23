@@ -113,6 +113,7 @@ def serialize(state: GameState) -> dict:
         "history": state.history.serialize(),
         # Relations entre royaumes
         "diplomacy": state.diplomacy.serialize(),
+        "blockades": [[*ports, informed] for ports, informed in state.blockades.items()],
         # Royaumes (joueur + IA)
         "kingdoms": [
             {
@@ -243,6 +244,7 @@ def load_game(path: str) -> GameState:
 
     # Relations ; une sauvegarde plus ancienne n'en a pas : tous les royaumes sont en guerre
     state.diplomacy = DiplomacyState.deserialize(data.get("diplomacy"))
+    state.blockades = {(a, b): informed for a, b, informed in data.get("blockades", [])}
 
     # Royaumes (on remplace le royaume joueur créé par défaut).
     state.kingdoms = [

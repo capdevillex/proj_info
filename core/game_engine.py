@@ -6,6 +6,7 @@ from core.actions import (
 from core.game_state import GameState, TurnPhase
 from core.history import CAPTURE
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
+from core.systems.blockade import update_blockades
 from core.systems.control_zone import ControlZone
 from core.systems.diplomacy import Diplomacy
 from core.systems.disband import DisbandPlan, disband_plan, materials_back
@@ -194,6 +195,8 @@ class GameEngine:
         self.state.update_fow()
 
         self._announce(UnitSpawned, new_unit)
+        if new_unit.is_boat:
+            self._check_blockades()
         self._log(f"✅ Unité {unit_type.name} numéro {new_unit.id} créée sur tuile {tile_id} (owner={owner})")
         return new_unit
 
@@ -226,6 +229,8 @@ class GameEngine:
             if not self._ai_playing:
                 self.diplomacy.look(self.state.current_player, self.state.visibility)
             self._announce(UnitMoved, unit, origin, captured, tuple(path))
+            if unit.is_boat:
+                self._check_blockades()
         return bool(path)
 
     def remove_unit(self, unit: Unit) -> bool:
@@ -253,6 +258,8 @@ class GameEngine:
             self.state.units.remove(unit)
             self.visibility.update(self.state)
             self.state.update_fow()
+            if unit.is_boat:
+                self._check_blockades()
             self._log(f"✅ Unité {unit.id} retirée du jeu")
             return True
         return False
@@ -596,6 +603,8 @@ class GameEngine:
         # Revenus de la diplomatie, avant l'entretien qu'ils peuvent payer
         self.diplomacy.update()
 
+        self._check_blockades(round_over=True)
+
         # Mettre à jour l'économie
         self.economy.update(self.state)
         self._apply_attrition()
@@ -651,6 +660,11 @@ class GameEngine:
         for unit in Logistics.update(self.state):
             print(f"💀 {unit.unit_type.name} {unit.id} succombe au manque de ravitaillement")
             self.remove_unit(unit)
+
+    def _check_blockades(self, round_over: bool = False) -> None:
+        """Annonce les blocus commencés ou levés, une seule fois pour tous les tours des IA."""
+        if round_over or not self._ai_playing:
+            update_blockades(self.state, self.diplomacy.tell)
 
     def _heal_units(self) -> None:
         """Soigne les blessés abrités par une ville et répare les navires près d'un port."""

@@ -345,11 +345,11 @@ class Diplomacy:
         if not self._data.knows(kingdom_id, other):
             self._data.met.setdefault(kingdom_id, set()).add(other)
             status = self._data.relation(kingdom_id, other).status
-            self._tell(
+            self.tell(
                 kingdom_id, f"Rencontre : {name_of(self.state, other)} ({status.value.lower()})", "info"
             )
 
-    def _tell(self, kingdom_id: int, text: str, level: str) -> None:
+    def tell(self, kingdom_id: int, text: str, level: str) -> None:
         """Garde une nouvelle pour un joueur humain, jusqu'à son tour."""
         if kingdom_id in self.state.human_ids:
             self._data.news.setdefault(kingdom_id, []).append((text, level))
@@ -359,7 +359,7 @@ class Diplomacy:
         for kingdom_id in self.state.human_ids:
             known = self._data.met.get(kingdom_id, set()) | {kingdom_id}
             if {a, b} <= known:
-                self._tell(kingdom_id, text, level if kingdom_id in (a, b) else "info")
+                self.tell(kingdom_id, text, level if kingdom_id in (a, b) else "info")
         if self.on_event is not None:
             self.on_event(kind, a, b)
 
@@ -494,7 +494,7 @@ class Diplomacy:
 
     def _refuse(self, proposal: Proposal, outcome: str) -> None:
         self._data.refusals[proposal.sender, proposal.receiver, topic(proposal)] = self.state.turn
-        self._tell(proposal.sender, f"{outcome} {name_of(self.state, proposal.receiver)}", "info")
+        self.tell(proposal.sender, f"{outcome} {name_of(self.state, proposal.receiver)}", "info")
 
     def close_turn(self, kingdom_id: int) -> None:
         """Fin du tour d'un joueur : les offres restées sans réponse valent un refus."""
@@ -541,12 +541,12 @@ class Diplomacy:
         a, b, state, resource = proposal.sender, proposal.receiver, self.state, proposal.resource
         seller, buyer = (a, b) if proposal.selling else (b, a)
         _seller_network(state, seller, resource).pay({resource: gc.EXCHANGE_LOT})
-        _buyer_network(state, buyer, resource).cities[0].stock[resource] += gc.EXCHANGE_LOT
+        _buyer_network(state, buyer, resource).deposit(resource, gc.EXCHANGE_LOT)
         self._transfer_gold(buyer, seller, gc.EXCHANGE_PRICES[resource])
         self._data.edit(a, b).last_exchange = state.turn
         if self.on_event is not None:
             self.on_event(EXCHANGE, a, b)
-        self._tell(a, f"Échange accepté par {name_of(state, b)}", "success")
+        self.tell(a, f"Échange accepté par {name_of(state, b)}", "success")
 
     # ---------- Cités-états ----------
 
@@ -567,7 +567,7 @@ class Diplomacy:
         state, former = self.state, protector_of(self.state, city_state)
         if former is not None:
             self._set_status(former, city_state, Status.PEACE, 0)
-            self._tell(former, f"{name_of(state, city_state)} se choisit un autre protecteur", "danger")
+            self.tell(former, f"{name_of(state, city_state)} se choisit un autre protecteur", "danger")
         self._set_status(a, city_state, Status.ALLIANCE, 0)
         self._announce(
             "protect", a, city_state,
@@ -591,7 +591,7 @@ class Diplomacy:
                 )
             if city.center_tile_id in near:
                 self._add_influence(killer, city.owner, gc.RESCUE_INFLUENCE)
-                self._tell(
+                self.tell(
                     killer, f"{name_of(state, city.owner)} vous est reconnaissante (+{gc.RESCUE_INFLUENCE} "
                     "influence)", "success",
                 )
