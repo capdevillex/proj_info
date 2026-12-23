@@ -169,6 +169,32 @@ class Terrain:
             self._paint(zone)
         return zones
 
+    def patch(self, tile_id: int, biome: Biome):
+        """Aspect qu'aurait une tuile avec un autre biome, l'image restant inchangée.
+
+        Sert à montrer un instant une forêt qui vient de brûler (ui/event_fire.py).
+
+        Returns:
+            (surface transparente hors de la tuile, (x, y) dans l'image du monde)
+        """
+        zone = self.zone_of([tile_id], margin=_MARGIN)
+        before = self.surface.subsurface(zone).copy()
+        biomes = self._biomes
+        self._biomes = biomes.copy()
+        self._biomes[tile_id] = biome.value
+        self._paint(zone)
+        image = pygame.Surface(zone.size, pygame.SRCALPHA)
+        image.blit(self.surface, (0, 0), zone)
+        self._biomes = biomes
+        # La tuile, et le feuillage qui en dépasse
+        keep = self.ids[zone.top : zone.bottom, zone.left : zone.right].T == tile_id
+        keep |= (pygame.surfarray.array3d(image) != pygame.surfarray.array3d(before)).any(axis=2)
+        alpha = pygame.surfarray.pixels_alpha(image)
+        alpha[~keep] = 0
+        del alpha  # rend la surface à pygame
+        self.surface.blit(before, zone)
+        return image, zone.topleft
+
     # --- Décor ---
 
     def _place_props(self, rng) -> list:

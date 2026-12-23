@@ -159,6 +159,10 @@ class WorldImage:
         """Tuile de chaque pixel de l'image, [ligne, colonne]."""
         return self._terrain.ids
 
+    def patch(self, tile_id: int, biome):
+        """Aspect d'une tuile avec un autre biome, voir Terrain.patch()."""
+        return self._terrain.patch(tile_id, biome)
+
     def tile_layers(self) -> tuple:
         """Par tuile, comme sur la surface : biome, numéro du propriétaire (0 : aucun), brouillard."""
         return self._terrain.biomes, self._owner_of, self._fog_of

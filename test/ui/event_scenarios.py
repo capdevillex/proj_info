@@ -187,6 +187,25 @@ def storm_passes():
     assert _picture(game) == calm
 
 
+def forest_burns():
+    """La forêt se montre encore le temps de flamber ; l'image de la carte reste intacte."""
+    game = _game()
+    event = _trigger(game, FIRE)
+    _frames(game, 1)
+    world = game.renderer.world
+    plain = pygame.image.tobytes(world.surface, "RGB")
+    terrain = pygame.image.tobytes(world._terrain.surface, "RGB")
+    del game.sounds[:]
+    game.renderer.events.announce(game.state, [event])
+    burning = _picture(game, 0.6)
+    assert game.sounds == ["crash"]
+    _frames(game, 12, 0.25)
+    assert not game.renderer.events.scenes and _picture(game) != burning
+    assert pygame.image.tobytes(world.surface, "RGB") == plain
+    assert pygame.image.tobytes(world._terrain.surface, "RGB") == terrain
+    assert game.state.map.tiles[event.tile_id].biome == Biome.PLAIN
+
+
 def offscreen_effects_wait_to_be_seen():
     """Hors de l'écran, un moment fort attend qu'on y regarde ; la caméra ne bouge pas."""
     game = _game()
@@ -213,6 +232,7 @@ SCENARIOS = {
         effects_leave_the_game_alone,
         marks_come_back_after_loading,
         storm_passes,
+        forest_burns,
         offscreen_effects_wait_to_be_seen,
     )
 }
