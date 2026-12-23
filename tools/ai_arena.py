@@ -159,6 +159,7 @@ def create_game(specs: Sequence[str], seed: int, map_: Map, city_states: int):
     engine = GameEngine(state)
     engine.setup_start_units()
     engine.setup_city_states(city_states)
+    engine.setup_ruins()
     for kingdom in state.kingdoms:
         # Un générateur par royaume : les IA ne se perturbent pas entre elles
         rng = random.Random(f"{seed}/{kingdom.kingdom_id}")

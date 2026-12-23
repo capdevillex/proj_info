@@ -493,13 +493,24 @@ class BasicAI(BaseAI):
 
         explorers = self.explorer_count(len(free_units))
         for unit in free_units:
-            if not self._alive(unit) or self.fight(unit) or self.advance(unit):
+            if not self._alive(unit) or self.fight(unit) or self.visit_ruin(unit) or self.advance(unit):
                 continue
             if explorers > 0 and self.explore(unit):
                 explorers -= 1
                 self.fight(unit)
             else:
                 self.return_home(unit)
+
+    def visit_ruin(self, unit) -> bool:
+        """Fouille une ruine connue qui est à portée ce tour-ci."""
+        sites = set(self.engine.known_ruins(self.kingdom_id, self.known))
+        if not sites or not unit.can_move():
+            return False
+        for tile_id in sorted(sites & self.reachable(unit)):
+            if self.engine.move_unit(unit, tile_id, self.control_zone()):
+                self.observe()
+                return True
+        return False
 
     def assign_garrisons(self) -> Dict[int, object]:
         """Associe une unité à chaque ville à garder : {id de l'unité: ville}.

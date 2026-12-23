@@ -91,6 +91,8 @@ class WorldView:
         for city in self.cities:
             visible |= self._city_masks(city)[1]
         self.visible = visible
+        if self.engine is not None:
+            self.engine.observe_ruins(me, visible)
         self.zone = ControlZone(state, me, visible)  # zones de contrôle ennemies
         self._learn(self._known_mask | visible)
 

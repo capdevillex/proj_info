@@ -4,6 +4,7 @@ import json
 import pytest
 
 from config import GameConfig as gc
+from core.ai.factory import register_controllers
 from core.game_engine import GameEngine
 from core.game_state import GameState
 from core.map_size import MapSize
@@ -239,3 +240,26 @@ def test_save_and_old_save(table, tmp_path):
     del data["ruins"]
     path.write_text(json.dumps(data), encoding="utf-8")
     assert load_game(str(path)).ruins == {}
+
+
+def test_ai_fetches_a_known_ruin():
+    state, engine = _game()
+    register_controllers(engine)
+    for unit in [u for u in state.units if u.unit_type is UnitType.COLON]:
+        engine.found_city(unit)
+    kingdom_id = next(k.kingdom_id for k in state.kingdoms if k.is_ai and not k.is_city_state)
+    home = next(c for c in state.cities if c.owner == kingdom_id)
+    around = hop_distances(
+        state.map, [home.center_tile_id], limit=2,
+        passable=lambda t: not state.map.tiles[t].is_water())
+    site = next(t for t, d in around.items() if d == 2 and not state.map.tiles[t].has_units())
+    state.ruins = {site: Ruin()}
+    free = next(t for t, d in around.items() if d == 1 and not state.map.tiles[t].has_units())
+    for tile_id in (home.center_tile_id, free):
+        if not state.map.tiles[tile_id].has_units():
+            engine.spawn_unit(UnitType.SOLDIER, tile_id, kingdom_id)
+    for _ in range(3):
+        engine.controller_of(kingdom_id).play_turn(state, engine)
+        for unit in state.units:
+            unit.reset_turn()
+    assert state.ruins[site].explorer == kingdom_id

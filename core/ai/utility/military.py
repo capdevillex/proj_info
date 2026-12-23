@@ -33,6 +33,8 @@ FIRST_SCOUT_RESERVE = 30  # épargne nécessaire pour explorer malgré de faible
 # Unités au plus, selon la taille de la carte. Trop bas, l'or dort et fait gagner par la richesse ;
 # trop haut, la domination écrase les autres victoires, surtout sur la petite carte.
 MAX_ARMY = {MapSize.LARGE: 100, MapSize.MEDIUM: 50}
+RUIN_TURNS = 3  # une ruine plus lointaine ne vaut pas le détour
+RUIN_PARTIES = 2  # unités envoyées aux ruines en un tour
 MAX_FRONTS = 3  # sièges menés de front
 SIEGE_RADIUS = 6  # défenseurs comptés autour d'une ville visée
 MAX_RETREAT_TURNS = 5  # plus loin de chez elle, une unité blessée continue le combat
@@ -193,6 +195,7 @@ class Military:
                 self._engaged.append(unit)
         self._recover(free)
         self._raids(free)
+        self._ruins(free)
         self._scouts(free)
         self._campaign(free)
 
@@ -275,6 +278,38 @@ class Military:
             if distance < math.inf and view.turns(distance) <= self.weights["raid_turns"]:
                 view.step(unit, field)
                 del free[unit.id]
+
+    def _ruins(self, free: dict) -> None:
+        """Envoie vers les ruines connues les unités libres qui en sont proches."""
+        view = self.view
+        sites = set(view.engine.known_ruins(view.kingdom_id, view.known))
+        for _ in range(RUIN_PARTIES):
+            if not sites or not free:
+                return
+            field = view.field(sites)
+            unit = min(free.values(), key=lambda u: (field.get(u.tile_id, math.inf), u.id))
+            distance = field.get(unit.tile_id, math.inf)
+            if distance == math.inf or view.turns(distance, unit.unit_type) > RUIN_TURNS:
+                return
+            if not view.step(unit, field):
+                return
+            del free[unit.id]
+            # Celle qu'il vise n'attire personne d'autre ce tour-ci
+            sites.discard(min(
+                sites, key=lambda t: (view.state.map.dist(unit.tile_id, t), t), default=None
+            ))
+
+    def visit_ruin(self, unit) -> bool:
+        """Envoie une unité sans tâche, un colon par exemple, vers une ruine proche."""
+        view = self.view
+        sites = view.engine.known_ruins(view.kingdom_id, view.known)
+        if not sites:
+            return False
+        field = view.field(sites, unit.unit_type)
+        distance = field.get(unit.tile_id, math.inf)
+        if distance == math.inf or view.turns(distance, unit.unit_type) > RUIN_TURNS:
+            return False
+        return view.step(unit, field)
 
     def _scouts(self, free: dict) -> None:
         view, left = self.view, int(self.weights["scouts"])

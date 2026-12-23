@@ -49,7 +49,8 @@ class UtilityAI(BaseAI):
         play_navy(engine, self.kingdom_id, self.view.known, self.economy.income - self.economy.upkeep())
         self.view.refresh()
         for colon in idle:
-            self.military.explore(colon)
+            if not self.military.visit_ruin(colon):
+                self.military.explore(colon)
 
     def negotiate(self) -> None:
         """Laisse agir le conseiller diplomatique, puis relit qui est ennemi."""

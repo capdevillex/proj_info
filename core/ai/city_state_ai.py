@@ -42,6 +42,9 @@ class CityStateAI(BasicAI):
     def army_target(self) -> int:
         return ARMY_SIZE
 
+    def visit_ruin(self, unit) -> bool:
+        return False  # les ruines sont aux grands royaumes
+
     def explorer_count(self, free_units: int) -> int:
         return 0
 
