@@ -1,9 +1,10 @@
 """
-Écran de démarrage : choix des joueurs, des royaumes, de la carte et des cités-états, ou tutoriel.
+Écran d'accueil : reprendre une partie, en régler une nouvelle, tutoriel et paramètres.
 
 Les réglages (GameSettings) sont modifiés par des fonctions pures, séparées du dessin.
 Utilisation :
-    settings = StartScreen().run(screen, clock)  # TUTORIAL pour le tutoriel, None si l'on quitte
+    choice = StartScreen().run(screen, clock)
+    # GameSettings, TUTORIAL, GameEngine pour une partie chargée, ou None si l'on quitte
 """
 
 from dataclasses import replace
@@ -15,18 +16,22 @@ from ui.frames import panel as draw_panel
 
 from config import GameConfig as gc
 from ui.scale import Display
+from core.game_engine import GameEngine
 from core.map_size import MapSize
 from core.new_game import LIMITS, Difficulty, GameSettings, limits
+from core.saves import Save, SaveError
 from ui.backdrop import draw_backdrop
 from ui.button import Button
 from ui.fonts import DISPLAY, HEADING, draw_text
 from ui.labels import MAP_SIZE_LABELS
 from ui.palette import (
-    C_BORDER, C_GOLD, C_PANEL_BG, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM,
+    C_BORDER, C_GOLD, C_PANEL_BG, C_RED, C_TEXT, C_TEXT_BRIGHT, C_TEXT_DIM,
 )
+from ui.save_panel import LOAD, SavePanel, date_label
 from ui.widgets import heading, pennant
 
 START, TUTORIAL, QUIT = "start", "tutorial", "quit"
+CONTINUE, BROWSE, SETTINGS = "continue", "browse", "settings"
 
 GENERATING, LOADING = "Génération de la carte…", "Chargement de la partie…"
 
@@ -49,22 +54,28 @@ ROWS = (
 )
 _SEED_MAX_DIGITS = 6
 _START_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER)
+_ACTION_KEYS = {
+    pygame.K_t: TUTORIAL, pygame.K_c: CONTINUE, pygame.K_l: BROWSE, pygame.K_p: SETTINGS,
+}
 _STEP_KEYS = {pygame.K_LEFT: -1, pygame.K_RIGHT: 1}
 _MOVE_KEYS = {pygame.K_UP: -1, pygame.K_DOWN: 1}
 _SEED_ERASE_KEYS = (pygame.K_BACKSPACE, pygame.K_DELETE)
 
-_PANEL_SIZE = (600, 470)
+_SIDE = 226  # colonne de gauche : reprendre, tutoriel, paramètres, quitter
+_PANEL_SIZE = (_SIDE + 600, 470)
 _ROWS_Y = 114  # première ligne, depuis le haut du panneau
 _ROW_PITCH = 43
 _ROW_HEIGHT = 39
-_CONTROL_X = 226  # bord gauche des commandes, depuis celui du panneau
+_CONTROL_X = 226  # bord gauche des commandes, depuis celui des réglages
 _STEP_SIZE = 30
 _LEVEL_WIDTH = 112
 _VALUE_WIDTH = 44
 _SWATCH = 18
-_BUTTON_WIDTHS = (230, 160, 158)  # commencer, tutoriel, quitter
+_START_WIDTH = 300
+_SIDE_WIDTH = _SIDE - 28  # boutons de la colonne de gauche
 _BUTTON_HEIGHT = 42
-_BUTTON_GAP = 10
+_BUTTON_GAP = 8
+_CONTINUE_HEIGHT = 62
 
 
 def step(settings: GameSettings, name: str, delta: int) -> GameSettings:
@@ -129,22 +140,49 @@ class StartScreen:
             for size, label in MAP_SIZE_LABELS.items()
         }
         self.random_button = Button(0, 0, 110, _STEP_SIZE, "Aléatoire")
-        self.start_button = Button(0, 0, _BUTTON_WIDTHS[0], _BUTTON_HEIGHT, "Commencer (Entrée)", HEADING, primary=True)
-        self.tutorial_button = Button(0, 0, _BUTTON_WIDTHS[1], _BUTTON_HEIGHT, "Tutoriel (T)", HEADING)
-        self.quit_button = Button(0, 0, _BUTTON_WIDTHS[2], _BUTTON_HEIGHT, "Quitter", HEADING)
+        self.start_button = Button(0, 0, _START_WIDTH, _BUTTON_HEIGHT, "Commencer (Entrée)", HEADING, primary=True)
+
+        def side_button(text, height=_BUTTON_HEIGHT):
+            return Button(0, 0, _SIDE_WIDTH, height, text, HEADING)
+
+        self.continue_button = side_button("Continuer (C)", _CONTINUE_HEIGHT)
+        self.load_button = side_button("Charger (L)")
+        self.tutorial_button = side_button("Tutoriel (T)")
+        self.settings_button = side_button("Paramètres (P)")
+        self.quit_button = side_button("Quitter")
         self._panel = pygame.Rect((0, 0), _PANEL_SIZE)
+        self._form = pygame.Rect(0, 0, _PANEL_SIZE[0] - _SIDE, _PANEL_SIZE[1])
+        self.save_panel = self.settings_panel = None  # reçus par run()
+        self.latest: Optional[Save] = None  # partie que reprend « Continuer »
+        self._latest_note = "Aucune sauvegarde", C_TEXT_DIM
+        self._to_load: Optional[Save] = None  # choisie dans la liste
+        self.notice = ""  # ce que le joueur doit savoir de la partie qui s'ouvre
 
     def _buttons(self) -> list[Button]:
         levels = self.difficulty_buttons.values() if self.settings.ai_kingdoms else ()
         return [
             *self.step_buttons.values(), *levels, *self.map_size_buttons.values(),
-            self.random_button, self.start_button, self.tutorial_button, self.quit_button,
+            self.random_button, self.start_button, self.continue_button, self.load_button,
+            self.tutorial_button, self.settings_button, self.quit_button,
         ]
+
+    def _find_latest(self) -> None:
+        """Cherche la partie que reprendrait « Continuer », en passant les fichiers illisibles."""
+        saves = self.save_panel.folder.list() if self.save_panel else []
+        self.latest = next((save for save in saves if not save.error), None)
+        if not saves:
+            self._latest_note = "Aucune sauvegarde", C_TEXT_DIM
+        elif self.latest is None:
+            self._latest_note = "Aucune n'est lisible", C_RED
+        elif saves[0].error:
+            self._latest_note = "La plus récente est illisible", C_RED
+        else:
+            self._latest_note = date_label(self.latest.saved_at), C_TEXT_DIM
 
     # Entrées
 
     def handle_event(self, event) -> Optional[str]:
-        """Traite une entrée. Retourne START, TUTORIAL ou QUIT quand l'écran doit se fermer."""
+        """Traite une entrée. Retourne ce que le joueur a demandé, None s'il n'a fait que régler."""
         if event.type == pygame.QUIT:
             return QUIT
         if event.type == pygame.KEYDOWN:
@@ -156,8 +194,8 @@ class StartScreen:
     def _handle_key(self, event) -> Optional[str]:
         if event.key in _START_KEYS:
             return START
-        if event.key == pygame.K_t:
-            return TUTORIAL
+        if event.key in _ACTION_KEYS:
+            return self._available(_ACTION_KEYS[event.key])
         name = ROWS[self.selected_row][0]
         digit = getattr(event, "unicode", "")
         if event.key in _MOVE_KEYS:
@@ -172,13 +210,20 @@ class StartScreen:
             self.settings = type_seed(self.settings, digit)
         return None
 
+    def _available(self, action: str) -> Optional[str]:
+        """Cette action si elle est possible, sinon None : le bouton est grisé, avec la raison."""
+        return None if action == CONTINUE and self.latest is None else action
+
     def _handle_click(self, pos) -> Optional[str]:
         if self.start_button.is_clicked(pos):
             return START
-        if self.tutorial_button.is_clicked(pos):
-            return TUTORIAL
-        if self.quit_button.is_clicked(pos):
-            return QUIT
+        for button, action in (
+            (self.tutorial_button, TUTORIAL), (self.quit_button, QUIT),
+            (self.continue_button, CONTINUE), (self.load_button, BROWSE),
+            (self.settings_button, SETTINGS),
+        ):
+            if button.is_clicked(pos):
+                return self._available(action)
         for (name, delta), button in self.step_buttons.items():
             if button.is_clicked(pos):
                 self._step(name, delta)
@@ -210,14 +255,15 @@ class StartScreen:
 
     def _row_rect(self, index: int) -> pygame.Rect:
         return pygame.Rect(
-            self._panel.x + 16, self._panel.y + _ROWS_Y + index * _ROW_PITCH,
-            self._panel.width - 32, _ROW_HEIGHT,
+            self._form.x + 16, self._form.y + _ROWS_Y + index * _ROW_PITCH,
+            self._form.width - 32, _ROW_HEIGHT,
         )
 
     def layout(self, size) -> None:
         """Place le panneau et ses boutons au centre d'une fenêtre de cette taille."""
         self._panel.center = (size[0] // 2, size[1] // 2)
-        x = self._panel.x + _CONTROL_X
+        self._form.topright = self._panel.topright
+        x = self._form.x + _CONTROL_X
         for i, (name, _) in enumerate(ROWS):
             y = self._row_rect(i).centery - _STEP_SIZE // 2
             if name == SEED_ROW:
@@ -231,10 +277,15 @@ class StartScreen:
             else:
                 self.step_buttons[name, -1].set_position(x, y)
                 self.step_buttons[name, 1].set_position(x + _STEP_SIZE + _VALUE_WIDTH, y)
-        x = self._panel.centerx - (sum(_BUTTON_WIDTHS) + 2 * _BUTTON_GAP) // 2
-        for button in (self.start_button, self.tutorial_button, self.quit_button):
-            button.set_position(x, self._panel.bottom - _BUTTON_HEIGHT - 40)
-            x += button.rect.width + _BUTTON_GAP
+        self.start_button.set_position(self._form.centerx - _START_WIDTH // 2,
+                                       self._form.bottom - _BUTTON_HEIGHT - 40)
+        x = self._panel.x + 20
+        self.continue_button.set_position(x, self._panel.y + _ROWS_Y)
+        self.load_button.set_position(x, self.continue_button.rect.bottom + 28)
+        y = self.start_button.rect.y
+        for button in (self.quit_button, self.settings_button, self.tutorial_button):
+            button.set_position(x, y)
+            y -= _BUTTON_HEIGHT + _BUTTON_GAP
 
     def draw(self, screen, mouse_pos, dt: float = 0.016) -> None:
         """Dessine tout l'écran."""
@@ -243,7 +294,8 @@ class StartScreen:
         draw_backdrop(screen)
         draw_panel(screen, panel)
         draw_text(screen, "Imperium Novum", C_GOLD, DISPLAY, center=(panel.centerx, panel.y + 44))
-        heading(screen, "Nouvelle partie", panel.x + 20, panel.y + 94, panel.right - 20, C_TEXT)
+        heading(screen, "Reprendre", panel.x + 20, panel.y + 94, panel.x + 20 + _SIDE_WIDTH, C_TEXT)
+        heading(screen, "Nouvelle partie", self._form.x + 20, panel.y + 94, panel.right - 20, C_TEXT)
 
         for i, (name, label) in enumerate(ROWS):
             self._draw_row(screen, i, name, label)
@@ -253,13 +305,30 @@ class StartScreen:
             button.set_active(size is self.settings.map_size)
         for (name, delta), button in self.step_buttons.items():
             button.muted = step(self.settings, name, delta) == self.settings
+        self.continue_button.muted = self.latest is None
+        self.continue_button.primary = self.latest is not None
         for button in self._buttons():
             button.update(mouse_pos, dt)
-            button.draw(screen)
+            if button is not self.continue_button:
+                button.draw(screen)
+        self._draw_continue(screen)
         draw_text(
             screen, "Flèches : choisir et modifier  ·  Chiffres : fixer la seed", C_TEXT_DIM,
-            center=(panel.centerx, panel.bottom - 22),
+            center=(self._form.centerx, panel.bottom - 22),
         )
+
+    def _draw_continue(self, screen) -> None:
+        """Bouton « Continuer » : la partie qu'il reprend, et dessous sa date ou un problème."""
+        face, color = self.continue_button.draw_face(screen)
+        middle = face.centery
+        if self.latest is not None:
+            draw_text(screen, f"{self.latest.kingdom}, tour {self.latest.turn}", color,
+                      max_width=face.width - 12, center=(face.centerx, middle + 14))
+            middle -= 11
+        draw_text(screen, self.continue_button.text, color, HEADING, center=(face.centerx, middle))
+        text, color = self._latest_note
+        draw_text(screen, text, color, max_width=_SIDE_WIDTH,
+                  center=(face.centerx, self.continue_button.rect.bottom + 13))
 
     def _draw_row(self, screen, index: int, name: str, label: str) -> None:
         rect = self._row_rect(index)
@@ -270,7 +339,7 @@ class StartScreen:
             pygame.draw.rect(screen, C_GOLD, (rect.x, rect.y, 4, rect.height))
         draw_text(screen, label, C_TEXT_BRIGHT if selected else C_TEXT, HEADING,
                   midleft=(rect.x + 16, rect.centery))
-        x = self._panel.x + _CONTROL_X
+        x = self._form.x + _CONTROL_X
         if name == DIFFICULTY_ROW:
             if not self.settings.ai_kingdoms:
                 draw_text(screen, "Aucun royaume IA", C_TEXT_DIM, midleft=(x, rect.centery))
@@ -300,13 +369,49 @@ class StartScreen:
         draw_panel(screen, box)
         draw_text(screen, text, C_TEXT_BRIGHT, HEADING, center=box.center)
 
-    def run(self, screen, clock, display=None, sound=None) -> Union[GameSettings, str, None]:
-        """Affiche l'écran jusqu'au choix. Retourne les réglages, TUTORIAL, ou None si l'on quitte.
+    def _load(self, display) -> Optional[GameEngine]:
+        """Charge la partie choisie dans la liste, ou à défaut la plus récente qui s'y prête."""
+        chosen, self._to_load = self._to_load, None
+        self.notice = ""
+        while (save := chosen or self.latest) is not None:
+            self.draw_loading(display.screen, LOADING)
+            display.flip()
+            try:
+                return self.save_panel.folder.load(save)
+            except SaveError as error:
+                failure = f"« {save.name} » est illisible : {error}."
+                self._find_latest()
+                if chosen:
+                    self.save_panel.refresh(failure)
+                    return None
+                self.notice = failure
+        return None
+
+    def _handle_panels(self, event) -> bool:
+        """Donne l'entrée au panneau ouvert. True s'il y en a un : l'accueil ne doit pas réagir."""
+        for panel in (self.save_panel, self.settings_panel):
+            if panel is not None and panel.handle_event(event):
+                self._find_latest()  # une sauvegarde a pu être supprimée
+                return True
+        return False
+
+    def _choose_save(self, save: Save) -> None:
+        self._to_load = save
+
+    def run(self, screen, clock, display=None, sound=None, saves=None,
+            settings_panel=None) -> Union[GameSettings, GameEngine, str, None]:
+        """Affiche l'écran jusqu'au choix : réglages d'une partie neuve, TUTORIAL, partie chargée,
+        ou None si l'on quitte.
 
         Args:
             sound: réglage du son (SoundPanel) à proposer, et par lequel l'écran se fait entendre
+            saves: dossier des sauvegardes (SaveFolder)
+            settings_panel: paramètres (SettingsPanel) à proposer
         """
         display = display or Display(screen)
+        self.save_panel = None if saves is None else SavePanel(saves)
+        self.settings_panel, self.notice, self._to_load = settings_panel, "", None
+        self._find_latest()
         while True:
             events = display.events()
             screen = display.screen
@@ -316,11 +421,15 @@ class StartScreen:
                 sound.layout(screen.get_size())
                 sound.audio.update(dt)
             for event in events:
+                if event.type == pygame.QUIT:
+                    return None
                 if sound is not None and sound.handle_event(event):
+                    continue
+                if self._handle_panels(event):
                     continue
                 before = self.settings
                 action = self.handle_event(event)
-                if sound is not None and (action in (START, TUTORIAL) or self.settings != before):
+                if sound is not None and (action not in (None, QUIT) or self.settings != before):
                     sound.audio.play("click")
                 if action == QUIT:
                     return None
@@ -328,9 +437,20 @@ class StartScreen:
                     self.draw_loading(screen)
                     display.flip()
                     return self.settings if action == START else TUTORIAL
+                if action == CONTINUE and (engine := self._load(display)) is not None:
+                    return engine
+                if action == BROWSE and self.save_panel is not None:
+                    self.save_panel.open(LOAD, self._choose_save)
+                if action == SETTINGS and settings_panel is not None:
+                    settings_panel.open()
+            if self._to_load is not None and (engine := self._load(display)) is not None:
+                return engine
             mouse = display.mouse()
-            covered = sound is not None and sound.contains(mouse)
+            panel = next((p for p in (self.save_panel, settings_panel) if p and p.visible), None)
+            covered = panel is not None or sound is not None and sound.contains(mouse)
             self.draw(screen, (-1, -1) if covered else mouse, dt)
+            if panel is not None:
+                panel.draw(screen, mouse, dt)
             if sound is not None:
                 sound.draw(screen, mouse, dt)
             display.flip()

@@ -25,7 +25,7 @@ def _sky(scene, rng):
             light = (255, 248, 208)
         scene.set_at((x, y), light)
 
-    # La lune reste à gauche du panneau même dans la fenêtre initiale.
+    # La lune reste à gauche du panneau, sauf dans la plus petite fenêtre.
     moon = (round(width * .085), round(height * .21))
     radius = max(6, min(width // 31, height // 17))
     halo = pygame.Surface(scene.get_size(), pygame.SRCALPHA)

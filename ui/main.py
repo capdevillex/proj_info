@@ -234,6 +234,12 @@ def _found_city(unit: Unit, ui_manager: UIManager, unit_selector: UnitSelector) 
         ui_manager.mark_dirty()
 
 
+def _announce(start_screen: StartScreen, ui_manager: UIManager) -> None:
+    """Dit que « Continuer » a dû passer une sauvegarde illisible."""
+    if start_screen.notice:
+        ui_manager.notifications.push(start_screen.notice, "danger")
+
+
 def _escape(ui_manager: UIManager, unit_selector: UnitSelector, pause: PauseMenu) -> None:
     """Échap, un seul pas par appui : fermer, puis annuler, et enfin ouvrir le menu pause.
 
@@ -277,7 +283,8 @@ def main():
     settings_panel = SettingsPanel(audio, display, renderer.animator, session)
     start_screen = StartScreen()
 
-    choice = start_screen.run(display.screen, clock, display, sound_panel)
+    choice = start_screen.run(display.screen, clock, display, sound_panel, session.folder,
+                              settings_panel)
     if choice is None:
         pygame.quit()
         return
@@ -294,6 +301,7 @@ def main():
     if settings == TUTORIAL:
         _start_tutorial(ui_manager, *display.screen.get_size())
     session.start(gs)
+    _announce(start_screen, ui_manager)
 
     # Type d'unité à placer par défaut
     selected_unit_type = UnitType.SOLDIER
@@ -527,7 +535,8 @@ def main():
             sound_panel.visible = False
             if request == HOME:
                 ui_manager.tutorial.stop()
-                choice = start_screen.run(display.screen, clock, display, sound_panel)
+                choice = start_screen.run(display.screen, clock, display, sound_panel,
+                                          session.folder, settings_panel)
                 if choice is None:
                     break
                 camera.reset()
@@ -552,6 +561,8 @@ def main():
             if settings == TUTORIAL:
                 _start_tutorial(ui_manager, *display.screen.get_size())
             session.start(gs)
+            if request == HOME:
+                _announce(start_screen, ui_manager)
             screen = display.screen  # l'accueil a pu changer la fenêtre
             window_w, window_h = screen.get_size()
             tile_size = compute_tile_size(window_w, window_h, game_map)

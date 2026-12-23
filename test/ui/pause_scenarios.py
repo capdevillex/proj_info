@@ -3,6 +3,7 @@
 Lancés par test_pause_scenarios.py. Usage manuel, depuis la racine :
     python test/ui/pause_scenarios.py [nom_du_scenario]
 """
+import json
 import shutil
 import sys
 import traceback
@@ -20,9 +21,10 @@ from ui.animation import read_enabled
 from ui.audio import read_settings
 from ui.fonts import HEADING, text_width
 from ui.pause_menu import HOME, PauseMenu
-from ui.save_panel import LOAD, SAVE
+from ui.save_panel import LOAD, SAVE, SavePanel
 from ui.save_session import read_interval
 from ui.scale import preference_path, read_scale
+from ui.start_screen import StartScreen
 
 pygame.time.Clock = _FastClock
 ESCAPE, ENTER = pygame.K_ESCAPE, pygame.K_RETURN
@@ -289,6 +291,67 @@ def leaving_asks_only_when_something_is_lost():
     assert not [save for save in _saves().list() if save.kind is SaveKind.MANUAL]
 
 
+def continue_from_the_home_screen():
+    """« Continuer » prend la plus récente, passe les fichiers abîmés, et se grise sans rien."""
+    _clear()
+    start = StartScreen()
+    c = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_c, unicode="c")
+    start.save_panel = SavePanel(_saves())
+    start._find_latest()
+    assert start.latest is None and start.handle_event(c) is None
+    start.draw(pygame.display.set_mode(SCREEN_SIZE), (0, 0))
+    assert start.continue_button.muted and start._latest_note[0] == "Aucune sauvegarde"
+
+    game = Game()
+    for turn, name in ((3, "vieille"), (8, "bonne"), (9, "piège"), (10, "abîmée")):
+        game.state.turn = turn
+        _saves().write(game.state, name)
+    trap = _saves().named("piège").path
+    data = json.loads(trap.read_text(encoding="utf-8"))
+    del data["units"]  # la liste ne le voit pas, le chargement si
+    trap.write_text(json.dumps(data), encoding="utf-8")
+    broken = _saves().named("abîmée").path
+    broken.write_text(broken.read_text(encoding="utf-8")[:300], encoding="utf-8")
+    start._find_latest()
+    assert start.latest.name == "piège" and "illisible" in start._latest_note[0]
+
+    table = Table()
+
+    def frames():
+        yield from table.wait()
+        assert table.state.turn == 8
+        assert any("piège" in text for text, _ in table.ui.notifications.messages)
+        # Une sauvegarde abîmée se voit dans la liste, ne se charge pas et n'est pas effacée
+        yield from table.press(ESCAPE)
+        yield from table.choose("load")
+        panel = table.pause.saves
+        assert [bool(save.error) for save in panel.saves].count(True) == 2
+        assert panel.current.name == "bonne"
+        row = next(i for i, save in enumerate(panel.saves) if save.error)
+        yield from table.click(panel.row_rect(row))
+        yield from table.press(ENTER)
+        assert panel.message and table.pause.visible and table.state.turn == 8
+
+    table.play(frames(), start=pygame.K_c)
+    assert broken.exists() and trap.exists()
+
+
+def load_from_the_home_screen():
+    """L reçoit la liste ; la partie choisie s'ouvre, et une partie à deux cache la carte."""
+    _clear()
+    game = _hotseat_game()
+    _saves().write(game.state, "à deux")
+    table = Table()
+
+    def frames():
+        yield []
+        yield _key(ENTER)
+        yield from table.wait()
+        assert table.state.human_ids == game.state.human_ids and table.ui.handoff.visible
+
+    table.play(frames(), start=pygame.K_l)
+
+
 def autosaves_follow_the_turns_but_never_the_tutorial():
     """Une par tour, trois au plus ; rien pendant le tutoriel ; fermer la fenêtre garde le tour."""
     _clear()
@@ -488,6 +551,8 @@ SCENARIOS = {
         paused_game_is_frozen,
         save_with_a_name_then_load,
         leaving_asks_only_when_something_is_lost,
+        continue_from_the_home_screen,
+        load_from_the_home_screen,
         autosaves_follow_the_turns_but_never_the_tutorial,
         failed_writes_are_reported,
         settings_change_and_are_remembered,
