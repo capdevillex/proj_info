@@ -160,6 +160,51 @@ def marks_come_back_after_loading():
     assert _picture(game) == marked
 
 
+def _plays_then_ends(game, kind, sounds, seconds):
+    """Le moment fort se voit, fait son bruit, puis la carte redevient comme avant."""
+    _trigger(game, kind)
+    game.renderer.events.clear()
+    calm = _picture(game)  # sans le moment fort, mais avec sa marque durable
+    _trigger(game, kind)
+    del game.sounds[:]
+    assert _picture(game, 0.6) != calm, kind
+    assert game.sounds == sounds, game.sounds
+    _frames(game, int(seconds / 0.25) + 1, 0.25)
+    assert not game.renderer.events.scenes, kind
+    assert game.sounds == sounds, game.sounds
+
+
+def storm_passes():
+    """La tempête s'abat, tonne une fois, puis s'en va sans laisser de trace."""
+    game = _game()
+    _plays_then_ends(game, STORM, ["boom"], 3)
+    _trigger(game, STORM)
+    game.renderer.events.clear()
+    calm = _picture(game)
+    game.renderer.events.announce(game.state, [GameEvent(
+        STORM, "", "", 0, DANGER, game.city.center_tile_id)])
+    _frames(game, 16, 0.25)
+    assert _picture(game) == calm
+
+
+def offscreen_effects_wait_to_be_seen():
+    """Hors de l'écran, un moment fort attend qu'on y regarde ; la caméra ne bouge pas."""
+    game = _game()
+    x, y = game.state.map.tiles[game.city.center_tile_id].center
+    game.camera.center_on(x * _TILE_SIZE, y * _TILE_SIZE, *game.screen.get_size(), 12)
+    here = game.camera.x, game.camera.y
+    game.camera.x += 150
+    away = game.camera.x, game.camera.y
+    del game.sounds[:]
+    _trigger(game, STORM)
+    _frames(game, 40, 0.25)
+    assert (game.camera.x, game.camera.y) == away and not game.sounds
+    assert [scene.age for scene in game.renderer.events.scenes] == [0]
+    game.camera.x, game.camera.y = here
+    _frames(game, 2, 0.25)
+    assert game.sounds == ["boom"]
+
+
 SCENARIOS = {
     scenario.__name__: scenario
     for scenario in (
@@ -167,6 +212,8 @@ SCENARIOS = {
         hidden_events_show_nothing,
         effects_leave_the_game_alone,
         marks_come_back_after_loading,
+        storm_passes,
+        offscreen_effects_wait_to_be_seen,
     )
 }
 

@@ -27,6 +27,7 @@ from core.systems.events import (
 )
 from ui import event_art
 from ui.event_brush import Brush, noise
+from ui.event_storm import PAINTERS as STORM_PAINTERS
 from ui.view_mode import is_tile_visible
 
 _DURABLE = (GOLDEN_AGE, FAMINE, REVOLT, UNREST)
@@ -52,7 +53,7 @@ class Scene:
 
 
 # (sorte, phase) -> Painter ; chaque module de dessin apporte les siens
-PAINTERS: dict = {}
+PAINTERS = {**STORM_PAINTERS}
 
 
 class EventEffects:
