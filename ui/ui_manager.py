@@ -7,6 +7,7 @@ Layout :
   - Arbre des technologies, par-dessus la carte (touche T)
   - Inventaires de toutes les villes, par-dessus la carte (touche I)
   - Diplomatie, par-dessus la carte (touche P, ou bouton sous l'indicateur de tour)
+  - Personnages, par-dessus la carte (touche O, ou bouton sous les victoires)
   - Suivi des victoires, par-dessus la carte (touche V, ou bouton sous la diplomatie)
   - Aide, par-dessus la carte (touche H, ou bouton « ? »)
   - Tutoriel, sur la carte (voir ui/tutorial_guide.py)
@@ -33,6 +34,7 @@ from core.systems.networks import Network, network_of
 from core.systems.research import Research
 from core.systems.unrest import appease_cost, troubled_city
 from ui.camera import Camera, world_to_screen
+from ui.character_desk import CharacterDesk
 from ui.city_panel import CityPanel
 from ui.control_marks import control_sections
 from ui.diplomacy_desk import DiplomacyDesk
@@ -142,7 +144,7 @@ _BANNER_H = 54
 _INVENTORY_BTN_Y = 64  # bouton des inventaires, qui sert d'intitulé aux ressources
 _RESOURCES_Y = 91  # première ressource, sous ce bouton
 _RESOURCE_PITCH = 31
-_HINT_PITCH = 22
+_HINT_PITCH = 21
 
 _KINGDOM_ZOOM = 3.0  # zoom de la caméra centrée sur un royaume
 
@@ -226,6 +228,9 @@ class UIManager:
         #  Suivi des victoires, sous la diplomatie
         self.victory_button = Button(x=0, y=0, width=200, height=26, text="Victoires (V)")
 
+        #  Personnages, sous les victoires
+        self.character_button = Button(x=0, y=0, width=200, height=26, text="Personnages (O)")
+
         #  Ville révoltée ou sur le point de l'être, sous les victoires ; masqué sinon
         self.unrest_button = Button(x=0, y=0, width=200, height=40)
 
@@ -265,6 +270,7 @@ class UIManager:
         self.diplomacy = DiplomacyDesk(self)
         self.disband = DisbandDesk(self)
         self.formation = FormationDesk(self)
+        self.characters = CharacterDesk(self)
         self.handoff = HandoffScreen()
         self.help_panel = HelpPanel()
         self.victory_panel = VictoryPanel()
@@ -318,6 +324,7 @@ class UIManager:
         self.close_construction_menu()
         self.inventory_panel.reset()
         self.diplomacy.reset()
+        self.characters.reset()
         self.victory_panel.close()
         self.help_panel.close()
         self.stats_screen.close()
@@ -364,6 +371,7 @@ class UIManager:
         self.research_panel.close()
         self.inventory_panel.reset()
         self.diplomacy.reset()
+        self.characters.reset()
         self.victory_panel.close()
         self.help_panel.close()
         self.marches.reset()
@@ -601,8 +609,11 @@ class UIManager:
 
         self.victory_button.rect.topright = sw - 12, self.diplomacy_button.rect.bottom + 6
 
-        self.stats_button.rect.topright = sw - 12, self.victory_button.rect.bottom + 6
-        above = self.stats_button if self.stats_available else self.victory_button
+        self.characters.panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
+        self.character_button.rect.topright = sw - 12, self.victory_button.rect.bottom + 6
+
+        self.stats_button.rect.topright = sw - 12, self.character_button.rect.bottom + 6
+        above = self.stats_button if self.stats_available else self.character_button
         self.unrest_button.rect.topright = sw - 12, above.rect.bottom + 6
 
         # Fin du tour, bas droite
@@ -670,6 +681,9 @@ class UIManager:
         self.diplomacy_button.update(below, dt)
         self.diplomacy.dialog.update(mouse_pos, dt)
         self.victory_button.update(below, dt)
+        self.character_button.set_text(self.characters.button_label())
+        self.character_button.primary = self.characters.has_proposals()
+        self.character_button.update(below, dt)
         self.stats_button.update(below, dt)
         self.unrest_button.update(below, dt)
 
@@ -700,6 +714,7 @@ class UIManager:
         cw = int(self._sidebar_cur_w)
         sw, sh = self.screen_width, self.screen_height
         screen.set_clip(self.map_area())
+        self.characters.draw_map(screen)
         self.marches.draw_map(screen)
         screen.set_clip(None)
         self.tutorial.draw_map(screen)
@@ -732,6 +747,7 @@ class UIManager:
         self.help_button.draw(screen)
         self.diplomacy_button.draw(screen)
         self.victory_button.draw(screen)
+        self.character_button.draw(screen)
         if self.stats_available:
             self.stats_button.draw(screen)
         self._draw_unrest_button(screen)
@@ -741,6 +757,9 @@ class UIManager:
         # Inventaire d'une ville, tant que le joueur la possède
         city = self.city_panel.city
         state = self.game_engine.state
+        if city is not None:
+            governor = state.roster.of_city(city.id)
+            self.city_panel.governor = None if governor is None else governor.name
         if city is not None and (city not in state.cities or city.owner != state.current_player):
             self.city_panel.close()
         self.city_panel.draw(screen, mouse_pos, self._draw_cost)
@@ -750,12 +769,15 @@ class UIManager:
         self.inventory_panel.draw(screen, self.game_engine.state, mouse_pos, self._draw_cost)
         self.diplomacy.panel.draw(screen, self.game_engine.state, mouse_pos)
         self.victory_panel.draw(screen, self.game_engine.state, mouse_pos)
+        self.characters.panel.draw(screen, self.game_engine, mouse_pos)
         self.help_panel.draw(screen, mouse_pos)
         self.tutorial.draw(screen)
 
         # Notifications, en haut de la carte, à gauche de l'indicateur de tour
+        bounds = (cw + 12, 12, self._turn_indicator_rect().left - 12, sh - gc.STATUS_H - 12)
+        taken = self.characters.draw_banner(screen, bounds)
         self.notifications.draw(screen, self.tutorial.message_bounds(
-            (cw + 12, 12, self._turn_indicator_rect().left - 12, sh - gc.STATUS_H - 12)
+            (bounds[0], bounds[1] + taken, *bounds[2:])
         ))
 
         if self.diplomacy.dialog.visible:
@@ -870,6 +892,7 @@ class UIManager:
             self.selected_unit,
             is_out_of_supply=lambda unit: self.renderer.is_out_of_supply(state, unit),
         )
+        sections += self.characters.tooltip(self.hovered_tile)
         sections += control_sections(state, self.hovered_tile, self.selected_unit)
         if self.selected_unit is not None and (
             self.hovered_tile.id in self.attackable_tiles
@@ -1388,6 +1411,10 @@ class UIManager:
             self._click_research_panel(mouse_pos)
             return "research_panel"
 
+        if self.characters.panel.contains(mouse_pos):
+            self.characters.click_panel(mouse_pos)
+            return "character_panel"
+
         if self.inventory_panel.contains(mouse_pos):
             self._click_inventory_panel(mouse_pos)
             return "inventory_panel"
@@ -1466,6 +1493,10 @@ class UIManager:
         if self.victory_button.is_clicked(mouse_pos):
             self.toggle_victory_panel()
             return "victory_panel"
+
+        if self.character_button.is_clicked(mouse_pos):
+            self.characters.toggle()
+            return "character_panel"
 
         if self.stats_available and self.stats_button.is_clicked(mouse_pos):
             self.open_stats()
@@ -1568,6 +1599,7 @@ class UIManager:
 
     def toggle_help_panel(self) -> None:
         """Ouvre l'aide à la place des autres panneaux, ou la ferme."""
+        self.characters.panel.close()
         self.victory_panel.close()
         self.diplomacy.panel.close()
         self.research_panel.close()
@@ -1598,6 +1630,7 @@ class UIManager:
 
     def open_diplomacy_panel(self) -> None:
         """Ouvre l'écran de diplomatie à la place des autres panneaux."""
+        self.characters.panel.close()
         self.victory_panel.close()
         self.help_panel.close()
         self.research_panel.close()
@@ -1610,6 +1643,7 @@ class UIManager:
 
     def toggle_inventory_panel(self) -> None:
         """Ouvre ou ferme les inventaires du royaume."""
+        self.characters.panel.close()
         self.victory_panel.close()
         self.help_panel.close()
         self.diplomacy.panel.close()
@@ -1622,8 +1656,11 @@ class UIManager:
 
     def close_panel(self) -> bool:
         """Ferme le panneau ouvert sur la carte ; False s'il n'y en a pas."""
+        if self.characters.stop_designating():
+            return True
         for panel in (self.research_panel, self.inventory_panel, self.city_panel,
-                      self.diplomacy.panel, self.victory_panel, self.help_panel):
+                      self.diplomacy.panel, self.victory_panel, self.help_panel,
+                      self.characters.panel):
             if panel.visible:
                 panel.close()
                 return True
@@ -1637,6 +1674,9 @@ class UIManager:
         if self.diplomacy.panel.visible:
             self.diplomacy.panel.scroll(notches)
             return True
+        if self.characters.panel.visible:
+            self.characters.panel.scroll(notches)
+            return True
         if self.help_panel.visible:
             self.help_panel.scroll(notches)
             return True
@@ -1644,6 +1684,7 @@ class UIManager:
 
     def toggle_research_panel(self) -> None:
         """Ouvre ou ferme l'arbre des technologies."""
+        self.characters.panel.close()
         self.victory_panel.close()
         self.help_panel.close()
         self.diplomacy.panel.close()
@@ -1664,6 +1705,9 @@ class UIManager:
                 self.mark_dirty()
         elif action == "appease":
             self._appease(city)
+        elif action == "governor":
+            self.city_panel.close()
+            self.characters.appoint_city(city)
         elif action is not None:
             _, resource, amount = action
             self.game_engine.set_reserve(city, resource, amount, player)
@@ -1752,7 +1796,7 @@ class UIManager:
         blocked = (self.research_panel.visible or self.inventory_panel.visible
                    or self.diplomacy.panel.visible or self.diplomacy.dialog.visible
                    or self.victory_panel.visible or self.help_panel.visible
-                   or self.stats_screen.visible)
+                   or self.characters.panel.visible or self.stats_screen.visible)
         if self.end_cover is not None and self.end_cover.collidepoint(mouse_pos):
             return True
         return blocked or self._is_over_fixed_ui(mouse_pos)
@@ -1760,7 +1804,8 @@ class UIManager:
     def big_panels(self) -> tuple:
         """Panneaux qui passent sur la carte et sur ses boutons, ouverts ou non."""
         return (self.research_panel, self.inventory_panel, self.city_panel, self.diplomacy.panel,
-                self.diplomacy.dialog, self.victory_panel, self.help_panel, self.stats_screen)
+                self.diplomacy.dialog, self.victory_panel, self.help_panel, self.stats_screen,
+                self.characters.panel)
 
     def is_covered(self, rect) -> bool:
         """Indique si un grand panneau ouvert ou une confirmation passe sur cette emprise."""
@@ -1787,6 +1832,8 @@ class UIManager:
         if self.diplomacy_button.rect.collidepoint(mouse_pos):
             return True
         if self.victory_button.rect.collidepoint(mouse_pos):
+            return True
+        if self.character_button.rect.collidepoint(mouse_pos):
             return True
         if self.stats_available and self.stats_button.rect.collidepoint(mouse_pos):
             return True

@@ -51,6 +51,7 @@ def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
         "T : recherche",
         "I : inventaires",
         "P/V : diplomatie, victoires",
+        "O : personnages",
         "F1 : mode Admin",
         "Échap : annuler, menu",
         "R : nouvelle carte",

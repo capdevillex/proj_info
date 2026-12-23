@@ -29,6 +29,7 @@ from ui.tooltip_content import TooltipSection
 from ui.ui_utils import compute_tile_size, tile_position
 from ui.view_mode import visible_tile_ids
 from world.selector import UnitSelector
+from world.unit import UnitType
 
 _WIDTH = 330
 _PAD = 12
@@ -63,7 +64,9 @@ class MarchDesk:
         self.cancel_button = Button(0, 0, 0, _BUTTON_H, "Annuler l'ordre (X)")
         self.resume_button = Button(0, 0, 0, _BUTTON_H, "Reprendre (G)", primary=True)
         self.phalanx_button = Button(0, 0, 0, _BUTTON_H, "Former une phalange")
+        self.leader_button = Button(0, 0, 0, _BUTTON_H, "Confier à un personnage")
         self._buttons = []  # ceux du panneau affiché, sauf celui de la phalange
+        self._led, self._followers = [], []  # unités sélectionnées menées, ou confiables
         self._soldiers = []  # sélection que ce dernier réunirait, vide quand il est caché
         self._sending = None  # ordre donné dont l'horaire n'est pas prêt : (unités, calcul, plan)
 
@@ -83,6 +86,7 @@ class MarchDesk:
         self._ui.renderer.framed_units = self._ui.renderer.march_tiles = frozenset()
         self.rect = pygame.Rect(0, 0, 0, 0)
         self._buttons, self._soldiers = [], []
+        self._led, self._followers = [], []
 
     # ---------- Sélection ----------
 
@@ -287,7 +291,10 @@ class MarchDesk:
         if not ordered and not self.selector.group:
             self.rect = pygame.Rect(0, 0, 0, 0)
             return
-        rows = bool(self._buttons) + bool(self._soldiers)
+        leaders = [self._ui.characters.leader_of(unit) for unit in group]
+        self._led = [unit for unit, leader in zip(group, leaders) if leader]
+        self._followers = group if all(u.unit_type is not UnitType.COLON for u in group) else []
+        rows = bool(self._buttons) + bool(self._soldiers) + bool(self._followers)
         height = 2 * _PAD + 3 * _LINE_H + 4 + (_BUTTON_H + 6) * rows
         self.rect = pygame.Rect(0, 0, _WIDTH, height)
         area = self._ui.map_area()
@@ -301,11 +308,25 @@ class MarchDesk:
             self.phalanx_button.muted = formation.refusal(self._soldiers) is not None
             self.phalanx_button.set_size(_WIDTH - 2 * _PAD, _BUTTON_H)
             self.phalanx_button.set_position(
-                self.rect.x + _PAD, self.rect.bottom - _PAD - _BUTTON_H - (_BUTTON_H + 6) * (rows - 1)
+                self.rect.x + _PAD,
+                self.rect.bottom - _PAD - _BUTTON_H - (_BUTTON_H + 6) * bool(self._buttons)
+            )
+        if self._followers:
+            self.leader_button.set_text(
+                "Reprendre au personnage" if self._led else "Confier à un personnage"
+            )
+            self.leader_button.set_size(_WIDTH - 2 * _PAD, _BUTTON_H)
+            self.leader_button.set_position(
+                self.rect.x + _PAD,
+                self.rect.bottom - _PAD - _BUTTON_H - (_BUTTON_H + 6) * (rows - 1)
             )
 
+    def _extra_buttons(self) -> list:
+        return [button for button, shown in ((self.phalanx_button, self._soldiers),
+                                             (self.leader_button, self._followers)) if shown]
+
     def update_buttons(self, mouse_pos, dt: float) -> None:
-        for button in (*self._buttons, *([self.phalanx_button] if self._soldiers else ())):
+        for button in (*self._buttons, *self._extra_buttons()):
             button.update(mouse_pos, dt)
 
     def click_panel(self, pos) -> None:
@@ -314,6 +335,12 @@ class MarchDesk:
             if button in self._buttons and button.is_clicked(pos):
                 action()
                 return
+        if self._followers and self.leader_button.is_clicked(pos):
+            if self._led:
+                self._ui.characters.take_back(self._led)
+            else:
+                self._ui.characters.appoint_group(self._followers)
+            return
         if self._soldiers and self.phalanx_button.is_clicked(pos):
             self._ui.formation.ask(self._soldiers)
             return
@@ -366,8 +393,11 @@ class MarchDesk:
             hint = "Clic gauche ailleurs : changer d'ordre"
         else:
             hint = _composition(units)
+        leader = self._ui.characters.leader_of(units[0])
+        if leader is not None:
+            hint = f"Mené par {leader.name}"
         draw_text(screen, hint, C_TEXT, max_width=width, midleft=(x, y + 2 * _LINE_H + 4))
-        for button in (*self._buttons, *([self.phalanx_button] if self._soldiers else ())):
+        for button in (*self._buttons, *self._extra_buttons()):
             button.draw(screen)
 
     # ---------- Carte ----------

@@ -461,6 +461,8 @@ def main():
                     ui_manager.toggle_diplomacy_panel()
                 if event.key == pygame.K_v:
                     ui_manager.toggle_victory_panel()
+                if event.key == pygame.K_o:
+                    ui_manager.characters.toggle()
                 if event.key == pygame.K_h:
                     ui_manager.toggle_help_panel()
                 if event.key == STATS_KEY:
@@ -540,6 +542,9 @@ def main():
                                 owner=placement_owner,
                             )
 
+                        elif ui_manager.characters.click_map(hovered_tile):
+                            pass
+
                         # Maj + clic, ou plusieurs unités sélectionnées
                         elif ui_manager.marches.click(hovered_tile):
                             pass
@@ -578,6 +583,8 @@ def main():
                     mouse_pos = event.pos
                     if ui_manager.is_mouse_over_ui(mouse_pos):
                         continue  # ne pas agir sur la tuile cachée sous l'interface
+                    if ui_manager.characters.stop_designating():
+                        continue
                     ui_manager.close_construction_menu()
                     hovered_tile = get_hovered_tile(game_map, camera, tile_size, mouse_pos)
 

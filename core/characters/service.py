@@ -18,6 +18,7 @@ from core.characters.model import (
     DEFENSE, EXPLORE, MISSIONS, PAUSE, PRESETS, Character, Roster, candidates, default_settings,
 )
 from world.construction import CONSTRUCTION_CLASSES
+from world.unit import UnitType
 
 EMERGENCIES = {"defend": "Tous en défense", "no_spend": "Plus aucune dépense"}
 _HELP = "help"
@@ -192,6 +193,8 @@ class Characters:
             return "Sélectionnez d'abord des unités"
         if any(u.owner != owner or u not in self.state.units for u in units):
             return "Seules vos unités lui obéissent"
+        if any(u.unit_type is UnitType.COLON for u in units):
+            return "Un colon ne se confie pas : il reste à vos ordres"
         if len(units) > character.group_size:
             return f"{character.name} mène {character.group_size} unités au plus"
         return None

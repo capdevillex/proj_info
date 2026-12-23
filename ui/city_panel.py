@@ -45,6 +45,7 @@ class CityPanel:
 
     def __init__(self):
         self.city = None
+        self.governor = None  # nom de son gouverneur
         self.rect = pygame.Rect((0, 0), _SIZE)
         self._title, self._text, self._small = HEADING, TEXT, TEXT  # voir ui/fonts.py
 
@@ -71,6 +72,9 @@ class CityPanel:
 
     def _close_rect(self) -> pygame.Rect:
         return pygame.Rect(self.rect.right - 36, self.rect.y + 12, 24, 24)
+
+    def governor_rect(self) -> pygame.Rect:
+        return pygame.Rect(self.rect.right - 246, self.rect.y + 12, 204, 24)
 
     def warehouse_rect(self) -> pygame.Rect:
         return pygame.Rect(self.rect.x + _PAD, self.rect.bottom - 58, _SIZE[0] - 2 * _PAD, 44)
@@ -102,9 +106,12 @@ class CityPanel:
         return network_of(self.city.state, self.city)
 
     def action_at(self, pos):
-        """Ce que demande un clic : ("reserve", ressource, quantité), "warehouse", "appease", "close" ou None."""
+        """Ce que demande un clic : ("reserve", ressource, quantité), "warehouse", "appease", "governor",
+        "close" ou None."""
         if self._close_rect().collidepoint(pos):
             return "close"
+        if self.governor_rect().collidepoint(pos):
+            return "governor"
         if self.warehouse_rect().collidepoint(pos):
             return "warehouse"
         appease = self.appease_rect()
@@ -139,6 +146,12 @@ class CityPanel:
             text = "Aucune ville reliée : matériaux non partagés"
         self._write(screen, self._small, text, C_TEXT_DIM, (x + _PAD, y + 57), "midleft")
         self._draw_close(screen, self._close_rect().collidepoint(mouse_pos))
+        box = self.governor_rect()
+        hovered = box.collidepoint(mouse_pos)
+        face, color = button_face(screen, box, float(hovered),
+                                  hovered and pygame.mouse.get_pressed()[0])
+        text = self.governor or "Nommer un gouverneur"
+        draw_text(screen, text, color, max_width=face.width - 8, center=face.center)
 
         for text, right in (("Stock", _STOCK_X), ("Par tour", _CHANGE_X)):
             self._write(screen, self._small, text, C_GOLD, (x + right, y + _HEAD_Y), "midright")
