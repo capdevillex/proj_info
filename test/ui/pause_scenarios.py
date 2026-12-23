@@ -11,18 +11,20 @@ import traceback
 # Prépare aussi l'environnement, dont un dossier temporaire de sauvegardes
 from ui_scenarios import SCREEN_SIZE, Game, _hotseat_game, _key, _mouse_event, _play, _tile_pos
 from guide_scenarios import SIZES, _FastClock, _held, _window
+from order_scenarios import _peaceful_game, _troop
 
 import pygame
 
+from core.persistence import serialize
 from core.saves import SaveFolder, SaveKind
 from core.systems.movement import Movement
-from ui import main
+from ui import main, march_desk
 from ui.animation import read_enabled
 from ui.audio import read_settings
 from ui.fonts import HEADING, text_width
 from ui.pause_menu import HOME, PauseMenu
 from ui.save_panel import LOAD, SAVE, SavePanel
-from ui.save_session import read_interval
+from ui.save_session import _played, read_interval
 from ui.scale import preference_path, read_scale
 from ui.start_screen import StartScreen
 
@@ -144,6 +146,159 @@ def escape_goes_one_step_at_a_time():
 
     _clear()
     table.play(frames())
+
+
+def escape_goes_through_everything():
+    """Geste, son, bilan, fin de partie, confirmation, panneau, menu, groupe : un pas par appui."""
+    table, game = Table(), Game()
+    troop = _troop(game, 3)
+    game.found_player_city()
+
+    def frames():
+        yield from table.wait()
+        ui, pause, state = table.ui, table.pause, table.state
+        stats, marches = ui.stats_screen, ui.marches
+        marches.select(troop)
+        here = 600, 300
+        yield [pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=here)]
+        yield [pygame.event.Event(pygame.MOUSEMOTION, pos=(660, 340))]
+        assert ui.map_mouse.box
+        yield from table.press(ESCAPE)
+        assert ui.map_mouse.box is None and marches.selector.group == troop and not pause.active
+        yield [pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=(660, 340))]
+        assert marches.selector.group == troop
+
+        city = state.get_cities_by_owner(0)[0]
+        panels = {pygame.K_t: ui.research_panel, pygame.K_i: ui.inventory_panel,
+                  pygame.K_p: ui.diplomacy.panel, pygame.K_h: ui.help_panel,
+                  pygame.K_DELETE: ui.diplomacy.dialog}
+        for key, panel in panels.items():
+            yield from table.press(key, pygame.K_F2)
+            assert panel.visible, key
+            yield from table.press(ESCAPE)  # le réglage du son, ouvert par-dessus
+            assert panel.visible
+            yield from table.press(ESCAPE)
+            assert not panel.visible and not pause.active and marches.selector.group == troop
+        ui.city_panel.open(city)
+        yield from table.press(ESCAPE)
+        assert not ui.city_panel.visible and not pause.active
+        yield _mouse_event(ui, 3, _tile_pos(ui, state.map.tiles[city.center_tile_id]))
+        yield from table.wait()
+        assert ui.menu_rect() is not None
+        yield from table.press(ESCAPE)
+        assert ui.menu_rect() is None and marches.selector.group == troop
+        yield from table.press(ESCAPE)
+        assert not marches.selector.chosen and not pause.active
+        yield from table.press(ESCAPE)
+        assert pause.visible
+        yield from table.press(ESCAPE)
+
+        # Fin de partie, puis bilan consulté pendant que la partie continue
+        state.winner, state.victory_type, state.victory_turn = 0, "wealth", state.turn
+        yield from table.press(pygame.K_b, pygame.K_F2)
+        assert stats.visible
+        yield from table.press(ESCAPE)
+        assert stats.visible
+        yield from table.press(ESCAPE)
+        assert not stats.visible and ui.game_engine.game_over_pending and not pause.active
+        yield from table.press(ESCAPE)
+        assert not ui.game_engine.game_over_pending and not pause.active
+        yield from table.press(pygame.K_b, ESCAPE)
+        assert not stats.visible and not pause.active
+        yield from table.press(ESCAPE, pygame.K_b)
+        yield from table.click(ui.stats_button.rect)
+        assert pause.visible and not stats.visible  # rien ne traverse le menu
+        yield from table.press(ESCAPE)
+        assert not pause.active and not stats.visible
+
+    _clear()
+    table.play(frames(), [game])
+
+
+def menu_ends_the_gesture_in_progress():
+    """Bouton encore enfoncé quand le menu s'ouvre : ni glissé ni rectangle au retour."""
+    table, game = Table(), Game()
+    _troop(game, 3)
+
+    def frames():
+        yield from table.wait()
+        ui, pause = table.ui, table.pause
+        for moved in (False, True):
+            yield [pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(600, 300))]
+            if moved:
+                yield [pygame.event.Event(pygame.MOUSEMOTION, pos=(660, 340))]
+                assert ui.map_mouse.active
+                pause.open()
+            else:
+                yield _key(ESCAPE)
+            yield []
+            assert pause.visible and not ui.map_mouse.active
+            yield [pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=(20, 20))]
+            yield from table.press(ESCAPE)
+            assert not pause.active
+            for pos in ((500, 200), (700, 400)):
+                yield [pygame.event.Event(pygame.MOUSEMOTION, pos=pos)]
+            assert not ui.map_mouse.active and not ui.marches.selector.chosen
+
+    _clear()
+    table.play(frames(), [game])
+
+
+def saves_hold_whole_marches():
+    """Automatique : après toutes les marches. Rapide, puis fermeture : l'ordre inachevé y est."""
+    table, game = Table(), _peaceful_game()
+    troop = _troop(game, 6)
+    original = march_desk.work
+
+    def lazy(job, seconds):
+        """Machine si lente qu'un ordre n'est prêt que si on l'exige."""
+        return original(job, seconds) if seconds == float("inf") else (False, None)
+
+    def order(goal):
+        march_desk.work = lazy
+        table.ui.marches.select(troop)
+        table.ui.marches.send(table.state.map.tiles[goal])
+        march_desk.work = original
+        assert table.ui.marches._sending is not None
+
+    def content(kind):
+        save = next(save for save in _saves().list() if save.kind is kind)
+        state = _saves().load(save).state
+        return state.turn, _played(serialize(state))
+
+    def frames():
+        yield from table.wait()
+        ui, state, session = table.ui, table.state, table.pause._session
+        far = sorted((t for t in game.free_land_tiles()),
+                     key=lambda t: -state.map.dist(troop[0].tile_id, t.id))
+        goals = [t.id for t in far
+                 if not ui.game_engine.orders.plan(troop[:1], t.id).error][:2]
+        order(goals[0])
+        yield from table.press(pygame.K_F5)
+        assert ui.marches._sending is None and len(state.orders) >= 5
+        assert content(SaveKind.QUICK) == (0, _played(serialize(state)))
+        assert session.lost_turns() is None
+        for turn in (1, 2):
+            before = [unit.tile_id for unit in troop]
+            yield from table.end_turn()
+            assert content(SaveKind.AUTO) == (turn, _played(serialize(state)))
+        assert [unit.tile_id for unit in troop] != before
+        assert ui.game_engine.disband_units(troop[:1], 0).units  # les horaires sont à refaire
+        yield from table.press(pygame.K_F5)
+        ui.renderer.clear_cache()
+        yield from table.wait(30)  # ils se refont d'eux-mêmes
+        assert session.lost_turns() is None  # et ce n'est pas jouer
+        order(goals[1])
+        yield [pygame.event.Event(pygame.QUIT)]
+
+    _clear()
+    try:
+        table.play(frames(), [game])
+    finally:
+        march_desk.work = original
+    left = _saves().load(_saves().latest()).state
+    assert left.orders and {o.goal for o in left.orders.values()} & {
+        o.goal for o in game.state.orders.values()}
 
 
 def paused_game_is_frozen():
@@ -548,6 +703,9 @@ SCENARIOS = {
     scenario.__name__: scenario
     for scenario in (
         escape_goes_one_step_at_a_time,
+        escape_goes_through_everything,
+        menu_ends_the_gesture_in_progress,
+        saves_hold_whole_marches,
         paused_game_is_frozen,
         save_with_a_name_then_load,
         leaving_asks_only_when_something_is_lost,

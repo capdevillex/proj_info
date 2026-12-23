@@ -29,7 +29,10 @@ def read_interval(path) -> int:
 
 def _played(data: dict) -> str:
     """Ce qui a été joué dans un état sérialisé, à comparer avec un autre."""
-    return json.dumps({key: value for key, value in data.items() if key not in _VIEW})
+    played = {key: value for key, value in data.items() if key not in _VIEW}
+    # Les horaires de marche se préparent d'eux-mêmes pendant le tour : seul l'ordre compte
+    played["orders"] = {unit: (order["goal"], order["halt"]) for unit, order in data["orders"].items()}
+    return json.dumps(played)
 
 
 class SaveSession:

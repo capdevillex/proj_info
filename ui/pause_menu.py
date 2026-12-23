@@ -70,6 +70,7 @@ class PauseMenu:
 
     def open(self) -> None:
         """Fige la partie et montre le menu."""
+        self._ui.map_mouse.cancel()  # le bouton de la souris sera relâché dans le menu
         self.visible, self._selected, self.message = True, 0, ""
         self._picture = None
         self.buttons[_SAVE].muted = self._ui.tutorial.active
@@ -107,6 +108,7 @@ class PauseMenu:
             HOME: ("Revenir à l'accueil ?", "Accueil"),
             QUIT: ("Quitter le jeu ?", "Quitter"),
         }.get(request, ("Charger cette sauvegarde ?", "Charger"))
+        ui.map_mouse.cancel()
         self._picture = None if not self.visible else self._picture
         self.dialog.ask(title, [(lost, C_TEXT)], label, lambda: self._grant(request), icon="danger")
 
@@ -166,6 +168,7 @@ class PauseMenu:
 
     def save_on_exit(self) -> None:
         """La fenêtre se ferme : garde ce qui serait perdu, si la sauvegarde automatique est active."""
+        self._ui.marches.settle()  # un ordre tout juste donné fait partie de la partie
         try:
             self._session.save_on_exit(savable=not self._ui.tutorial.active)
         except OSError as error:

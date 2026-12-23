@@ -96,7 +96,7 @@ class MapMouse:
 
     def cancel(self) -> None:
         """Abandonne le geste en cours ; le relâchement du bouton ne fera rien."""
-        if self.active:
+        if self._state != _IDLE:
             self._state = _OVER
         self._ui.camera.held = False
 
