@@ -20,6 +20,7 @@ from typing import Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Option
 from config import GameConfig as gc
 from core.ai.base_ai import BaseAI
 from core.ai.diplomat import BASIC, Diplomat
+from core.ai.formation import form_phalanxes, headcount
 from core.ai.local_economy import link_cities, recruit, upgrade_warehouses
 from core.ai.unrest import calm_revolt
 from core.placement import hop_distances, resource_level
@@ -28,6 +29,7 @@ from core.systems.combat import Combat
 from core.systems.control_zone import ControlZone
 from core.systems.movement import Movement
 from world.biome import Biome
+from world.city import extension_radius
 from world.resources import Resource
 from world.unit import UNIT_CLASS_MAP, UnitType
 
@@ -285,7 +287,7 @@ class BasicAI(BaseAI):
 
     def army_option(self) -> Optional[PurchaseOption]:
         """Recrutement, d'autant plus intéressant que l'armée est loin de la taille visée."""
-        missing = 1 - len(self.own_military()) / max(1, self.army_target())
+        missing = 1 - headcount(self.own_military()) / max(1, self.army_target())
         if missing <= 0:
             return None
         unit_type = self.choose_unit_type()
@@ -325,8 +327,9 @@ class BasicAI(BaseAI):
         """Annexion de la meilleure tuile découverte à la portée d'une ville."""
         owned = {t for city in self.state.cities for t in city.tile_ids if t in self.known}
         best, best_value = None, 0.0
+        radius = extension_radius(self.state, self.kingdom_id)
         for city in self.get_own_cities(self.state):
-            in_radius = hop_distances(self.state.map, [city.center_tile_id], gc.CITY_EXTENSION_RADIUS)
+            in_radius = hop_distances(self.state.map, [city.center_tile_id], radius)
             for tile_id in sorted(in_radius):
                 tile = self.state.map.tiles[tile_id]
                 if tile_id in owned or tile_id not in self.known or tile.is_water():
@@ -483,6 +486,7 @@ class BasicAI(BaseAI):
             if unit.unit_type == UnitType.COLON:
                 self.play_colon(unit)
 
+        self.form_phalanxes()
         garrisons = self.assign_garrisons()
         free_units = []
         for unit in self.own_military():
@@ -500,6 +504,12 @@ class BasicAI(BaseAI):
                 self.fight(unit)
             else:
                 self.return_home(unit)
+
+    def form_phalanxes(self) -> None:
+        """Resserre en phalange la garnison d'une ville dont l'ennemi approche."""
+        foes = [u for u in self.visible_enemies() if is_military(u)]
+        if form_phalanxes(self.engine, self.kingdom_id, self.own_military(), foes, guards_only=True):
+            self.observe()
 
     def visit_ruin(self, unit) -> bool:
         """Fouille une ruine connue qui est à portée ce tour-ci."""
@@ -611,7 +621,7 @@ class BasicAI(BaseAI):
         """Objectifs de marche : ennemis visibles, et villes connues si l'armée est assez grande."""
         targets = [u.tile_id for u in self.visible_enemies() if self.is_target(u)]
         group = max(1, round(MAX_ATTACK_GROUP * (1 - self.params["aggression"])))
-        if len(self.own_military()) >= group:
+        if headcount(self.own_military()) >= group:
             targets += self.enemy_city_centers()
         return targets
 

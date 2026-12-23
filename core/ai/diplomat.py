@@ -17,6 +17,7 @@ import math
 from typing import Dict, List, Optional, Tuple
 
 from config import GameConfig as gc
+from core.ai.formation import headcount
 from core.ai.tactics import power
 from core.relations import Proposal, Status, are_hostile
 from core.systems import diplomacy as rules
@@ -316,7 +317,9 @@ class Diplomat:
         return self.state.player_resources[self.kingdom_id]["gold"]
 
     def _army(self) -> int:
-        return sum(u.owner == self.kingdom_id and u.BASE_ATTACK > 0 for u in self.state.units)
+        return headcount(
+            u for u in self.state.units if u.owner == self.kingdom_id and u.BASE_ATTACK > 0
+        )
 
 
 class CityStateDiplomat(Diplomat):

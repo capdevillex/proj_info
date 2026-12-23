@@ -38,7 +38,7 @@ class Situation:
 
 # Passage en fin de partie : l'un de ces seuils de développement suffit
 LATE_GOLD_INCOME = 45
-LATE_TECHS = 8
+LATE_TECHS = 10
 # Une petite économie ne reste pas indéfiniment en phase d'expansion faute de place
 EARLY_MIN_CITIES = 2
 
@@ -66,6 +66,10 @@ EFFECT_VALUES = {
     "supply_range_bonus": 15,
     "movement_bonus": 40,
     "vision_bonus": 12,
+    "phalanx": 30,
+    "field_healing": 40,
+    "city_radius_bonus": 30,
+    "partner_vision": 8,
 }
 BRANCH_FACTORS = {
     Phase.EARLY: {"Économie": 1.5, "Militaire": 0.5, "Exploration": 1.0},

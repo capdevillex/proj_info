@@ -10,6 +10,7 @@ import math
 from collections import Counter
 from typing import Dict, List, Optional, Set
 
+from core.ai.formation import form_phalanxes, headcount
 from core.ai.local_economy import recruit
 from core.ai.recovery import needs_rest
 from core.ai.utility.economy import Economy, Purchase
@@ -19,7 +20,7 @@ from core.map_size import MapSize
 from core.systems.combat import Combat
 from core.systems.healing import healing_places
 from core.systems.movement import Movement
-from world.unit import UnitType
+from world.unit import Phalanx, UnitType
 
 THREAT_RADIUS = 6  # un rival armé à cette distance peut entrer dans la ville au tour suivant
 CITY_STATE_RADIUS = 2  # les cités-états ne sortent pas de chez elles
@@ -46,6 +47,16 @@ FIELD_SHARES = {
     UnitType.ARTILLERY: "artillery_share",
 }
 OBJECTIVE_BONUS = 1.0  # intérêt supplémentaire du défenseur d'une ville assiégée
+
+
+def _nimble(free: dict) -> list:
+    """Unités libres que l'on peut envoyer au loin : une phalange est trop lente, et trop précieuse."""
+    return [unit for unit in free.values() if unit.RANKS == 1]
+
+
+def _strength(units) -> float:
+    """Nombre de troupes en bonne santé que représentent ces unités."""
+    return sum(unit.RANKS * unit.hp / unit.BASE_HP for unit in units)
 
 
 class Military:
@@ -105,6 +116,7 @@ class Military:
         """Recrue la plus utile, ou None si l'armée suffit ou coûterait trop cher."""
         view, w, income = self.view, self.weights, self.economy.income
         army = view.army()
+        size = headcount(army)
         budget = w["army_share"] * income
         wanted = max(budget, w["scouts"] if income >= FIRST_SCOUT_INCOME else 0)
         if not self.rivals_met and not view.foreign_cities:
@@ -112,7 +124,7 @@ class Military:
                     and not self.threatened):
                 return None
             wanted = min(wanted, w["scouts"])
-        if len(army) >= min(wanted, MAX_ARMY[MapSize.of(view.state.map)]) or self.economy.upkeep() + 1 > income:
+        if size >= min(wanted, MAX_ARMY[MapSize.of(view.state.map)]) or self.economy.upkeep() + 1 > income:
             return None
         unit_type = self._wanted_type(army)
         if unit_type is None:
@@ -120,7 +132,7 @@ class Military:
         tile_id = self._muster_tile()
         if tile_id is None:
             return None
-        score = w["army_urgency"] * (1 - len(army) / wanted)
+        score = w["army_urgency"] * (1 - size / wanted)
         price = view.engine.unit_cost(unit_type)["gold"]
         return Purchase(score, price, lambda: self._enlist(unit_type, tile_id))
 
@@ -131,7 +143,7 @@ class Military:
         ennemis en vue (triangle d'acier).
         """
         guards = self.garrison_target()
-        field_army = len(army) - guards
+        field_army = headcount(army) - guards
 
         # On peut épargner l'or d'un tour à l'autre, mais un gisement peut manquer.
         def equipped(unit_type):
@@ -148,10 +160,13 @@ class Military:
         if foes:
             for unit_type in shares:
                 matchups = Combat.EFFECTIVENESS.get(unit_type, {})
-                shares[unit_type] *= sum(matchups.get(f.unit_type, 1.0) for f in foes) / len(foes)
+                shares[unit_type] *= (
+                    sum(f.RANKS * matchups.get(f.unit_type, 1.0) for f in foes) / headcount(foes)
+                )
         total = sum(shares.values())
         counts = Counter(u.unit_type for u in army)
-        counts[UnitType.SOLDIER] = max(0, counts[UnitType.SOLDIER] - guards)
+        soldiers = counts[UnitType.SOLDIER] + Phalanx.RANKS * counts[UnitType.PHALANX]
+        counts[UnitType.SOLDIER] = max(0, soldiers - guards)
         return max(
             (t for t in shares if equipped(t)),
             key=lambda t: (shares[t] / total * (field_army + 1) - counts[t], -t.value),
@@ -183,7 +198,8 @@ class Military:
         self._claimed: Set[int] = set()  # zones déjà confiées à un éclaireur
         self._combat_zone = self.view.hops(self.view.enemies, ENGAGE_RADIUS)
 
-        free = {u.id: u for u in self.view.army()}
+        army = self.view.army()
+        free = {u.id: u for u in army}
         self._engaged: List[object] = []  # unités qui ont frappé ce tour-ci
         for unit in list(free.values()):
             if self.capture(unit):
@@ -193,11 +209,21 @@ class Military:
             if self.strike(unit):
                 del free[unit.id]
                 self._engaged.append(unit)
+        self._form_phalanxes(army, free)
         self._recover(free)
         self._raids(free)
         self._ruins(free)
         self._scouts(free)
         self._campaign(free)
+
+    def _form_phalanxes(self, army: list, free: dict) -> None:
+        """Réunit les soldats qui n'ont pas frappé : ceux de réserve, et la garnison d'une ville menacée."""
+        soldiers = [u for u in army if u.id in free or u.tile_id in self.threatened]
+        gone = form_phalanxes(self.view.engine, self.view.kingdom_id, soldiers, self.view.armed_enemies())
+        for unit in gone:
+            free.pop(unit.id, None)
+        if gone:
+            self.view.refresh()
 
     def _garrisons(self, free: dict) -> None:
         """Garde les villes menacées, puis les déjà gardées (pas d'allers-retours), puis les plus peuplées."""
@@ -270,10 +296,11 @@ class Military:
         """Envoie l'unité la plus proche vers chaque ville vue sans défense."""
         view = self.view
         for center, memory in sorted(view.targets().items()):
-            if memory.defended or not free:
+            quick = _nimble(free)
+            if memory.defended or not quick:
                 continue
             field = view.field([center])
-            unit = min(free.values(), key=lambda u: (field.get(u.tile_id, math.inf), u.id))
+            unit = min(quick, key=lambda u: (field.get(u.tile_id, math.inf), u.id))
             distance = field.get(unit.tile_id, math.inf)
             if distance < math.inf and view.turns(distance) <= self.weights["raid_turns"]:
                 view.step(unit, field)
@@ -284,10 +311,11 @@ class Military:
         view = self.view
         sites = set(view.engine.known_ruins(view.kingdom_id, view.known))
         for _ in range(RUIN_PARTIES):
-            if not sites or not free:
+            quick = _nimble(free)
+            if not sites or not quick:
                 return
             field = view.field(sites)
-            unit = min(free.values(), key=lambda u: (field.get(u.tile_id, math.inf), u.id))
+            unit = min(quick, key=lambda u: (field.get(u.tile_id, math.inf), u.id))
             distance = field.get(unit.tile_id, math.inf)
             if distance == math.inf or view.turns(distance, unit.unit_type) > RUIN_TURNS:
                 return
@@ -313,7 +341,7 @@ class Military:
 
     def _scouts(self, free: dict) -> None:
         view, left = self.view, int(self.weights["scouts"])
-        volunteers = sorted(free.values(), key=lambda u: (-u.hp / u.BASE_HP, u.id))
+        volunteers = sorted(_nimble(free), key=lambda u: (-u.hp / u.BASE_HP, u.id))
         # Quand il n'y a plus rien d'accessible à découvrir, inutile d'interroger toute l'armée
         for unit in volunteers[:left + SPARE_SCOUTS]:
             if left <= 0 or unit.hp < SCOUT_MIN_HP * unit.BASE_HP:
@@ -365,17 +393,17 @@ class Military:
         zone = view.hops([center], SIEGE_RADIUS)
         owner = view.foreign_cities[center].owner
         defenders = [u for u in view.armed_enemies() if u.owner == owner and u.tile_id in zone]
-        required = self.weights["assault_ratio"] * (1 + sum(u.hp / u.BASE_HP for u in defenders))
+        required = self.weights["assault_ratio"] * (1 + _strength(defenders))
         if center in self.sieges:
             required /= 2  # un siège engagé se poursuit tant que le rapport de force tient
 
         group: List[object] = []
-        strength = sum(u.hp / u.BASE_HP for u in self._engaged if u.tile_id in zone)
+        strength = _strength(u for u in self._engaged if u.tile_id in zone)
         for unit in sorted(free.values(), key=lambda u: (field.get(u.tile_id, math.inf), u.id)):
             if unit.tile_id not in field:
                 break
             group.append(unit)
-            strength += unit.hp / unit.BASE_HP
+            strength += _strength([unit])
         if strength < required:
             self.sieges.discard(center)
             return

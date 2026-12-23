@@ -107,6 +107,7 @@ class WarMixin:
         self._returns.clear()  # les colons ont pu occuper ou libérer une place
 
         self.seize_cities()
+        self.form_phalanxes()
         garrisons = self.assign_garrisons()
         army = [u for u in self.own_military() if u.id not in garrisons]
         scouts = self.assign_scouts(army)
@@ -219,7 +220,7 @@ class WarMixin:
     def assign_scouts(self, army: list) -> Set[int]:
         """Unités envoyées en reconnaissance, tant qu'il reste des abords inconnus."""
         count = self.explorer_count(len(army))
-        healthy = [u for u in army if not self._is_worn(u) and not u.SIEGE]
+        healthy = [u for u in army if not self._is_worn(u) and not u.SIEGE and u.RANKS == 1]
         healthy.sort(key=lambda u: (not u.SCOUT, -u.MAX_DISTANCE, u.id))
         self._scouted = set()
         return {u.id for u in healthy[:count]}

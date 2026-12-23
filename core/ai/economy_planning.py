@@ -9,13 +9,15 @@ import math
 from typing import List, Optional, Set
 
 from config import GameConfig as gc
-from core.ai.local_economy import recruit
 from core.ai.basic_ai import COLON_TRAVEL_RESERVE, PurchaseOption, is_military
+from core.ai.formation import headcount
+from core.ai.local_economy import recruit
 from core.ai.strategy import Phase, choose_technology
 from core.ai.tactics import WORTH_UPKEEP_TURNS
 from core.placement import resource_level
 from core.systems.combat import Combat
 from world.biome import Biome
+from world.city import extension_radius
 from world.construction import University
 from world.technology import kingdom_effect
 from world.unit import UNIT_CLASS_MAP, UnitType
@@ -207,9 +209,10 @@ class EconomyMixin:
         tiles = self.state.map.tiles
         owned = {t for city in self.state.cities for t in city.tile_ids if t in self.known}
         best, best_yield = None, 0.0
+        radius = extension_radius(self.state, self.kingdom_id)
         for city in self.get_own_cities(self.state):
             for tile_id, distance in self._near(city.center_tile_id).items():
-                if distance > gc.CITY_EXTENSION_RADIUS or tile_id in owned or tile_id not in self.known:
+                if distance > radius or tile_id in owned or tile_id not in self.known:
                     continue
                 value = self.tile_yield(tiles[tile_id])
                 if value > best_yield and tiles[tile_id].neighbors & city.tile_ids:
@@ -227,8 +230,8 @@ class EconomyMixin:
         """Recrutement ; sans site de ville connu, un premier éclaireur passe avant le reste."""
         army = self.own_military()
         # Une unité blessée ne compte que pour ce qu'il en reste
-        missing = 1 - sum(u.hp / u.BASE_HP for u in army) / max(1, self.army_target())
-        if missing <= 0 or len(army) >= MAX_ARMY:
+        missing = 1 - sum(u.RANKS * u.hp / u.BASE_HP for u in army) / max(1, self.army_target())
+        if missing <= 0 or headcount(army) >= MAX_ARMY:
             return None
         unit_type = self.choose_unit_type()
         tile_id = self.muster_tile()
@@ -254,7 +257,8 @@ class EconomyMixin:
         """Recrue la plus rentable contre les ennemis vus, en gardant une armée équilibrée."""
         army = self.own_military()
         counts = {t: sum(u.unit_type == t for u in army) for t in RECRUITABLE}
-        if counts[UnitType.SOLDIER] < 1 + MELEE_SHARE * len(army) and self.engine.can_afford(
+        counts[UnitType.SOLDIER] += headcount(u for u in army if u.unit_type is UnitType.PHALANX)
+        if counts[UnitType.SOLDIER] < 1 + MELEE_SHARE * headcount(army) and self.engine.can_afford(
             self.kingdom_id, self.engine.unit_cost(UnitType.SOLDIER)
         ):
             return UnitType.SOLDIER

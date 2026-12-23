@@ -66,6 +66,7 @@ def best_strike(
         within: tuiles à portée d'une autre ; à fournir avec un cache quand le front est dense.
     """
     within = within or partial(Movement.get_tiles_in_range, state.map)
+    ranks = unit.RANKS  # chacun compte pour les troupes qu'il réunit, donc une phalange pour trois
     armed = [e for e in enemies.values() if e.BASE_ATTACK > 0]
     risks: Dict[int, float] = {}
     best = None
@@ -76,21 +77,21 @@ def best_strike(
             preview = Combat.preview_damage(state, double, enemy)
             dealt = min(1.0, preview["damage"] / max(1.0, enemy.hp))
             gain = dealt + (KILL_BONUS if dealt >= 1.0 else 0.0)
-            gain *= 1.0 if enemy.BASE_ATTACK > 0 else CIVILIAN_WORTH
+            gain *= enemy.RANKS if enemy.BASE_ATTACK > 0 else CIVILIAN_WORTH
             if bonus is not None:
                 gain += dealt * bonus(enemy)
             if unit.SPLASH_RADIUS:
                 gain += sum(
-                    min(1.0, damage / max(1.0, victim.hp))
+                    victim.RANKS * min(1.0, damage / max(1.0, victim.hp))
                     for victim, damage in Combat.compute_splash(state, double, enemy)
                     if victim is not enemy and enemies.get(victim.tile_id) is victim
                 )
-            score = gain - caution * preview["counter_damage"] / max(1.0, unit.hp)
+            score = gain - caution * ranks * preview["counter_damage"] / max(1.0, unit.hp)
             if score <= (best.score if best else 0.0):
                 continue  # l'exposition, coûteuse à calculer, ne peut qu'abaisser ce score
             if tile_id not in risks:
                 risks[tile_id] = exposure(state, double, armed, within)
-            score -= caution * risks[tile_id]
+            score -= caution * ranks * risks[tile_id]
             if score > (best.score if best else 0.0):
                 best = Strike(score, tile_id, target_id)
     return best

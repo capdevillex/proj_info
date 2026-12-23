@@ -11,7 +11,7 @@ import math
 from typing import Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from core.placement import hop_distances
-from core.relations import can_capture, friends_of
+from core.relations import can_capture, friends_of, partners_of
 from core.systems.control_zone import ControlZone
 from core.systems.movement import Movement
 from world.biome import Biome
@@ -90,6 +90,11 @@ class WorldView:
             visible |= self._ball(unit.tile_id, (2 if unit.SCOUT else 1) + self.vision_bonus)
         for city in self.cities:
             visible |= self._city_masks(city)[1]
+        if self.effect("partner_vision"):
+            partners = partners_of(state, me)
+            for city in state.cities:
+                if city.owner in partners:
+                    visible |= self._city_masks(city)[1]
         self.visible = visible
         if self.engine is not None:
             self.engine.observe_ruins(me, visible)

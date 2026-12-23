@@ -40,7 +40,8 @@ def worth(unit) -> float:
 
 def power(unit) -> float:
     """Puissance militaire d'une unité, réduite par ses blessures."""
-    return (unit.BASE_ATTACK + unit.BASE_DEFENSE) * unit.hp / unit.BASE_HP
+    troop = unit.MEMBER or unit  # une phalange vaut les soldats qu'elle réunit
+    return unit.RANKS * (troop.BASE_ATTACK + troop.BASE_DEFENSE) * unit.hp / unit.BASE_HP
 
 
 class Tactics:

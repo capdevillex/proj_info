@@ -153,7 +153,7 @@ class AdvancedAI(EconomyMixin, WarMixin, MarchMixin, BasicAI):
             self.visible = 0
             self._viewed_units.clear()
             self._viewed_cities.clear()
-            seen = self._newly_seen()
+            seen = self._newly_seen() | self.state.partner_vision(self.kingdom_id)
             self._turn_open = True
         self.visible |= seen
         self._learn(seen)

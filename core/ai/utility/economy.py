@@ -15,8 +15,10 @@ from core.ai.utility.foresight import UNKNOWN_YIELD, city_outlook, tile_yield
 from core.ai.utility.world_view import WorldView
 from core.map_size import MapSize
 from core.placement import resource_level
+from core.relations import partners_of
 from core.systems.research import Research
 from world.biome import Biome
+from world.city import extension_radius
 from world.construction import University
 from world.resources import Resource
 from world.technology import TECH_TREE, Technology
@@ -178,6 +180,12 @@ class Economy:
             "supply_range_bonus": w["military_tech"] * 0.1 * army,
             "movement_bonus": w["exploration_tech"] * (1 + 0.2 * cities),
             "vision_bonus": w["exploration_tech"] * 0.5,
+            "phalanx": w["military_tech"] * 0.1 * sum(u.unit_type == UnitType.SOLDIER for u in forces),
+            "field_healing": w["military_tech"] * 0.05 * army,
+            "city_radius_bonus": 0.5 * cities,
+            "partner_vision": w["exploration_tech"] * 0.5 * len(
+                partners_of(self.view.state, self.view.kingdom_id)
+            ),
         }
         return 0.05 + sum(values.get(key, 0) * amount for key, amount in tech.effects.items())
 
@@ -344,7 +352,7 @@ class Economy:
         """Tuiles découvertes qu'une ville peut annexer."""
         if city.id not in self._annexable:
             view = self.view
-            near = view.near(city.center_tile_id, gc.CITY_EXTENSION_RADIUS)
+            near = view.near(city.center_tile_id, extension_radius(view.state, view.kingdom_id))
             self._annexable[city.id] = [
                 t for t in sorted(near)
                 if t not in self._taken and t in view.known and not view.tiles[t].is_water()
