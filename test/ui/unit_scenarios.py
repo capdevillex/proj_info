@@ -226,6 +226,25 @@ def blockades_are_drawn_and_explained():
     assert "Route maritime vers Large" in tooltip(west)
 
 
+def the_fullest_tooltip_fits_every_window():
+    """Ville portuaire bloquée, gardée par un blessé : l'infobulle passe en deux colonnes."""
+    game = Game()
+    state, ui = game.state, game.ui
+    state.use_ti = state.use_fow = False
+    west, _, _ = _blockaded_strait(game)
+    guard = game.engine.spawn_unit(UnitType.SOLDIER, west.id, 0)
+    guard.hp, guard.has_moved, guard.has_attacked, guard.has_fought = 20, True, True, True
+    ui.hovered_tile = west
+    for size in SIZES:
+        screen = pygame.Surface(size)
+        ui.update_positions(*size)
+        ui.tooltip.update(("tile", west.id), 1)
+        ui.tooltip.update(("tile", west.id), 1)
+        ui.draw(screen, UnitType.SOLDIER, (300, 200))
+        width, height = ui.tooltip._surface.get_size()
+        assert width <= size[0] and height <= size[1], (size, width, height)
+
+
 def hidden_blockades_do_not_betray_the_ship():
     """Le navire caché n'est ni nommé, ni montré : la carte est la même où qu'il soit."""
     game = Game()
@@ -255,6 +274,7 @@ SCENARIOS = {
         wounded_units_are_healed,
         port_tells_boats_about_repairs,
         blockades_are_drawn_and_explained,
+        the_fullest_tooltip_fits_every_window,
         hidden_blockades_do_not_betray_the_ship,
     )
 }
