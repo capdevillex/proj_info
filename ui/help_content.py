@@ -99,8 +99,12 @@ _TEXTS = {
         "elle ; survolez-la pour les voir.",
         "Un royaume qui a une ville produit {base_science} de science par tour. Une université en "
         "ajoute {university_science}, pour {university_upkeep} or par tour, tant qu'il reste de l'or.",
-        "Sans recherche en cours, la science du tour est perdue. Changer de recherche garde les "
-        "points acquis.",
+        "Cliquer une technologie verrouillée la met en file, après ses prérequis. Maj + clic, ou le "
+        "bouton « + » d'une carte, ajoute à la fin de la file. Les numéros donnent l'ordre ; "
+        "survolez une carte pour l'avancer, la reculer ou la retirer.",
+        "À la fin d'une recherche, la suivante démarre seule et reçoit la science en trop. Sans "
+        "recherche en cours, la science du tour est perdue. Changer de recherche garde les points "
+        "acquis.",
     ),
     "Combat": (
         "Unité sélectionnée, clic gauche sur une cible rouge. L'infobulle annonce l'issue.",

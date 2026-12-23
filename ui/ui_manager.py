@@ -55,6 +55,7 @@ from ui.palette import (
 )
 from ui.renderer import RenderPipeline, UNIT_SPRITES
 from ui.research_panel import (
+    CardAction,
     ResearchPanel,
     estimated_turns,
     remaining_science,
@@ -448,9 +449,11 @@ class UIManager:
         for kingdom_id, tech_id in self.game_engine.last_completed_research:
             if kingdom_id == state.current_player:
                 tech = TECH_TREE[tech_id]
-                self.notifications.push(
-                    f"Technologie acquise : {tech.name} ({tech.description})", "success"
-                )
+                text = f"Technologie acquise : {tech.name} ({tech.description})"
+                following = TECH_TREE.get(state.get_kingdom(kingdom_id).current_research)
+                if following is not None:
+                    text += f". Recherche suivante : {following.name}"
+                self.notifications.push(text, "success")
 
     def notify_events(self) -> None:
         """Annonce les événements du dernier round que le joueur subit ou peut voir."""
@@ -703,7 +706,8 @@ class UIManager:
             return ("menu", self._context_menu_tile.id, entry[0].text)
         tech_id = self.research_panel.tech_at(mouse_pos)
         if tech_id is not None:
-            return ("tech", tech_id)
+            kingdom = self.game_engine.state.get_kingdom(self.game_engine.state.current_player)
+            return ("tech", tech_id, self.research_panel.action_at(kingdom, mouse_pos))
         zone = self.inventory_panel.zone_at(mouse_pos)
         if zone is not None:
             return ("inventory", zone)
@@ -743,7 +747,8 @@ class UIManager:
         tech_id = self.research_panel.tech_at(mouse_pos)
         if tech_id is not None:
             kingdom = state.get_kingdom(state.current_player)
-            return [technology_section(state, kingdom, TECH_TREE[tech_id])]
+            action = self.research_panel.action_at(kingdom, mouse_pos)
+            return [technology_section(state, kingdom, TECH_TREE[tech_id], action)]
         if self.inventory_panel.contains(mouse_pos):
             return self.inventory_panel.tooltip(mouse_pos)
         if self.diplomacy.panel.contains(mouse_pos):
@@ -1139,6 +1144,9 @@ class UIManager:
 
         icon = draw_glyph(screen, "science", C_BLUE_ACC, 2, midleft=(left, face.y + 13))
         draw_text(screen, "Recherche (T)", C_TEXT, midleft=(icon.right + 5, face.y + 12))
+        if kingdom.research_queue:
+            draw_text(screen, f"+{len(kingdom.research_queue)}", C_TEXT_DIM,
+                      midright=(right, face.y + 12))
         if tech is None:
             draw_text(screen, name, color, max_width=right - left, midleft=(left, face.y + 38))
             return
@@ -1442,17 +1450,29 @@ class UIManager:
             self._center_on_tile(args[0].center_tile_id, max(_KINGDOM_ZOOM, self.camera.zoom))
 
     def _click_research_panel(self, mouse_pos) -> None:
-        """Lance la recherche cliquée si elle est disponible, ou ferme le panneau."""
+        """Lance ou met en file la recherche cliquée, agit sur la file, ou ferme le panneau."""
         if self.research_panel.scroll_at(mouse_pos):
             return
         if self.research_panel.is_on_close_button(mouse_pos):
             self.research_panel.close()
             return
         tech_id = self.research_panel.tech_at(mouse_pos)
-        if tech_id is not None:
-            # Le moteur refuse les technologies acquises ou verrouillées
-            if self.game_engine.start_research(self.game_engine.state.current_player, tech_id):
-                self.cancel_end_turn_confirmation()
+        if tech_id is None:
+            return
+        engine, player = self.game_engine, self.game_engine.state.current_player
+        action = self.research_panel.action_at(engine.state.get_kingdom(player), mouse_pos)
+        if action is CardAction.REMOVE:
+            changed = engine.unqueue_research(player, tech_id)
+        elif action in (CardAction.EARLIER, CardAction.LATER):
+            changed = engine.move_research(player, tech_id, 1 if action is CardAction.LATER else -1)
+        elif action is CardAction.ADD or pygame.key.get_mods() & pygame.KMOD_SHIFT:
+            changed = engine.queue_research(player, tech_id)
+        else:
+            # Le moteur refuse de lancer une technologie verrouillée : elle rejoint la file
+            changed = (engine.start_research(player, tech_id)
+                       or engine.queue_research(player, tech_id))
+        if changed:
+            self.cancel_end_turn_confirmation()
 
     def _handle_admin_click(self, mouse_pos) -> bool:
         """Traite un clic sur les boutons du mode Admin, True si l'un d'eux est touché."""

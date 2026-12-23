@@ -17,6 +17,7 @@ def _saved_game(tmp_path):
     engine = GameEngine(state)
     engine.spawn_unit(UnitType.SOLDIER, 0, owner=1)
     engine.refresh_discovery(1)
+    engine.queue_research(0, "armures")
     path = tmp_path / "partie.json"
     save_game(state, str(path))
     return path
@@ -31,6 +32,7 @@ def test_round_trip(tmp_path):
     state = _load(_saved_game(tmp_path))
     assert [k.is_city_state for k in state.kingdoms] == [False, False, True]
     assert state.kingdom_discovered == {1: 0b11}
+    assert (state.kingdoms[0].current_research, state.kingdoms[0].research_queue) == ("forge", ["armures"])
 
 
 def test_old_save_without_new_fields(tmp_path):
@@ -38,9 +40,10 @@ def test_old_save_without_new_fields(tmp_path):
     data = json.loads(path.read_text(encoding="utf-8"))
     del data["kingdom_discovered"]
     for kingdom in data["kingdoms"]:
-        del kingdom["is_city_state"]
+        del kingdom["is_city_state"], kingdom["research_queue"]
     path.write_text(json.dumps(data), encoding="utf-8")
 
     state = _load(path)
     assert not any(k.is_city_state for k in state.kingdoms)
     assert state.kingdom_discovered == {}
+    assert state.kingdoms[0].current_research == "forge" and state.kingdoms[0].research_queue == []

@@ -1413,15 +1413,15 @@ def _card_center(game, tech_id):
 
 
 def research_panel_starts_available_research():
-    """Un clic lance une technologie disponible, et aucune autre."""
+    """Un clic lance une technologie disponible ; verrouillée, elle attend ses prérequis."""
     game = Game()
     kingdom = game.state.kingdoms[0]
     assert game.click(game.ui.research_button.rect.center) == "research_panel"
     assert game.ui.research_panel.visible
-    assert game.click(_card_center(game, "armures")) == "research_panel"
-    assert kingdom.current_research is None
     game.click(_card_center(game, "forge"))
-    assert kingdom.current_research == "forge"
+    assert kingdom.current_research == "forge" and not kingdom.research_queue
+    assert game.click(_card_center(game, "armures")) == "research_panel"
+    assert kingdom.current_research == "forge" and kingdom.research_queue == ["armures"]
     game.draw()
     game.hover(_card_center(game, "tactique"))
     assert game.ui.tooltip.visible

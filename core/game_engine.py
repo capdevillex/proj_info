@@ -795,6 +795,21 @@ class GameEngine:
         kingdom = self.state.get_kingdom(kingdom_id)
         return kingdom is not None and self.research.start(kingdom, tech_id)
 
+    def queue_research(self, kingdom_id: int, tech_id: str) -> bool:
+        """Ajoute une technologie et ses prérequis manquants à la fin de la file de recherches."""
+        kingdom = self.state.get_kingdom(kingdom_id)
+        return kingdom is not None and self.research.enqueue(kingdom, tech_id)
+
+    def unqueue_research(self, kingdom_id: int, tech_id: str) -> bool:
+        """Retire de la file une technologie et celles qui en dépendent."""
+        kingdom = self.state.get_kingdom(kingdom_id)
+        return kingdom is not None and self.research.dequeue(kingdom, tech_id)
+
+    def move_research(self, kingdom_id: int, tech_id: str, step: int) -> bool:
+        """Avance (-1) ou recule (1) une technologie dans la file ; voir Research.move_error()."""
+        kingdom = self.state.get_kingdom(kingdom_id)
+        return kingdom is not None and self.research.move(kingdom, tech_id, step)
+
     def setup_city_states(self, count: int) -> List[Kingdom]:
         """Crée des cités-états : royaumes IA dont l'unique ville est déjà fondée et gardée.
 

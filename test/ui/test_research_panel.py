@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from ui.research_panel import (
+    CardAction,
     TechState,
     highlighted_links,
     tree_layout,
@@ -93,3 +94,23 @@ def test_tooltip_of_a_locked_technology(kingdom):
     assert "Requiert Armures (à acquérir)" in lines
     # Écriture (30) + Armures (250) + Tactique (2200) - 12 points acquis, à 2 par tour
     assert "Avec ses prérequis : 1234 tours" in lines
+    assert "Cliquer pour l'ajouter à la file, après Armures" in lines
+
+
+def test_queued_technology_tells_its_rank_and_its_buttons(kingdom):
+    state = SimpleNamespace(
+        cities=[SimpleNamespace(owner=0, get_constructions=lambda map_: [])],
+        kingdoms=[kingdom], player_resources={0: {"gold": 5}}, map=None,
+    )
+    kingdom.research_queue = ["armures", "tactique"]
+    tactics, armour = TECH_TREE["tactique"], TECH_TREE["armures"]
+    assert tech_state(kingdom, tactics) is TechState.QUEUED
+
+    def lines(tech, action=None):
+        return [text for text, _ in technology_section(state, kingdom, tech, action).lines]
+
+    # Écriture : 18 points à 2 par tour ; Armures : 250 points à 2,5 par tour
+    assert "Rang 2, coût 250 : acquise dans 109 tours" in lines(armour)
+    assert lines(armour, CardAction.REMOVE) == ["Retirer de la file, avec Tactique"]
+    assert lines(tactics, CardAction.EARLIER) == ["Tactique requiert Armures"]
+    assert lines(tactics, CardAction.LATER) == ["Elle est déjà la dernière"]

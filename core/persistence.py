@@ -122,6 +122,7 @@ def serialize(state: GameState) -> dict:
                 "researched": sorted(k.researched),
                 "current_research": k.current_research,
                 "research_progress": k.research_progress,
+                "research_queue": k.research_queue,
                 "is_city_state": k.is_city_state,
             }
             for k in state.kingdoms
@@ -249,6 +250,7 @@ def load_game(path: str) -> GameState:
             researched=set(k.get("researched", ())),
             current_research=k.get("current_research"),
             research_progress=k.get("research_progress", 0.0),
+            research_queue=list(k.get("research_queue", ())),
             is_city_state=k.get("is_city_state", False),
         )
         for k in data["kingdoms"]

@@ -124,3 +124,85 @@ class TestEconomicEffects:
     def test_get_effect(self, kingdom):
         kingdom.researched.add("monnaie")
         assert Research.get_effect(kingdom, "city_gold_bonus", 0) == 2
+
+
+class TestQueue:
+    @staticmethod
+    def _finish(state, kingdom):
+        """Termine la recherche en cours, avec 3 points de trop."""
+        science = Research.science_per_turn(state, 0)
+        kingdom.research_progress = TECH_TREE[kingdom.current_research].cost + 3 - science
+        return Research.update(state)
+
+    def test_locked_technology_brings_its_prerequisites_in_order(self, kingdom):
+        assert Research.enqueue(kingdom, "logistique")
+        plan = Research.plan(kingdom)
+        assert plan == ["cartographie", "equitation", "outillage", "monnaie", "logistique"]
+        assert (kingdom.current_research, kingdom.research_queue) == (plan[0], plan[1:])
+
+    def test_only_what_is_missing_is_added(self, kingdom):
+        kingdom.researched.add("cartographie")
+        Research.enqueue(kingdom, "monnaie")
+        Research.enqueue(kingdom, "logistique")
+        assert Research.plan(kingdom) == ["outillage", "monnaie", "equitation", "logistique"]
+        assert not Research.enqueue(kingdom, "monnaie")
+        assert not Research.enqueue(kingdom, "cartographie")
+        assert not Research.enqueue(kingdom, "inconnue")
+
+    def test_next_one_starts_alone_with_the_surplus(self, state, kingdom):
+        Research.enqueue(kingdom, "armures")
+        assert self._finish(state, kingdom) == [(0, "forge")]
+        assert (kingdom.current_research, kingdom.research_queue) == ("armures", [])
+        assert kingdom.research_progress == 3
+        Research.update(state)
+        assert kingdom.research_progress == 3 + BASE_SCIENCE  # aucun tour de science perdu
+
+    def test_simple_click_replaces_without_a_queue_and_goes_first_with_one(self, kingdom):
+        Research.start(kingdom, "forge")
+        Research.start(kingdom, "agriculture")
+        assert Research.plan(kingdom) == ["agriculture"]
+        Research.enqueue(kingdom, "irrigation")
+        Research.start(kingdom, "outillage")
+        assert Research.plan(kingdom) == ["outillage", "agriculture", "irrigation"]
+        assert not Research.start(kingdom, "irrigation")
+
+    def test_removing_takes_what_depends_on_it(self, kingdom):
+        Research.enqueue(kingdom, "logistique")
+        Research.enqueue(kingdom, "forge")
+        assert Research.dependents(kingdom, "outillage") == ["monnaie", "logistique"]
+        assert Research.dequeue(kingdom, "outillage")
+        assert Research.plan(kingdom) == ["cartographie", "equitation", "forge"]
+        Research.dequeue(kingdom, "cartographie")
+        assert (kingdom.current_research, kingdom.research_queue) == ("forge", [])
+        Research.dequeue(kingdom, "forge")
+        assert kingdom.current_research is None and not Research.dequeue(kingdom, "forge")
+
+    def test_moves_respect_prerequisites(self, kingdom):
+        Research.enqueue(kingdom, "armures")
+        Research.enqueue(kingdom, "agriculture")
+        assert "Forge" in Research.move_error(kingdom, "armures", -1)
+        assert not Research.move(kingdom, "forge", 1)
+        assert not Research.move(kingdom, "forge", -1)
+        assert not Research.move(kingdom, "agriculture", 1)
+        assert Research.move(kingdom, "agriculture", -1)
+        assert Research.move(kingdom, "agriculture", -1)
+        assert Research.plan(kingdom) == ["agriculture", "forge", "armures"]
+
+    def test_schedule_is_what_happens(self, state, kingdom):
+        build(state, 1, University)
+        state.player_resources = {0: {"gold": 50}}
+        kingdom.research_progress = 7
+        Research.enqueue(kingdom, "philosophie")
+        Research.enqueue(kingdom, "agriculture")
+        Research.enqueue(kingdom, "astronomie")
+        expected, done = Research.schedule(state, kingdom), {}
+        for turn in range(1, 2000):
+            done.update({tech_id: turn for _, tech_id in Research.update(state)})
+            if kingdom.current_research is None:
+                break
+        assert done == expected and len(done) == 8
+
+    def test_schedule_without_science(self, state, kingdom):
+        state.cities = []
+        Research.enqueue(kingdom, "monnaie")
+        assert Research.schedule(state, kingdom) == {"outillage": None, "monnaie": None}

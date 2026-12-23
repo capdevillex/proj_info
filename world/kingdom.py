@@ -30,6 +30,7 @@ class Kingdom:
     researched: Set[str] = field(default_factory=set)
     current_research: Optional[str] = None
     research_progress: float = 0.0  # science accumulée vers la prochaine technologie
+    research_queue: List[str] = field(default_factory=list)  # suite de la recherche en cours, dans l'ordre
 
     def __repr__(self) -> str:
         kind = "IA" if self.is_ai else "Humain"

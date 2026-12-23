@@ -49,6 +49,9 @@ Depuis l'accueil (**P**) ou le menu pause : volumes, son, animations, taille de 
 - **F2**, ou le haut-parleur en bas à droite, ouvre le réglage du son : volume de la musique et des sons. **M** coupe ou rétablit tout. Le jeu mémorise ces choix.
 - **H**, ou le bouton « ? » en bas à droite, ouvre l'aide : commandes, déplacements, villes, bâtiments, réserves, recherche, unités, combat, intendance, diplomatie et victoires. Ses chiffres sont ceux du jeu.
 - **T** ouvre l’arbre des technologies. Survolez une carte pour voir les prérequis et les recherches qu’elle débloque.
+  - Un clic lance une technologie disponible. Un clic sur une technologie verrouillée la met en file, après ses prérequis manquants ; **Maj + clic**, ou le bouton « + » d'une carte, ajoute à la fin de la file.
+  - Chaque carte de la file porte son numéro d'ordre et sa durée estimée. Au survol, ses boutons l'avancent, la reculent ou la retirent, avec ce qui en dépend.
+  - La recherche suivante démarre seule et reçoit la science en trop. Un royaume termine une technologie par tour au plus.
 
 La barre latérale affiche le stock et la capacité de collecte du bois, de la pierre et du fer.
 Les prix des unités incluent désormais des matériaux. Une quantité rouge signale une ressource insuffisante.
