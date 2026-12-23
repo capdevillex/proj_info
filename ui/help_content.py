@@ -201,7 +201,8 @@ _TEXTS = {
         "carte (Échap) puis y revenir, ou continuer à jouer (Entrée). Touche B : le bilan, avec "
         "les courbes de tous les royaumes et les moments marquants, d'où l'écran de fin se rouvre.",
         "Après {event_grace}, des événements peuvent survenir : âge d'or, famine, "
-        "révolte, tempête ou incendie. Aucun ne détruit un royaume à lui seul.",
+        "révolte, tempête ou incendie. Aucun ne détruit un royaume à lui seul. Ils se voient sur la "
+        "carte ; sans animations (F6), une pastille les signale.",
         "Une révolte s'annonce un tour avant. Elle coûte un habitant, puis l'or et les matériaux de "
         "la ville pendant {revolt_turns}. Payer l'évite ou y met fin : {appease_base} or par tour "
         "évité, plus 1 or tous les {appease_inhabitants}. Une ville pauvre n'en vaut pas la peine.",

@@ -142,7 +142,7 @@ Depuis l'accueil (**P**) ou le menu pause : volumes, son, animations, minicarte,
 
 ## Affichage et recherche
 
-- **F6** coupe ou rétablit les animations des unités. Le jeu mémorise le choix.
+- **F6** coupe ou rétablit les animations des unités et les effets des événements, remplacés par une pastille fixe. Le jeu mémorise le choix.
 - **F7** fait défiler les échelles 100 %, 150 %, 200 % et 300 %. Le jeu mémorise le choix.
 - **F8** rétablit l’échelle automatique selon la hauteur du bureau.
 - **F2**, ou le haut-parleur en bas à droite, ouvre le réglage du son : volume de la musique et des sons. **M** coupe ou rétablit tout. Le jeu mémorise ces choix.
@@ -259,6 +259,12 @@ Un écran plein donne le résultat, le type de victoire, le classement des royau
 - Elle fait perdre un habitant (jamais le dernier), puis l'or et les matériaux que produit la ville pendant 3 tours.
 - Payer pendant l'alerte l'évite ; payer ensuite y met fin sur-le-champ. Le prix est de 6 or par tour de révolte évité, plus 1 or tous les 2 habitants. Il est proche de la perte moyenne : comparez-le à la perte affichée avant de payer.
 - Le bouton « Apaiser » est dans le panneau de la ville et dans le menu du clic droit. Les IA paient quand la perte dépasse le prix.
+
+## Événements sur la carte
+
+Chaque événement annoncé se voit aussi sur la carte, là où votre royaume peut le voir : la tempête assombrit sa zone, avec pluie et foudre ; la forêt incendiée flambe avant de laisser la plaine. Les événements qui durent marquent vos villes jusqu'à leur fin : fourche et grommellements avant une révolte, pancartes et torches pendant (visibles aussi chez un voisin que vous observez), terres ternies et épis fanés en famine, couronne et scintillements pendant un âge d'or. Un effet bref qui a lieu hors de l'écran attend que vous y alliez, jusqu'à la fin de votre tour ; la caméra ne bouge pas. Sans animations (**F6**), une pastille fixe les signale.
+
+`python tools/demo_events.py` ouvre une partie où les touches **1** à **6** déclenchent les événements et **0** les termine.
 
 ## Diplomatie
 
