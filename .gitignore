@@ -13,3 +13,4 @@
 *.gz
 *.toc
 /audio/music/*.ogg
+/.venv/

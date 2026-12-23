@@ -8,7 +8,20 @@ Idée : jeu 4X (xplore, xpand, xterminate, xploit)
 
 IHM avec pygame-ce
 
-Lancer le jeu avec `python run_project.py`.
+## Installation
+
+Le jeu est testé avec Python 3.11. À la racine du projet, créez un environnement virtuel, activez-le et installez les dépendances :
+
+```
+python -m venv .venv
+.venv\Scripts\activate           # Windows
+source .venv/bin/activate        # Linux et macOS
+python -m pip install -r requirements.txt
+```
+
+Lancez ensuite le jeu avec `python run_project.py`, et les tests avec `python -m pytest`.
+
+Le jeu utilise pygame-ce, qui s'importe sous le même nom que pygame : n'installez pas les deux dans le même environnement.
 
 ## Tutoriel
 
