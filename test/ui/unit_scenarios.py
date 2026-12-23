@@ -12,7 +12,9 @@ from ui_scenarios import Game, _animate, _key, _mouse_event, _play, _tile_pos
 import pygame
 
 from ui.scale import logical_size
+from ui.tooltip_content import unit_section
 from ui.view_mode import ViewMode
+from world.construction import Port
 from world.kingdom import Kingdom
 from world.unit import UnitType
 
@@ -127,6 +129,52 @@ def disbanded_unit_says_goodbye():
     assert not animator.active
 
 
+def wounded_units_are_healed():
+    """L'infobulle annonce les soins ou ce qui les empêche ; le chiffre s'élève à la fin du tour."""
+    game = Game()
+    state, ui = game.state, game.ui
+    city, soldier = _soldier_at_home(game)
+    city.stock.update(food=50, gold=50)
+    tile = state.map.tiles[city.center_tile_id]
+    ui.hovered_tile = tile
+    tooltip = lambda: _texts(ui._tooltip_sections(_tile_pos(ui, tile)))
+    assert "Soins" not in tooltip()
+    soldier.hp = 40
+    assert "Soins : +15 PV en fin de tour" in tooltip(), tooltip()
+    soldier.has_fought = True
+    assert "Pas de soins : elle a combattu ce tour-ci" in tooltip()
+    soldier.has_fought = False
+    away = game.engine.spawn_unit(UnitType.SOLDIER, next(
+        t.id for t in game.free_land_tiles() if t.id not in city.tile_ids), 0)
+    away.hp = 40
+    animator = game.renderer.animator
+    animator.clear()
+    game.engine.end_turn()
+    assert (soldier.hp, away.hp) == (55, 40)
+    assert [e.image for e in animator.effects if e.image.startswith("!+")] == ["!+15"]
+    _animate(game)
+    assert not animator.active
+
+
+def port_tells_boats_about_repairs():
+    """Un navire abîmé lit où se faire réparer, puis ce que le port lui rendra."""
+    game = Game()
+    state, ui = game.state, game.ui
+    city = game.found_player_city()
+    city.stock.update(food=50, gold=50)
+    tiles = state.map.tiles
+    coast = next(t for t in tiles.values() if not t.is_water()
+                 and any(tiles[n].is_water() for n in t.neighbors))
+    sea = next(tiles[n] for n in sorted(coast.neighbors) if tiles[n].is_water())
+    city.tile_ids.add(coast.id)
+    boat = game.engine.spawn_unit(UnitType.BOAT, sea.id, 0)
+    boat.hp = 60
+    section = lambda: _texts([unit_section(state, boat)])
+    assert "Réparations : sur l'eau, contre un de vos ports" in section(), section()
+    coast.constructions.append(Port(coast))
+    assert "Réparations : +18 PV en fin de tour" in section()
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -134,6 +182,8 @@ SCENARIOS = {
         disbanding_says_what_it_costs,
         disbanding_a_group_fits_every_window,
         disbanded_unit_says_goodbye,
+        wounded_units_are_healed,
+        port_tells_boats_about_repairs,
     )
 }
 

@@ -90,6 +90,12 @@ Partitions, crédits, licences et façon de refaire les fichiers : [audio/README
 - Sur votre territoire, une unité indemne rend la moitié de ses matériaux, une blessée moins ; ailleurs, rien. L'or du recrutement est toujours perdu.
 - Une unité qui a déjà agi ce tour-ci, ou qui touche un ennemi, ne peut pas être renvoyée. Sans ville, le dernier colon non plus.
 
+## Soins et réparations
+
+- En fin de tour, une unité terrestre ou aérienne blessée récupère 15 % de ses PV sur le territoire d'une de vos villes ou de celles d'un allié. Un navire fait de même sur l'eau qui touche un port.
+- Pas de soins pour une unité qui a donné ou reçu un coup dans le tour, si la ville n'a plus de nourriture, ou si le royaume n'a pas pu payer son entretien. Une garnison attaquée à chaque tour ne récupère donc rien.
+- L'infobulle d'un blessé annonce les PV à venir, ou ce qui les empêche. Les PV rendus s'affichent en vert au-dessus de l'unité.
+
 ## Économie
 
 - Un clic droit sur une tuile ouvre le menu de ce qu'on peut y faire (construire, gérer la ville, recruter, annexer), même si une unité s'y trouve. On ne recrute pas sur une tuile occupée. Déplacer et attaquer se font au clic gauche, qui demande confirmation si l'attaque déclare une guerre.

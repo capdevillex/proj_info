@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from config import GameConfig as gc
 from core.relations import are_hostile
 from core.systems.combat import Combat
+from core.systems.healing import is_boat, planned_healing
 from core.systems.movement import Movement
 from core.systems.networks import network_of
 from core.systems.sea_routes import has_port, sea_reach, sea_routes_from
@@ -140,6 +141,19 @@ def _sea_link_lines(state, tile) -> list[Line]:
     return [(f"Aucun autre port à {gc.SEA_ROUTE_RANGE} tuiles d'eau au plus", C_TEXT_DIM)]
 
 
+def _healing_lines(state, unit) -> list[Line]:
+    """PV qu'une unité blessée va récupérer, ou ce qui l'en empêche."""
+    if unit.hp >= unit.BASE_HP:
+        return []
+    word = "Réparations" if is_boat(unit) else "Soins"
+    plan = planned_healing(state, unit)
+    if plan.refusal is None:
+        return [(f"{word} : +{_number(plan.amount)} PV en fin de tour, sans combat", C_GREEN)]
+    if plan.sheltered:
+        return [(f"Pas de {word.lower()} : {plan.refusal}", C_GOLD)]
+    return [(f"{word} : {plan.refusal}", C_TEXT_DIM)]
+
+
 def unit_section(
     state, unit, mode: ViewMode = ViewMode.PLAYER, out_of_supply: bool = False
 ) -> TooltipSection:
@@ -164,6 +178,7 @@ def unit_section(
         ),
     ]
     if can_control(mode, unit.owner, state.current_player):
+        lines += _healing_lines(state, unit)
         without_supply = getattr(unit, "turns_without_supply", 0)
         if without_supply:
             lines.append((f"Sans ravitaillement : {_turns(without_supply)}", C_RED))

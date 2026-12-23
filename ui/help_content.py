@@ -125,6 +125,9 @@ _TEXTS = {
         "négatif, mais des troupes impayées perdent jusqu'à {unpaid} de leur vie par tour.",
         "Démobiliser (Suppr, ou clic droit) supprime l'entretien d'une unité qui n'a pas agi et ne touche "
         "aucun ennemi. Chez vous, elle rend {disband_share} de ses matériaux, moins si elle est blessée.",
+        "Une unité blessée récupère {healing} de sa vie en fin de tour chez vous ou chez un allié ; un "
+        "navire, contre un port. Pas si elle a combattu, si la ville n'a plus de nourriture ou si "
+        "l'entretien reste impayé.",
     ),
     "Diplomatie": (
         "Touche P. Les grands royaumes commencent en guerre ; la paix se négocie après {war_turns}, "
