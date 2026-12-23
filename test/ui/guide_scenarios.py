@@ -103,6 +103,8 @@ def help_figures_follow_the_configuration():
     assert "8765" in after and "8765" not in before
     assert "4321" in after or "4 321" in after
     assert "{" not in "".join(p.title for p in help_pages(None))
+    # La mer se traverse : le coût d'une tuile d'eau et qui y passe son tour
+    assert "eau 2" in before and "archer et artillerie" in before and "50 % de sa force" in before
 
 
 class _FastClock:

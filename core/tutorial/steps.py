@@ -56,7 +56,7 @@ STEPS = (
     Step(
         "deplacement", "En marche",
         "Les tuiles bleues sont à sa portée. Un colon avance de {colon_move} par tour : il porte "
-        "la tente. Il passe partout, même sur l'eau, en poussant de petits cris.",
+        "la tente. Comme toute troupe il traverse l'eau, mais en poussant de petits cris.",
         goals=(("moved", "Clic gauche sur une tuile bleue"),),
         need="colon", target="walk",
         praise="Un petit pas pour lui…", brief=True,

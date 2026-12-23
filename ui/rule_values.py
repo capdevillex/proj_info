@@ -16,6 +16,7 @@ from core.tutorial.stage import (
     PLAYER, SISTER_NAME, capital, city_state, suggested_building, suggested_technology,
 )
 from ui.labels import biome_label, resource_label, unit_label
+from world.biome import Biome
 from world.construction import CONSTRUCTION_CLASSES, Port, Road, University
 from world.technology import TECH_TREE
 from world.unit import UNIT_CLASS_MAP, UnitType
@@ -76,8 +77,18 @@ def _terrain_costs() -> str:
     costs = sorted(Movement.TERRAIN_COSTS.items(), key=lambda item: item[1])
     return ", ".join(
         f"{biome_label(biome).lower()} {decimal(cost)}" for biome, cost in costs
-        if biome.name not in ("BLANK", "WATER")
+        if biome.name != "BLANK"
     )
+
+
+def _slow_sailors() -> str:
+    """Troupes qu'une seule tuile d'eau occupe tout un tour (un colon n'en fait jamais plus)."""
+    names = [
+        f"{unit_label(unit).lower()}" for unit in RECRUITS
+        if UNIT_CLASS_MAP[unit].EMBARKS and not UNIT_CLASS_MAP[unit].WATER_AFFINITY
+        and UNIT_CLASS_MAP[unit].MAX_DISTANCE <= Movement.TERRAIN_COSTS[Biome.WATER]
+    ]
+    return " et ".join(names)
 
 
 def _terrain_defense() -> str:
@@ -94,6 +105,8 @@ def rule_values(wealth_goal: int = None) -> dict:
         # Déplacements
         "colon_move": count(UNIT_CLASS_MAP[UnitType.COLON].MAX_DISTANCE, "tuile"),
         "terrain_costs": _terrain_costs(),
+        "water_cost": count(Movement.TERRAIN_COSTS[Biome.WATER], "point"),
+        "slow_sailors": _slow_sailors(),
         "road_divisor": decimal(Movement.ROAD_COST_DIVISOR),
         # Villes
         "city_spacing": count(gc.CITY_MIN_SPACING, "tuile"),
@@ -132,6 +145,7 @@ def rule_values(wealth_goal: int = None) -> dict:
         "triangle": _triangle(),
         "strengths": _strengths(),
         "counter": percent(Combat.COUNTER_DAMAGE_RATIO),
+        "embarked": percent(Combat.EMBARKED_ATTACK[Biome.WATER]),
         "splash": percent(Combat.SPLASH_DAMAGE_RATIO),
         "fort_cut": percent(1 - Combat.FORT_DAMAGE_MODIFIER),
         "terrain_defense": _terrain_defense(),

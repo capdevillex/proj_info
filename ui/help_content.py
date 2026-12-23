@@ -50,6 +50,8 @@ _TEXTS = {
         "Clic gauche sur une unité, puis sur une tuile bleue. Une unité agit une fois par tour ; "
         "pâle, elle a déjà agi.",
         "Coût d'entrée par terrain : {terrain_costs}. Une route le divise par {road_divisor}.",
+        "Toute troupe traverse l'eau, sans port ni bateau, à {water_cost} par tuile. Y passent "
+        "tout leur tour : {slow_sailors}.",
         "Zone de contrôle : en guerre, une unité armée arrête l'ennemi qui entre sur une tuile "
         "voisine. Il repart au tour suivant. La terre et l'eau ne se contrôlent pas l'une l'autre.",
         "Un fort fait de même, sans garnison, et interdit en plus de longer son enceinte. Il faut "
@@ -95,6 +97,7 @@ _TEXTS = {
         "Le défenseur riposte à {counter} s'il est à portée. Un blessé frappe moins fort.",
         "Défense selon le terrain : {terrain_defense}. Un fort réduit les dégâts de {fort_cut}, "
         "sauf ceux de l'artillerie, qui blesse aussi les voisins de sa cible ({splash}).",
+        "Sur l'eau, une troupe attaque et riposte à {embarked} de sa force, sauf un bateau.",
         "Attaquer un royaume en paix lui déclare la guerre, après confirmation.",
     ),
     "Intendance": (
