@@ -19,6 +19,7 @@ import os
 import pstats
 import random
 import statistics
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -215,7 +216,7 @@ class Bench:
     def after_action(self, zoom):
         """Image qui suit une action du joueur : une unité bouge et les caches sont vidés."""
         self.look(zoom)
-        own = [u for u in self.state.units if u.owner == self.state.current_player]
+        own = [u for u in self.state.units if u.owner == self.state.current_player] or self.state.units
 
         def step(i):
             unit = own[i % len(own)]
@@ -317,7 +318,10 @@ def run(
 
 def main() -> None:
     if os.environ.get("PYTHONHASHSEED") != "0":  # sinon l'ordre des ensembles change la partie
-        os.execve(sys.executable, [sys.executable, *sys.argv], {**os.environ, "PYTHONHASHSEED": "0"})
+        # Pas os.execve : sous Windows il rend la main aussitôt, et les mesures se perdent
+        sys.exit(subprocess.run(
+            [sys.executable, *sys.argv], env={**os.environ, "PYTHONHASHSEED": "0"}
+        ).returncode)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--turns", type=int, default=70)
