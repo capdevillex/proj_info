@@ -92,7 +92,9 @@ class EventEffects:
 
     def calm(self, state, city) -> None:
         """Petite fin d'une révolte apaisée."""
-        self.scenes = [s for s in self.scenes if s.city_id != city.id]
+        self.scenes = [
+            s for s in self.scenes if s.city_id != city.id or s.kind not in (REVOLT, UNREST)
+        ]
         self.scenes.append(Scene(
             REVOLT, "outro", city.owner, city.center_tile_id, (city.center_tile_id,),
             city_id=city.id,
@@ -213,7 +215,8 @@ class EventEffects:
         for scene, _, visible in self._frame:
             if scene.tile_id in visible:
                 x, y = brush.center(scene.tile_id)
-                brush.draw(event_art.badge(scene.kind), f"badge_{scene.kind}", x - 11, y - 6)
+                side = 11 if scene.phase == "instant" else -11  # deux marques ne se couvrent pas
+                brush.draw(event_art.badge(scene.kind), f"badge_{scene.kind}", x + side, y - 6)
 
     def _paint(self, layer: str) -> None:
         brush = self.brush

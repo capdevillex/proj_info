@@ -49,7 +49,8 @@ class Brush:
         self.time = 0.0  # horloge des boucles
 
     def forget(self) -> None:
-        """Oublie les ombres préparées, qui dépendent de la carte."""
+        """Oublie les images préparées, qui dépendent de la carte."""
+        self._cache.clear()
         self._shades.clear()
 
     def shade(self, tiles, color: tuple, strength: float) -> None:

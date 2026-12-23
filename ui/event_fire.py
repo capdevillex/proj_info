@@ -51,13 +51,13 @@ class _Forest:
     """La forêt perdue d'une tuile, peinte à son premier besoin puis noircie par paliers."""
 
     def __init__(self):
-        self._key = None
+        self._key = self._ids = None
         self._steps = []
         self._origin = (0, 0)
 
     def draw(self, brush, tile_id: int, char: float, alpha: float) -> None:
         key = (id(brush.world.ids), tile_id)
-        if key != self._key:
+        if key != self._key or self._ids is not brush.world.ids:
             image, self._origin = brush.world.patch(tile_id, Biome.FOREST)
             self._plant(brush, tile_id, image)
             self._steps = [image]
@@ -66,7 +66,7 @@ class _Forest:
                 burnt.fill((shade, shade * 3 // 4, shade * 2 // 3),
                            special_flags=pygame.BLEND_RGB_MULT)
                 self._steps.append(burnt)
-            self._key = key
+            self._key, self._ids = key, brush.world.ids
         step = min(3, int(char * 4))
         brush.draw(self._steps[step], ("forest", key, step), *self._origin, alpha, "topleft")
 
