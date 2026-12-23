@@ -30,6 +30,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from core.game_state import GameState, TurnPhase
+from core.characters.model import Roster
 from core.history import History
 from core import memory
 from core.memory import Memory
@@ -145,6 +146,8 @@ def serialize(state: GameState) -> dict:
         "active_events": [asdict(event) for event in state.active_events],
         # Courbes et moments marquants
         "history": state.history.serialize(),
+        # Personnages
+        "characters": state.roster.serialize(),
         # Ordres de marche, par unité
         "orders": {str(uid): order.serialize() for uid, order in state.orders.items()},
         # Relations entre royaumes
@@ -338,6 +341,9 @@ def load_game(path: str) -> GameState:
         int(uid): MarchOrder.deserialize(order) for uid, order in data.get("orders", {}).items()
         if int(uid) in units
     }
+
+    # Personnages ; une sauvegarde plus ancienne n'en a pas
+    state.roster = Roster.deserialize(data.get("characters"))
 
     # Trésor des royaumes, vide : il est la somme des inventaires restaurés ensuite
     state.player_resources = {int(kid): {} for kid in data["resources"]}

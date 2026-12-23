@@ -99,6 +99,10 @@ def heal_units(state, unpaid: Collection[int] = ()) -> List[Tuple[object, float]
         if key not in places:
             places[key] = healing_places(state, *key)
         amount = planned_healing(state, unit, places[key]).amount
+        roster = getattr(state, "roster", None)  # un général médecin soigne mieux
+        if amount > 0 and roster:
+            extra = unit.BASE_HP * roster.unit_bonus(unit, "healing")
+            amount = min(unit.BASE_HP - unit.hp, amount + extra)
         if amount > 0:
             unit.hp += amount
             healed.append((unit, amount))

@@ -158,8 +158,13 @@ class Combat:
         attack_factor = kingdom_effect(state, attacker.owner, "attack_bonus", 1.0)
         if attacker.unit_type == UnitType.BOAT:
             attack_factor += kingdom_effect(state, attacker.owner, "naval_attack_bonus")
+        defense_factor = kingdom_effect(state, defender.owner, "defense_bonus", 1.0)
+        roster = getattr(state, "roster", None)  # bonus des généraux
+        if roster:
+            attack_factor += roster.unit_bonus(attacker, "attack")
+            defense_factor += roster.unit_bonus(defender, "defense")
         attack *= attack_factor
-        defense *= kingdom_effect(state, defender.owner, "defense_bonus", 1.0)
+        defense *= defense_factor
 
         # Modificateur de type (triangle d'or (non))
         type_modifier = Combat.EFFECTIVENESS.get(attacker.unit_type, {}).get(defender.unit_type, 1.0)

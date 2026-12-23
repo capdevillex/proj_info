@@ -219,6 +219,9 @@ class City:
         for key, (name, rss) in BUILDING_TECH_BONUSES.items():
             self.production[rss] += built.count(name) * self._tech_effect(key)
         self.production["gold"] += self._tech_effect("city_gold_bonus")
+        roster = getattr(self.state, "roster", None)  # bonus du gouverneur
+        for rss, amount in (roster.city_bonus(self) if roster else {}).items():
+            self.production[rss] += amount
 
         extra_inhabitants = self.population - 1
         self.production["gold"] += extra_inhabitants // gc.CITY_INHABITANTS_PER_TAX_GOLD

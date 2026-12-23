@@ -3,6 +3,7 @@ from enum import Enum, auto
 from typing import Dict, List, Optional, Set, Tuple
 
 from config import GameConfig as gc
+from core.characters.model import Roster
 from core.history import History
 from core import memory
 from core.relations import DiplomacyState, partners_of
@@ -98,6 +99,9 @@ class GameState(TreasuryHolder):
         # Liaisons maritimes coupées : ports -> royaumes prévenus (voir core/systems/blockade.py)
         self.blockades = {}
 
+        # Personnages : gouverneurs, généraux et explorateurs (voir core/characters/)
+        self.roster = Roster()
+
         # Ordres de marche : {identifiant d'unité: MarchOrder}, voir core/systems/orders.py
         self.orders: dict = {}
 
@@ -181,7 +185,9 @@ class GameState(TreasuryHolder):
         """Bitmask vu par une unité, élargi d'un anneau de tuiles par point de "vision_bonus"."""
         mask = unit.get_visibility_mask(self.map)
         ring = mask  # dernières tuiles ajoutées : les seules dont les voisines restent à voir
-        for _ in range(int(kingdom_effect(self, unit.owner, "vision_bonus"))):
+        rings = kingdom_effect(self, unit.owner, "vision_bonus")
+        rings += self.roster.unit_bonus(unit, "vision")
+        for _ in range(int(rings)):
             reached = mask
             while ring:
                 lowest = ring & -ring

@@ -111,7 +111,9 @@ class Logistics:
                 continue
 
             unit.turns_without_supply += 1
-            if unit.turns_without_supply > Logistics.GRACE_TURNS:
+            roster = getattr(state, "roster", None)  # vivres qu'ajoute un chef
+            grace = Logistics.GRACE_TURNS + (roster.unit_bonus(unit, "grace") if roster else 0)
+            if unit.turns_without_supply > grace:
                 unit.hp -= unit.BASE_HP * Logistics.ATTRITION_RATIO
                 if unit.hp <= 0:
                     dead.append(unit)

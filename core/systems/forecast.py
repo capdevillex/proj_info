@@ -33,7 +33,9 @@ def gold_change(state, owner: int) -> float:
     produced = sum(city.production.get("gold", 0) for city in state.get_cities_by_owner(owner))
     if state.diplomacy.relations:
         produced += diplomatic_income(state, owner)
-    return produced - Economy.upkeep_by_kingdom(state).get(owner, 0)
+    roster = getattr(state, "roster", None)
+    salaries = roster.salaries(owner) if roster else 0
+    return produced - Economy.upkeep_by_kingdom(state).get(owner, 0) - salaries
 
 
 @dataclass(frozen=True)

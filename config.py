@@ -196,6 +196,26 @@ class GameConfig:
     EVENT_STORM_DAMAGE_RATIO = 0.25  # part des PV maximums perdue
     EVENT_STORM_MIN_HP = 1  # une tempête ne tue pas
 
+    # Personnages (voir core/characters/) : gouverneurs, généraux et explorateurs
+    CHARACTER_BASE_PRICE = 15  # or pour recruter le plus modeste
+    CHARACTER_STAR_PRICE = 10  # or par étoile de capacité ou de réactivité en plus
+    CHARACTER_CANDIDATES = 6  # proposés à la fois, deux par affinité
+    CHARACTER_PERIOD = 10  # tours avant que de nouveaux candidats se présentent
+    CHARACTER_GROUP_BASE = 2  # unités menées : base + pas x capacité, soit 4, 6 ou 8
+    CHARACTER_GROUP_STEP = 2
+    CHARACTER_ALERT_BASE = 2  # distance d'alerte : base + pas x réactivité, soit 4, 6 ou 8 tuiles
+    CHARACTER_ALERT_STEP = 2
+    CHARACTER_TURN_XP = 10  # par tour où il agit
+    CHARACTER_KILL_XP = 10  # par unité ennemie abattue par son groupe
+    CHARACTER_OFF_AFFINITY_XP = 0.5  # part gagnée à un poste qui n'est pas son affinité
+    CHARACTER_LEVELS = (80, 200, 400)  # expérience des niveaux 1, 2 et 3 d'un domaine
+    CHARACTER_DEATH_CAPTURE = 0.3  # mort d'un gouverneur dont la ville est prise
+    CHARACTER_DEATH_DEFEAT = 0.35  # mort d'un chef dont le groupe est détruit
+    CHARACTER_HELP_RANGE = 12  # tuiles : un général répond à un gouverneur menacé
+    CHARACTER_PEACE_TURNS = 5  # tours de calme avant qu'un général ne renvoie des unités
+    CHARACTER_EXPLORE_SUPPLY = 3  # tours loin du ravitaillement d'un explorateur préréglé
+    CHARACTER_REPORTS = 30  # lignes de compte rendu gardées
+
     # Placement initial des royaumes
     # Taille minimale, en tuiles, de la masse terrestre de départ. Assez grande pour que des
     # royaumes partagent un continent : sur des îles séparées, il n'y a ni guerre ni Domination.
