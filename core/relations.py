@@ -70,7 +70,7 @@ class Proposal:
     gold: int = 0  # or que donne l'expéditeur
     resource: str = ""  # échange : matériau concerné
     selling: bool = False  # échange : l'expéditeur donne le matériau et reçoit l'or
-    price: int = 0  # échange : or du lot, fixé à l'envoi ; 0 pour le prix de référence
+    price: int = 0  # échange, carte : or demandé, fixé à l'envoi
 
 
 def _pair(a: int, b: int) -> Tuple[int, int]:

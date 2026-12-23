@@ -38,13 +38,14 @@ from config import GameConfig as gc
 from core.history import WAR
 from core.map_size import MapSize
 from core.relations import ALLIED, Proposal, Status, are_allied, are_hostile, status_of
-from core.systems import market
+from core.systems import intel, market
 from core.systems.movement import Movement
 from core.systems.networks import Network, city_networks
 from core.systems.victory import Victory
 from world.technology import TECH_TREE
 
 PEACE, ALLIANCE, TRADE, EXCHANGE = "peace", "alliance", "trade", "exchange"
+MAP = "map"  # l'expéditeur achète la carte du destinataire
 
 
 class Reply(NamedTuple):
@@ -340,7 +341,25 @@ def _exchange_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
     return None
 
 
-_TERMS = {PEACE: _peace_error, ALLIANCE: _alliance_error, TRADE: _trade_error, EXCHANGE: _exchange_error}
+def intel_price(state, proposal: Proposal) -> int:
+    """Or demandé pour une carte : celui de l'offre envoyée, sinon le prix du jour."""
+    return proposal.price or intel.map_price(state, proposal.sender, proposal.receiver)
+
+
+def _intel_error(state, a: int, b: int, proposal: Proposal) -> Optional[str]:
+    if status_of(state, a, b) is Status.WAR:
+        return "Il faut d'abord faire la paix"
+    if error := intel.map_error(state, a, b):
+        return error
+    price = intel_price(state, proposal)
+    return f"Il faut {price} or" if state.player_resources[a]["gold"] < price else None
+
+
+_INTEL = (MAP,)
+_TERMS = {
+    PEACE: _peace_error, ALLIANCE: _alliance_error, TRADE: _trade_error, EXCHANGE: _exchange_error,
+    MAP: _intel_error,
+}
 
 
 def _seller_network(state, kingdom_id: int, resource: str) -> Optional[Network]:
@@ -504,6 +523,8 @@ class Diplomacy:
         a, b = proposal.sender, proposal.receiver
         if proposal.kind == EXCHANGE:
             proposal.price = exchange_price(self.state, proposal)
+        elif proposal.kind in _INTEL:
+            proposal.price = intel_price(self.state, proposal)
         self._introduce(b, a)
         if b in self.state.human_ids:
             self._data.proposals.append(proposal)
@@ -574,6 +595,8 @@ class Diplomacy:
                 if not is_city_state(state, kingdom_id):
                     self._transfer_gold(kingdom_id, None, gc.TRADE_OPENING_GOLD)
             self._announce(TRADE, a, b, f"Accord commercial entre {names}", "success")
+        elif proposal.kind == MAP:
+            self._sell_map(proposal)
         else:
             self._exchange(proposal)
 
@@ -600,6 +623,16 @@ class Diplomacy:
         if self.on_event is not None:
             self.on_event(EXCHANGE, a, b)
         self.tell(a, f"Échange accepté par {name_of(state, b)}", "success")
+
+    def _sell_map(self, proposal: Proposal) -> None:
+        a, b, state = proposal.sender, proposal.receiver, self.state
+        gained = intel.new_tiles(state, a, b)
+        self._transfer_gold(a, b, intel_price(state, proposal))
+        self._engine.reveal(a, gained)
+        self.tell(a, f"Carte de {name_of(state, b)} : {gained.bit_count()} tuiles nouvelles", "success")
+        self.tell(b, f"{name_of(state, a)} a votre carte", "info")
+        if self.on_event is not None:
+            self.on_event(MAP, a, b)
 
     # ---------- Cités-états ----------
 

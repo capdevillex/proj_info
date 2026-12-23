@@ -9,7 +9,8 @@ from typing import List, NamedTuple, Optional, Tuple
 from config import GameConfig as gc
 from core.relations import ALLIED, Proposal, Status, are_hostile, status_of
 from core.systems import diplomacy as rules
-from core.systems.diplomacy import ALLIANCE, EXCHANGE, PEACE, TRADE
+from core.systems import intel
+from core.systems.diplomacy import ALLIANCE, EXCHANGE, MAP, PEACE, TRADE
 from ui.labels import resource_label
 from ui.rule_values import count
 from ui.palette import C_BLUE_ACC, C_GOLD, C_GREEN, C_RED, C_TEXT, C_TEXT_DIM
@@ -196,6 +197,18 @@ def exchanges(state, player: int, other: int) -> List[Action]:
     return result
 
 
+def intel_offers(state, player: int, other: int) -> List[Action]:
+    """Achat de sa carte ; aucun en guerre."""
+    if are_hostile(state, player, other):
+        return []
+    proposal = Proposal(MAP, player, other)
+    text = "Sa carte"  # rien à vendre : le prix n'a pas de sens
+    if not intel.map_error(state, player, other):
+        text += f" : {rules.intel_price(state, proposal)} or"
+    effect = "Découvrir les tuiles qu'il connaît, sans les voir en direct"
+    return [Action("propose", text, effect, rules.proposal_error(state, proposal), proposal)]
+
+
 def offer_text(state, proposal: Proposal) -> str:
     """Offre reçue, du point de vue de celui qui doit répondre."""
     if proposal.kind == PEACE:
@@ -206,6 +219,8 @@ def offer_text(state, proposal: Proposal) -> str:
     if proposal.kind == TRADE:
         gain = rules.trade_gain(state, proposal.sender, proposal.receiver)
         return f"Propose un accord commercial : +{gain} or par tour, {gc.TRADE_OPENING_GOLD} or à l'ouverture"
+    if proposal.kind == MAP:
+        return f"Propose d'acheter votre carte pour {rules.intel_price(state, proposal)} or"
     material = f"{gc.EXCHANGE_LOT} {resource_label(proposal.resource).lower()}"
     verb = "vous vendre" if proposal.selling else "vous acheter"
     return f"Propose de {verb} {material} pour {rules.exchange_price(state, proposal)} or"

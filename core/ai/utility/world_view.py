@@ -61,7 +61,13 @@ class WorldView:
 
     def begin_turn(self, state, engine) -> None:
         self.state, self.engine, self.tiles = state, engine, state.map.tiles
-        self._learn(engine.refresh_discovery(self.kingdom_id))
+        discovered = engine.refresh_discovery(self.kingdom_id)
+        # Les villes d'une carte achetée se lisent dessus, comme pour un joueur
+        for city in state.cities:
+            center = city.center_tile_id
+            if city.owner != self.kingdom_id and (discovered & ~self._known_mask) >> center & 1:
+                self.foreign_cities.setdefault(center, CityMemory(city.owner, True))
+        self._learn(discovered)
         self._fields.clear()
         self._rings = None
         self.vision_bonus = int(self.effect("vision_bonus"))

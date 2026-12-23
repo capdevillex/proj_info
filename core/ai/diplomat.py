@@ -21,8 +21,8 @@ from core.ai.formation import headcount
 from core.ai.tactics import power
 from core.relations import Proposal, Status, are_hostile
 from core.systems import diplomacy as rules
-from core.systems import market
-from core.systems.diplomacy import ALLIANCE, EXCHANGE, PEACE, TRADE
+from core.systems import intel, market
+from core.systems.diplomacy import ALLIANCE, EXCHANGE, MAP, PEACE, TRADE
 from core.treasury import MATERIALS
 from world.unit import Soldier
 
@@ -49,9 +49,16 @@ SCARCE_STOCK = 5
 SURPLUS_FILL = 0.95  # réserves presque pleines : le reste serait perdu
 HUMAN_PATIENCE = 20  # tours entre deux offres de même nature à un joueur humain
 
+# Cartes
+INTEL_RESERVE = 100  # or qu'on garde après un achat
+INTEL_INTERVAL = 15  # tours entre deux achats
+MAP_ENOUGH = 0.4  # part du monde connue au-delà de laquelle on n'achète plus de carte
+MAP_WORTH = 150  # tuiles nouvelles qu'elle doit apporter
+MAP_CEILING = 40
+
 # Initiatives de chaque niveau d'IA
 BASIC = frozenset({PEACE, "raid"})
-ADVANCED = BASIC | {"war", TRADE}
+ADVANCED = BASIC | {"war", TRADE, "intel"}
 FULL = ADVANCED | {ALLIANCE, EXCHANGE, "city_states"}
 
 
@@ -67,6 +74,7 @@ class Diplomat:
         self.distances: Dict[int, float] = {}  # trajet jusqu'aux tuiles connues
         self._sightings: Dict[int, Tuple[int, int, float]] = {}  # unité -> tour, royaume, puissance
         self._offers: Dict[Tuple[int, str], int] = {}  # dernière offre à un humain, par sujet
+        self._bought_map = -INTEL_INTERVAL  # dernier achat d'une carte
 
     # ---------- Ce que le royaume sait ----------
 
@@ -115,6 +123,8 @@ class Diplomat:
             return exchange_refusal(state, self.kingdom_id, proposal)
         if rules.is_distrusted(state, sender):
             return "Vous avez trahi trop de monde pour qu'on vous croie"
+        if proposal.kind == MAP:
+            return self._intel_refusal(state, sender)
         if sender == self.focus:
             return "Nos intérêts s'opposent : nous convoitons vos terres"
         return self._alliance_refusal(state, sender) if proposal.kind == ALLIANCE else None
@@ -140,6 +150,13 @@ class Diplomat:
         ]
         return sum(value for value, _ in reasons), min(reasons)[1]
 
+    def _intel_refusal(self, state, other: int) -> Optional[str]:
+        if rules.near_victory(state, other):
+            return "Nous ne vous aiderons pas à l'emporter"
+        if other == self.focus:
+            return "Nos cartes ne sont pas pour ceux dont nous voulons les terres"
+        return None
+
     def _alliance_refusal(self, state, other: int) -> Optional[str]:
         me = self.kingdom_id
         if any(k != other for k in rules.defenders_of(state, me)):
@@ -164,6 +181,8 @@ class Diplomat:
                 self._treat_city_state(city_state)
         for other in self._rivals(self.state):
             self._cooperate(other)
+        if "intel" in self.initiatives:
+            self._buy_map()
         if EXCHANGE in self.initiatives:
             self._buy_materials()
             self._sell_surplus()
@@ -189,7 +208,7 @@ class Diplomat:
         if rules.proposal_error(state, proposal) is not None:
             return False
         if other in state.human_ids:
-            key = other, rules.topic(proposal)
+            key = other, _subject(kind)
             if state.turn < self._offers.get(key, -HUMAN_PATIENCE) + HUMAN_PATIENCE:
                 return False
             self._offers[key] = state.turn
@@ -276,6 +295,33 @@ class Diplomat:
         if ALLIANCE in self.initiatives and self._alliance_refusal(self.state, other) is None:
             self._offer(ALLIANCE, other)
 
+    def _affordable(self, kind: str, other: int, ceiling: int) -> Optional[int]:
+        """Prix d'une carte qu'on peut se permettre d'acheter, sinon None."""
+        state = self.state
+        proposal = Proposal(kind, self.kingdom_id, other)
+        if rules.proposal_error(state, proposal) is not None:
+            return None
+        price = rules.intel_price(state, proposal)
+        return price if price <= ceiling and self._gold() >= price + INTEL_RESERVE else None
+
+    def _buy_map(self) -> None:
+        """Tant qu'il connaît mal le monde, achète de temps en temps la carte la plus instructive."""
+        state, me = self.state, self.kingdom_id
+        if state.turn - self._bought_map < INTEL_INTERVAL or rules.near_victory(state, me):
+            return
+        if intel.known_mask(state, me).bit_count() > MAP_ENOUGH * len(state.map.tiles):
+            return
+        offers = []
+        for other in rules.known_kingdoms(state, me):
+            price = self._affordable(MAP, other, MAP_CEILING)
+            news = intel.new_tiles(state, me, other).bit_count()
+            if price is not None and news >= MAP_WORTH:
+                offers.append((price / news, other))
+        for _, other in sorted(offers):
+            if self._offer(MAP, other):
+                self._bought_map = state.turn
+                return
+
     def _buy_materials(self) -> None:
         """Achète au moins cher ce qui lui manque : un royaume affamé paie bien plus qu'un autre."""
         state, me = self.state, self.kingdom_id
@@ -332,11 +378,21 @@ class CityStateDiplomat(Diplomat):
         # L'influence exigée fait partie des règles : une offre permise est acceptée
         if proposal.kind == EXCHANGE:
             return exchange_refusal(state, self.kingdom_id, proposal)
+        if proposal.kind == MAP and (
+            rules.is_distrusted(state, proposal.sender)
+            or rules.influence(state, proposal.sender, self.kingdom_id) < 0
+        ):
+            return "Nous ne montrons rien à qui nous a fait du tort"
         return None
 
     def plan(self) -> None:
         for other in rules.known_kingdoms(self.state, self.kingdom_id):
             self._offer(PEACE, other)
+
+
+def _subject(kind: str) -> str:
+    """Famille d'offres qui partagent la même patience envers un joueur humain."""
+    return kind
 
 
 def exchange_refusal(state, kingdom_id: int, proposal: Proposal) -> Optional[str]:

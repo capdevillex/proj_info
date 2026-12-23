@@ -151,6 +151,11 @@ class GameConfig:
     EXCHANGE_LOT = 10  # unités d'un matériau par échange
     EXCHANGE_PRICES = {"food": 5, "wood": 5, "stone": 5, "iron": 10}  # or de référence par lot
     EXCHANGE_COOLDOWN = 3
+    # Cartes (voir core/systems/intel.py)
+    MAP_TILE_PRICE = 0.06  # or par tuile nouvelle pour l'acheteur
+    INTEL_MIN_PRICE = 5
+    INTEL_ALLY_PRICE = 0.6  # rabais entre alliés, ou pour un protecteur
+    INTEL_DISTRUST_PRICE = 1.5  # supplément pour qui a trop trahi
     MARKET_MARGIN = 0.2  # une IA vend ce prix plus cher que sa valeur, et l'achète d'autant moins
     MARKET_RESALE_TURNS = 5  # délai avant de revendre un matériau acheté, et inversement
     MARKET_NEEDS = {"food": 20, "wood": 25, "stone": 25, "iron": 15}  # réserve que veut une IA

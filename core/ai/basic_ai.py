@@ -164,6 +164,10 @@ class BasicAI(BaseAI):
         self._zone = None
 
         new_tiles = discovered & ~self._known_mask
+        # Les villes d'une carte achetée se lisent dessus, comme pour un joueur
+        for city in self.state.cities:
+            if city.owner != self.kingdom_id and new_tiles >> city.center_tile_id & 1:
+                self.known_cities[city.center_tile_id] = city.owner
         while new_tiles:
             lowest = new_tiles & -new_tiles
             self.known.add(lowest.bit_length() - 1)

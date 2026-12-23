@@ -2476,6 +2476,27 @@ def _diplomatic_action(game, label):
     return panel.zone_rect(("action", index)).center
 
 
+def maps_are_bought_in_the_panel():
+    """La carte achetée découvre sans montrer."""
+    game = _diplomatic_game(met=(1,))
+    state, panel = game.state, game.ui.diplomacy.panel
+    state.diplomacy.default = Status.NEUTRAL
+    state.use_fow = state.use_ti = True
+    state.update_fow()
+    game.engine.register_ai(SimpleNamespace(kingdom_id=1, answer=lambda *_: None))
+    game.engine.refresh_discovery(1)
+    theirs = state.get_kingdom_visibility(1)
+    game.ui.toggle_diplomacy_panel()
+
+    def button(label):
+        game.draw()
+        offers = [action.label.split(" :")[0] for action in panel._intel]
+        return panel.zone_rect(("action", len(panel._actions) + offers.index(label))).center
+
+    game.click(button("Sa carte"))
+    assert state.discovered & theirs == theirs and not state.visibility & theirs
+
+
 def diplomacy_panel_lists_only_met_kingdoms():
     """Un royaume jamais rencontré n'apparaît nulle part, pas même comme ennemi d'un autre."""
     import ui.diplomacy_panel as module
@@ -2889,6 +2910,7 @@ SCENARIOS = {
         hotseat_through_the_real_loop,
         diplomacy_panel_lists_only_met_kingdoms,
         diplomacy_panel_acts_and_explains,
+        maps_are_bought_in_the_panel,
         diplomacy_panel_fits_every_window,
         diplomacy_panel_blocks_the_map,
         attacking_a_peaceful_kingdom_asks_first,

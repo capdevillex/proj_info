@@ -15,7 +15,8 @@ from config import GameConfig as gc
 from core.systems import diplomacy as rules
 from core.treasury import MATERIALS
 from ui.diplomacy_content import (
-    BUY, SELL, STATUS_LOOK, actions, exchanges, offer_text, relation_label, status_lines,
+    BUY, SELL, STATUS_LOOK, actions, exchanges, intel_offers, offer_text, relation_label,
+    status_lines,
 )
 from ui.fonts import HEADING, draw_text, text_width
 from ui.frames import panel_image
@@ -166,15 +167,18 @@ class DiplomacyPanel:
                 add("line", _LINE_H, (line, color))
         y += 6
         add("heading", 22, "Actions")
-        self._actions = actions(state, player, other)
+        self._actions, self._intel = actions(state, player, other), []
         button_w = 176
-        for i, action in enumerate(self._actions):
-            text = wrap_text(action.error or action.effect, width - button_w - 32, text_width)
-            add("action", max(_BUTTON_H, len(text) * _LINE_H) + 6, (i, text), w=button_w)
+        def add_actions(first, chosen):
+            for i, action in enumerate(chosen, first):
+                text = wrap_text(action.error or action.effect, width - button_w - 32, text_width)
+                add("action", max(_BUTTON_H, len(text) * _LINE_H) + 6, (i, text), w=button_w)
+
+        add_actions(0, self._actions)
         self._exchanges = exchanges(state, player, other)
         if self._exchanges:
             y += 4
-            add("heading", 22, f"Échanges par lot de {gc.EXCHANGE_LOT}, au prix selon leurs stocks")
+            add("heading", 22, f"Commerce : lots de {gc.EXCHANGE_LOT}, au prix selon leurs stocks")
             columns = len(MATERIALS)
             side = max(text_width(SELL), text_width(BUY)) + 6
             cell = (width - side) // columns
@@ -185,6 +189,10 @@ class DiplomacyPanel:
                     add("verb", _BUTTON_H, BUY if i else SELL, w=side, advance=False)
                 add("exchange", _BUTTON_H + 2, i, side + i % columns * cell, cell - 3,
                     advance=i % columns == columns - 1)
+            y += 4
+            intelligence = intel_offers(state, player, other)
+            add_actions(len(self._actions), intelligence)
+            self._intel = intelligence
         return y
 
     def _on_view(self, name: str, rect) -> pygame.Rect:
@@ -245,7 +253,7 @@ class DiplomacyPanel:
         return self.zone_rect(zone) if zone in self._zones else pygame.Rect(0, 0, 0, 0)
 
     def _action(self, key):
-        return (self._actions if key[0] == "action" else self._exchanges)[key[1]]
+        return (self._actions + self._intel if key[0] == "action" else self._exchanges)[key[1]]
 
     def click(self, pos):
         """Applique ce qui ne concerne que l'affichage, et rend ce qui revient à l'appelant.
@@ -408,7 +416,7 @@ class DiplomacyPanel:
 
     def _draw_action(self, surface, rect, data) -> None:
         index, lines = data
-        action = self._actions[index]
+        action = self._action(("action", index))
         face, color = self._button(surface, ("action", index), muted=action.error is not None)
         draw_text(surface, action.label, color, max_width=face.width - 8, center=face.center)
         x, y = rect.right + 8, rect.y + _BUTTON_H // 2 - (len(lines) - 1) * _LINE_H // 2
