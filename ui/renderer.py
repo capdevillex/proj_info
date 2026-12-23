@@ -10,6 +10,7 @@ import pygame
 
 from config import GameConfig as gc
 from core.memory import known_cities
+from core.occupation import occupier
 from core.relations import are_hostile
 from core.systems.logistics import Logistics
 from ui.animation import Animator, idle_lift, unit_shift
@@ -502,16 +503,26 @@ class RenderPipeline:
 
     # --- Villes ---
 
-    def _city_label(self, city, color, owner_label: str = ""):
-        """Étiquette d'une ville : son nom sur fond sombre, souligné à la couleur du royaume."""
+    def _city_label(self, city, color, owner_label: str = "", occupied: bool = False):
+        """Étiquette d'une ville : son nom sur fond sombre, souligné à la couleur du royaume.
+
+        Occupée, elle le dit en toutes lettres, entre deux épées.
+        """
         caption = f"{city.name} — {owner_label}" if owner_label else city.name
+        if occupied:
+            caption = f"{caption} · OCCUPÉE"
         key = (caption, color)
         if key not in self._labels:
             text = self.font.render(caption, False, (244, 240, 226))
-            label = pygame.Surface((text.get_width() + 10, text.get_height() + 1), pygame.SRCALPHA)
+            mark = glyph("swords", C_GOLD) if occupied else None
+            left = mark.get_width() + 8 if mark else 5
+            label = pygame.Surface((text.get_width() + left + 5, text.get_height() + 1),
+                                   pygame.SRCALPHA)
             label.fill((14, 17, 26, 215))
             label.fill((*color, 255), (0, label.get_height() - 3, label.get_width(), 3))
-            label.blit(text, (5, -2))
+            label.blit(text, (left, -2))
+            if mark:
+                label.blit(mark, mark.get_rect(midleft=(4, label.get_height() // 2 - 1)))
             self._labels[key] = label
         return self._labels[key]
 
@@ -533,7 +544,8 @@ class RenderPipeline:
             color = tuple(self.get_owner_color(game_state, city.owner))
             known = is_kingdom_known(game_state, city.owner)
             kingdom = game_state.get_kingdom(city.owner) if known else None
-            label = self._city_label(city, color, owner_label=kingdom_map_label(kingdom))
+            label = self._city_label(city, color, owner_label=kingdom_map_label(kingdom),
+                                     occupied=occupier(game_state, city) is not None)
             rect = label.get_rect(midbottom=(x, y - int(CITY_LABEL_Y * scale)))
             if area.collidepoint(x, y):
                 rect.clamp_ip(area)

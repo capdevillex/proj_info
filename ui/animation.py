@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Callable, NamedTuple, Optional
 
 from core.actions import (
-    CityFounded, RuinExplored, SoldiersGathered, UnitAttacked, UnitDisbanded, UnitMoved,
+    CityCaptured, CityFounded, RuinExplored, SoldiersGathered, UnitAttacked, UnitDisbanded, UnitMoved,
     UnitRemoved, UnitSpawned, UnitsHealed,
 )
 from ui.view_mode import is_tile_visible
@@ -673,13 +673,19 @@ class Animator:
             else:
                 self._walk_along(state, unit, path, own, start, slot)
             self._tiles[origin] = start + 0.1
-        if action.captured and ends[1]:
-            place = self._place(state, target)
-            clip = self._add_clip(unit, start, _CHEER_TIME, _cheer(place))
-            self._burst("confetti", clip.start, place, _CONFETTI, 16, speed=65, duration=0.8,
-                        spread=(0.4, math.pi - 0.4))
-            if own:
-                self._sound("capture", clip.start)
+    def _capture(self, state, action: CityCaptured) -> None:
+        """Fête la prise d'une ville, à sa place."""
+        unit = action.unit
+        own = unit.owner == state.current_player
+        if not (own or is_tile_visible(state, unit.tile_id)):
+            return
+        start = max(self._free_at(unit), self._tiles.get(unit.tile_id, 0.0))
+        place = self._place(state, unit.tile_id)
+        clip = self._add_clip(unit, start, _CHEER_TIME, _cheer(place))
+        self._burst("confetti", clip.start, place, _CONFETTI, 16, speed=65, duration=0.8,
+                    spread=(0.4, math.pi - 0.4))
+        if own:
+            self._sound("capture", clip.start)
 
     def _walk_along(self, state, unit, path, own, start, slot) -> None:
         origin, target = path[0], path[-1]
@@ -929,6 +935,7 @@ class Animator:
     _scenes = {
         UnitSpawned: _spawn,
         UnitMoved: _move,
+        CityCaptured: _capture,
         UnitAttacked: _attack,
         CityFounded: _found,
         UnitDisbanded: _disband,

@@ -239,6 +239,10 @@ def test_capture_is_celebrated(engine, animator):
     add_city(engine.state, 1, 2)
     soldier = spawn(engine, animator, UnitType.SOLDIER, 0)
     engine.move_unit(soldier, 2)
+    assert engine.state.cities[0].owner == 1  # occupée : rien à fêter encore
+    assert not any(e.image == "confetti" for e in animator.effects)
+    play_out(animator)
+    engine.end_turn()
     assert engine.state.cities[0].owner == 0
     assert any(e.image == "confetti" for e in animator.effects)
     play_out(animator)

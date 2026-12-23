@@ -2,17 +2,18 @@ from random import Random
 from typing import Callable, Dict, Iterable, List, Optional
 
 from core.actions import (
-    CityFounded, RuinExplored, SoldiersGathered, UnitAttacked, UnitDisbanded, UnitMoved,
+    CityCaptured, CityFounded, RuinExplored, SoldiersGathered, UnitAttacked, UnitDisbanded, UnitMoved,
     UnitRemoved, UnitSpawned, UnitsHealed,
 )
 from core.game_state import GameState, TurnPhase
 from core.history import CAPTURE
 from core import memory
+from core.occupation import Occupation, can_occupy, holder, occupier, war_start
 from core.ruins import known_intact, observe
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
 from core.systems.blockade import update_blockades
 from core.systems.control_zone import ControlZone
-from core.systems.diplomacy import Diplomacy
+from core.systems.diplomacy import Diplomacy, name_of
 from core.systems.disband import DisbandPlan, disband_plan, materials_back
 from core.systems.forecast import warehouse_plan
 from core.systems.formation import FormationPlan, plan_among, plan_around
@@ -57,9 +58,10 @@ class GameEngine:
 
     Fin d'un tour, dans l'ordre :
         1. Chaque joueur humain, quand il appelle end_turn() :
-           a. ses unités en marche avancent, et peuvent prendre une ville (core/systems/orders.py) ;
+           a. ses unités en marche avancent, et peuvent occuper une ville (core/systems/orders.py) ;
            b. les blocus que ces marches posent ou lèvent sont annoncés, puis ses offres closes.
-        2. Les IA jouent l'une après l'autre (_run_ai_turns).
+        2. Les IA jouent l'une après l'autre (_run_ai_turns), chacune après avoir pris les villes
+           qu'elle occupe depuis un tour (core/occupation.py).
         3. Le round est clos (_end_round) :
            a. revenus et délais de la diplomatie ;
            b. blocus : bilan de ce que les IA ont changé. Les réseaux, eux, suivent toujours la
@@ -71,7 +73,9 @@ class GameEngine:
            f. événements et révoltes ;
            g. unités de nouveau disponibles, tour suivant, croissance des territoires, vision ;
            h. victoire et éliminations, puis relevé des statistiques de ce tour.
-        4. Le premier joueur reprend la main ; ses unités menacées font halte.
+        4. Le premier joueur reprend la main : il prend les villes qu'il occupe depuis un tour, et
+           une domination ainsi acquise est déclarée aussitôt ; puis ses unités menacées font halte.
+           Les joueurs suivants font de même quand la main leur vient.
     L'interface sauvegarde ensuite : une sauvegarde automatique contient donc un tour entier, jamais
     des marches à moitié faites (ui/save_session.py).
     """
@@ -325,15 +329,17 @@ class GameEngine:
         origin = unit.tile_id
         ordered = path is not None
         path = self.movement.follow_path(self.state, unit, target_tile_id, zone, path)
+        if len(path) > 1:
+            self._leave_city(origin, unit.owner)
         if path and not ordered:
             self.orders.leave(unit)
         if len(path) > 1:
-            captured = self._try_capture(unit)
+            self._try_occupy(unit)
             # Mettre à jour la visibilité après le mouvement
             self.visibility.update(self.state)
             if not self._ai_playing:
                 self.diplomacy.look(self.state.current_player, self.state.visibility)
-            self._announce(UnitMoved, unit, origin, captured, tuple(path))
+            self._announce(UnitMoved, unit, origin, tuple(path))
             for tile_id in path[1:]:  # même en passant
                 self._explore(tile_id, unit.owner, unit)
             if unit.is_boat:
@@ -355,6 +361,8 @@ class GameEngine:
         """
         if unit in self.state.units:
             self._announce(UnitRemoved, unit)
+
+        self._leave_city(unit.tile_id, unit.owner)
 
         # Retirer de la tuile
         tile = self.state.map.tiles.get(unit.tile_id)
@@ -419,9 +427,14 @@ class GameEngine:
         if plan.error is not None:
             return None
         self._announce(SoldiersGathered, plan.soldiers)
+        place = plan.soldiers[0].tile_id
+        # La phalange reprend l'occupation que tenait le soldat dont elle prend la tuile
+        held = [(c, c.occupation) for c in self.state.cities if c.center_tile_id == place]
         for soldier in plan.soldiers:
             self.remove_unit(soldier)
-        phalanx = self.spawn_unit(UnitType.PHALANX, plan.soldiers[0].tile_id, owner)
+        phalanx = self.spawn_unit(UnitType.PHALANX, place, owner)
+        for city, occupation in held:
+            city.occupation = occupation
         phalanx.hp, phalanx.upkeep_cost = plan.hp, plan.upkeep
         phalanx.has_moved = phalanx.has_attacked = True
         phalanx.has_fought = any(soldier.has_fought for soldier in plan.soldiers)
@@ -709,6 +722,7 @@ class GameEngine:
             state.turn_order.index(kingdom_id) if kingdom_id in state.turn_order else 0
         )
         state.set_current_player(kingdom_id)
+        self._settle_occupations(kingdom_id)
         if state.get_kingdom(kingdom_id) is not None:
             self.diplomacy.look(kingdom_id, state.visibility)
         self.orders.start_turn(kingdom_id)
@@ -719,13 +733,12 @@ class GameEngine:
         Une exception dans une IA est tracée puis ignorée : son tour s'arrête là,
         les royaumes suivants jouent normalement.
         """
-        if not self._ai_controllers:
-            return
-
         self.state.phase = TurnPhase.AI_TURN
         self._ai_playing = True
         try:
             for idx, kingdom_id in enumerate(self.state.turn_order):
+                if kingdom_id not in self.state.human_ids:
+                    self._settle_occupations(kingdom_id)
                 controller = self._ai_controllers.get(kingdom_id)
                 if controller is None:
                     continue
@@ -832,22 +845,66 @@ class GameEngine:
 
     # Gestion des villes
 
-    def _try_capture(self, unit: Unit) -> bool:
-        """Capture la ville ennemie dont l'unité vient d'occuper la tuile centrale.
+    def _try_occupy(self, unit: Unit) -> None:
+        """Commence l'occupation de la ville ennemie au centre de laquelle l'unité vient d'entrer.
 
-        Seule une unité terrestre armée peut capturer. Une ville défendue ne peut pas
-        l'être : une tuile occupée est inaccessible au mouvement.
-
-        Returns:
-            True si une ville a été prise
+        Une ville défendue ne peut pas l'être : une tuile occupée est inaccessible au mouvement.
         """
-        if unit.BASE_ATTACK <= 0 or unit.FLY or not unit.LAND_AFFINITY:
-            return False
+        if not can_occupy(unit):
+            return
         for city in self.state.cities:
             if city.center_tile_id == unit.tile_id and can_capture(self.state, unit.owner, city.owner):
-                self.capture_city(city, unit.owner)
-                return True
-        return False
+                self._occupy(city, unit.owner)
+
+    def _occupy(self, city: City, kingdom_id: int) -> None:
+        city.occupation = Occupation(
+            kingdom_id, self.state.turn, war_start(self.state, kingdom_id, city.owner)
+        )
+        self.needs_ui_update = True
+        self.diplomacy.tell(
+            city.owner, f"{city.name} est occupée par {name_of(self.state, kingdom_id)} : délogez "
+            "l'unité avant son prochain tour, sinon la ville est prise", "danger",
+        )
+        self.diplomacy.tell(
+            kingdom_id, f"Vous occupez {city.name} : restez-y, elle sera à vous à votre prochain "
+            "tour", "info",
+        )
+
+    def _leave_city(self, tile_id: int, kingdom_id: int) -> None:
+        """Une unité quitte une tuile : l'occupation qu'elle y tenait cesse."""
+        for city in self.state.cities:
+            if city.center_tile_id == tile_id and city.occupation is not None \
+                    and city.occupation.kingdom == kingdom_id:
+                city.occupation = None
+                self.needs_ui_update = True
+
+    def _settle_occupations(self, kingdom_id: int) -> None:
+        """Début du tour d'un royaume : prend les villes qu'il occupe depuis un tour.
+
+        Une de ses unités restée au centre d'une ville redevenue ennemie, après une paix, se met
+        à l'occuper.
+        """
+        for city in list(self.state.cities):
+            unit = holder(self.state, city)
+            if unit is None or unit.owner != kingdom_id:
+                continue
+            if occupier(self.state, city) is None:
+                if can_capture(self.state, kingdom_id, city.owner):
+                    self._occupy(city, kingdom_id)
+            elif city.occupation.turn < self.state.turn:
+                self._take(city, unit)
+
+    def _take(self, city: City, unit: Unit) -> None:
+        """L'occupation aboutit : la ville change de mains."""
+        loser = city.owner
+        self.capture_city(city, unit.owner)
+        self.state.update_fow()
+        self.diplomacy.tell(
+            loser, f"{city.name} est tombée aux mains de {name_of(self.state, unit.owner)}", "danger"
+        )
+        self.diplomacy.tell(unit.owner, f"{city.name} est à vous", "success")
+        self._announce(CityCaptured, unit)
+        self._check_conquest()
 
     def capture_city(self, city: City, new_owner: int) -> None:
         """Transfère une ville à un autre royaume, avec son territoire et ses bâtiments.
@@ -861,6 +918,7 @@ class GameEngine:
         network_of(self.state, city).balance()
         city.reserves = {}  # les minimums choisis par le perdant n'engagent pas le vainqueur
         city.owner = new_owner
+        city.occupation = None
         self.state.memories.setdefault(old_owner, memory.Memory()).learn_capture(city)
         if new_owner in self.state.player_resources:
             self.state.player_resources[new_owner].settle()

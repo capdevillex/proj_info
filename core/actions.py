@@ -22,8 +22,13 @@ class UnitMoved(NamedTuple):
 
     unit: Unit
     origin: int
-    captured: bool = False  # elle vient d'y prendre une ville
     path: Tuple[int, ...] = ()  # tuiles parcourues, de l'origine à l'arrivée
+
+
+class CityCaptured(NamedTuple):
+    """La ville qu'occupait l'unité, sur sa tuile, vient de passer à son royaume."""
+
+    unit: Unit
 
 
 class UnitAttacked(NamedTuple):

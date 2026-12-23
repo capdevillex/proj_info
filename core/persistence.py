@@ -33,6 +33,7 @@ from core.game_state import GameState, TurnPhase
 from core.history import History
 from core import memory
 from core.memory import Memory
+from core.occupation import Occupation
 from core.placement import hop_distances
 from core.relations import DiplomacyState
 from core.ruins import Ruin
@@ -204,6 +205,7 @@ def serialize(state: GameState) -> dict:
                 "warehouse": c.warehouse,
                 "reserves": c.reserves,
                 "converted": c.converted,
+                "occupation": list(c.occupation) if c.occupation else None,
             }
             for c in state.cities
         ],
@@ -355,6 +357,8 @@ def load_game(path: str) -> GameState:
         c.warehouse = cd.get("warehouse", 0)
         c.reserves = dict(cd.get("reserves", {}))
         c.converted = cd.get("converted", 0)
+        occupation = cd.get("occupation")
+        c.occupation = Occupation(*occupation) if occupation else None
         state.cities.append(c)
         max_cid = max(max_cid, c.id)
 

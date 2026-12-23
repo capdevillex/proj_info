@@ -170,7 +170,7 @@ def test_progress(engine):
 
 
 def test_a_player_wins_as_soon_as_the_last_rival_falls(engine):
-    """La prise de la dernière ville adverse suffit, sans finir le tour."""
+    """La dernière ville adverse tombe au début du tour suivant, et la partie finit aussitôt."""
     state = engine.state
     _raze(state, 1)
     target = state.get_cities_by_owner(2)[0]
@@ -179,5 +179,7 @@ def test_a_player_wins_as_soon_as_the_last_rival_falls(engine):
     engine.diplomacy.declare_war(0, 2)
     turn = state.turn
     assert engine.move_unit(soldier, target.center_tile_id)
-    assert (state.winner, state.victory_type, state.victory_turn) == (0, "domination", turn)
+    assert state.winner is None
+    engine.end_turn()
+    assert (state.winner, state.victory_type, state.victory_turn) == (0, "domination", turn + 1)
     assert engine.game_over_pending

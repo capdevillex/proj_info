@@ -82,7 +82,7 @@ Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, c
 - **Une unité** : sélectionnez-la, puis cliquez sur une tuile découverte hors de sa portée. Au survol, le trajet prévu s'affiche avec la fin de chaque tour et la durée. C'est celui qui demande le moins de tours, sans passer par la terra incognita. À durée égale, il évite de finir un tour en mer ou sans ravitaillement.
 - **Un groupe** : sélectionnez plusieurs unités, puis cliquez sur la tuile visée. Elles se répartissent autour, une par tuile. Si la destination est à terre, aucune ne reste sur l'eau, qu'elles peuvent traverser. Elles préfèrent les tuiles ravitaillées. Le jeu dit combien ne peuvent pas y aller. Un horaire commun leur évite de se gêner : certaines attendent leur tour, et la durée annoncée est celle de la dernière arrivée, sauf imprévu.
 - L'unité avance aussitôt, puis à la **fin** de chacun de vos tours : vous gardez la main pendant tout le tour pour la déplacer, la faire attaquer ou changer d'avis. Une unité en marche porte deux chevrons, une unité arrêtée deux barres.
-- Elle n'attaque jamais d'elle-même, ne déclare pas de guerre et ne prend une ville que si c'est sa destination.
+- Elle n'attaque jamais d'elle-même, ne déclare pas de guerre et n'occupe une ville que si c'est sa destination.
 - Elle fait halte, avec une annonce, si un ennemi armé apparaît à 4 tuiles, si elle est attaquée, si une nouvelle guerre menace son trajet ou si une présence cachée l'arrête. **G** la remet en marche. Si le chemin est coupé, elle attend et repart seule quand il rouvre.
 - **X** annule l'ordre. Un déplacement à la main, une attaque ou un nouvel ordre le remplacent.
 
@@ -150,13 +150,22 @@ Partitions, crédits, licences et façon de refaire les fichiers : [audio/README
 
 ## Fin du tour
 
-1. Vos unités en marche avancent, et peuvent prendre une ville. Les blocus qu'elles posent ou lèvent comptent aussitôt.
+1. Vos unités en marche avancent, et peuvent occuper une ville. Les blocus qu'elles posent ou lèvent comptent aussitôt.
 2. Les autres joueurs, puis les IA, jouent.
 3. Revenus de la diplomatie, puis récolte et entretien, réseau par réseau, selon les blocus du moment.
 4. Attrition, puis soins et réparations, là où chaque unité se trouve alors.
 5. Recherche, puis événements et révoltes.
-6. Les unités peuvent de nouveau agir ; victoire et statistiques sont relevées. Seule la domination qu'un joueur obtient pendant son tour est déclarée aussitôt, dès la chute du dernier rival.
+6. Les unités peuvent de nouveau agir ; victoire et statistiques sont relevées. Seule la domination qu'un joueur obtient pendant son tour, ou en le commençant, est déclarée aussitôt, dès la chute du dernier rival.
 7. La sauvegarde automatique se fait en dernier : elle contient toujours un tour entier.
+
+Chaque royaume, au début de son tour, prend les villes qu'il occupe depuis un tour.
+
+## Prendre une ville
+
+- Une unité terrestre armée qui entre au centre d'une ville ennemie sans défense l'**occupe**. Si elle y est encore au début du tour suivant de son royaume, la ville est prise, dernière ville comprise. Le tour de la déclaration de guerre, on ne peut pas encore y entrer.
+- Son propriétaire a donc toujours un tour pour la délivrer en abattant l'occupant. L'occupation cesse aussi si l'unité s'en va, meurt, ou si la guerre prend fin.
+- Jusque-là la ville reste à lui sans restriction : récolte, achats sur ses tuiles libres, soins, ravitaillement. La tuile centrale, tenue par l'ennemi, ne peut rien recevoir.
+- La ville porte « OCCUPÉE » entre deux épées, son infobulle dit par qui, et les deux camps sont prévenus. Les mêmes règles valent pour les cités-états et les IA.
 
 ## Suivi des victoires
 
@@ -242,7 +251,7 @@ Un écran plein donne le résultat, le type de victoire, le classement des royau
 Deux royaumes sont dans un des cinq états suivants, affiché partout avec son pictogramme ; une trêve dit aussi le nombre de tours restants.
 
 - **Neutre** : l'état de départ de tous. Chacun traverse les unités, les forts et le territoire de l'autre, sans s'arrêter au centre de ses villes ni y bâtir. Les dégâts de zone épargnent ceux avec qui vous n'êtes pas en guerre. Attaquer un neutre demande d'abord confirmation.
-- **Guerre** : la déclarer coûte 15 de réputation, et aucune ville de la victime ne peut être prise ce tour-là. La paix se négocie après 8 tours ; 50 or peuvent aider.
+- **Guerre** : la déclarer coûte 15 de réputation, et aucune ville de la victime ne peut être occupée ce tour-là. La paix se négocie après 8 tours ; 50 or peuvent aider.
 - **Trêve** : ouverte par une paix, pour 10 tours pendant lesquels la guerre ne peut pas être déclarée ; puis les deux royaumes redeviennent neutres.
 - **Alliance** : possible après 10 tours de paix, pour 10 tours au moins. Attaquer l'un, c'est attaquer l'autre, et chacun ravitaille les unités de l'autre. La vue n'est pas partagée ; la technologie Ambassades montre seulement les villes des alliés, des cités-états protégées et des partenaires commerciaux. La rompre coûte 30 de réputation et ouvre une trêve de 5 tours. À -25, plus aucune IA ne s'engage avec vous ; la réputation remonte de 1 par tour.
 - **Protecteur** : propre aux cités-états. Dons, commerce et ennemis abattus près d'elles donnent de l'influence : 20 ouvrent le commerce, 60 permettent de les protéger. Le protecteur touche 4 or par tour et se ravitaille chez elles, mais doit les défendre et garder 30 d'influence, faute de quoi elles redeviennent neutres. En prendre une coûte cher en réputation et fâche les autres.

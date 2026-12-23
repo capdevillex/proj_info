@@ -104,7 +104,10 @@ _TEXTS = {
         "Un habitant mange {food_per_inhabitant} par tour. La ville grandit après {growth_turns} "
         "où elle produit plus de {growth_food} nourriture par habitant, et rétrécit si elle a faim.",
         "Un impôt de 1 or s'ajoute tous les {tax_inhabitants}, et la récolte de matériaux augmente.",
-        "On prend une ville ennemie en entrant dans son centre, s'il n'est pas défendu.",
+        "Une unité terrestre armée qui entre au centre d'une ville ennemie sans défense l'occupe. "
+        "Si elle y tient jusqu'à votre tour suivant, la ville est à vous.",
+        "Pour délivrer une ville occupée, abattez l'occupant pendant votre tour. La paix met aussi "
+        "fin à l'occupation. D'ici là, la ville reste à son propriétaire.",
     ),
     "Réserves": (
         "Chaque ville garde {city_storage} de chaque matériau et {city_gold_storage} or. Ce qui "

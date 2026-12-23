@@ -255,7 +255,8 @@ def war_lines(state, player: int, other: int) -> List[Line]:
     if rules.is_city_state(state, other):
         lines.append((f"Les autres cités-états vous retireront {gc.INFLUENCE_AGGRESSION_LOSS} "
                       "d'influence.", C_RED))
-    lines.append((f"Ses villes ne peuvent être prises qu'à partir du tour {state.turn + 1}.", C_TEXT))
+    lines.append((f"Ses villes ne peuvent être occupées qu'à partir du tour {state.turn + 1},", C_TEXT))
+    lines.append(("et tombent si l'occupant y tient un tour.", C_TEXT))
     lines.append((f"Paix négociable à partir du tour {state.turn + gc.WAR_MIN_TURNS}.", C_TEXT_DIM))
     return lines
 

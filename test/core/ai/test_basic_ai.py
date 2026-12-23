@@ -7,6 +7,7 @@ from ai_helpers import add_city, make_grid_map, make_state
 from config import GameConfig as gc
 from core.ai.basic_ai import CITY_SPACING, BasicAI
 from core.game_engine import GameEngine
+from core.occupation import occupier
 from world.resources import Resource
 from world.unit import UnitType
 
@@ -130,7 +131,7 @@ class TestMilitary:
         engine.spawn_unit(UnitType.SOLDIER, 0, owner=1)
         city = add_city(engine.state, 0, 1)
         play(engine, ai)
-        assert city.owner == 1
+        assert occupier(engine.state, city) is not None  # prise au tour suivant
 
     def test_garrisons_threatened_city(self):
         engine, ai = make_game(defense=0.0)

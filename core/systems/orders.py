@@ -10,7 +10,7 @@ Déroulement :
 - Déplacer l'unité à la main, l'envoyer au combat ou lui donner un autre ordre remplace l'ordre.
 
 Prudence :
-- Une unité en marche n'attaque pas et ne déclare pas de guerre. Elle ne prend une ville que si
+- Une unité en marche n'attaque pas et ne déclare pas de guerre. Elle n'occupe une ville que si
   c'est sa destination.
 - Elle fait halte, et le joueur est prévenu une fois, si un ennemi armé apparaît près d'elle, si elle
   est attaquée, si une nouvelle guerre menace son trajet ou si une présence cachée l'a arrêtée.

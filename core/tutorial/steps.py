@@ -172,7 +172,7 @@ STEPS = (
     ),
     Step(
         "victoires", "Trois façons de gagner",
-        "Domination : plus aucun grand royaume rival. Technologie : les {tech_count} technologies "
+        "Domination : plus aucun grand royaume rival (une ville occupée un tour est prise). Technologie : les {tech_count} technologies "
         "acquises. Richesse : {wealth_gold} or, gardés {wealth_turns} de suite.",
     ),
     Step(

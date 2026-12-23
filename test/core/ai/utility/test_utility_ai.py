@@ -217,6 +217,7 @@ class TestArmy:
         add_city(engine.state, 1, 4 * W)
         engine.spawn_unit(UnitType.SOLDIER, 4, owner=1)
         engine.end_turn()
+        engine.end_turn()  # la ville occupée tombe au tour suivant
         assert not cities(engine, 0)
 
     def test_raises_a_garrison_when_threatened(self):

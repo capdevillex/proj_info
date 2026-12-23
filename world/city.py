@@ -65,6 +65,7 @@ class City:
         self.constructions = (
             set()
         )  # constructions présentes dans la ville (ex: "farm", "mine", etc.)
+        self.occupation = None  # voir core/occupation.py
         self.growth = 0.0  # tours d'excédent alimentaire accumulés vers le prochain habitant
         self.age = 0  # nombre de tours depuis la fondation de la ville
 

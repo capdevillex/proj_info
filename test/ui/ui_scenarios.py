@@ -58,6 +58,7 @@ from ui.status_bar import status_hints
 from ui.fonts import HEADING, TITLE, text_width
 from ui.ui_manager import UIManager
 from ui.ui_utils import compute_tile_size, get_hovered_tile
+from ui.tooltip_content import city_section
 from ui.view_mode import ViewMode
 from ui.widgets import keycap_width
 from world.biome import Biome
@@ -776,6 +777,37 @@ def city_panel_manages_the_inventory():
     game.engine.capture_city(city, 1)
     game.draw()
     assert not panel.visible
+
+
+def an_occupied_city_says_so_until_it_falls():
+    """Étiquette, infobulle et annonces d'une ville occupée, puis sa prise au tour suivant."""
+    game = Game()
+    state, engine = game.state, game.engine
+    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    game.found_player_city()
+    tiles = state.map.tiles
+    target = next(
+        t for t in game.free_land_tiles()
+        if engine.found_city_error(t.id) is None and any(not tiles[n].is_water() for n in t.neighbors)
+    )
+    foe = City("Vieux-Bourg", 1, target.id, state)
+    state.add_city(foe)
+    beside = next(n for n in sorted(target.neighbors) if not tiles[n].is_water())
+    soldier = engine.spawn_unit(UnitType.SOLDIER, beside, 0)
+    state.turn = 2  # la guerre a plus d'un tour
+    plain = game.renderer._city_label(foe, (190, 70, 60))
+    assert engine.move_unit(soldier, target.id) and foe.owner == 1
+    marked = game.renderer._city_label(foe, (190, 70, 60), occupied=True)
+    assert marked.get_width() > plain.get_width()
+    lines = [text for text, _ in city_section(state, foe).lines]
+    assert "Vous l'occupez, prise au prochain tour" in lines
+    game.ui.diplomacy.notify()
+    assert any("Vous occupez" in text for text, _ in game.ui.notifications.messages)
+    game.draw(target)
+    while state.turn == 2:  # l'oubli de recherche demande une confirmation
+        main._end_turn(game.ui, UnitSelector())
+    assert foe.owner == 0
+    assert any("est à vous" in text for text, _ in game.ui.notifications.messages)
 
 
 def _kingdom_of(game, count, linked=False):
@@ -2775,8 +2807,8 @@ def fog_hides_the_names_of_unmet_kingdoms():
     state.discovered = (1 << len(tiles)) - 1
     state.visibility = 0
     captions, original = [], game.renderer._city_label
-    game.renderer._city_label = lambda city, color, owner_label="": (
-        captions.append(owner_label) or original(city, color, owner_label))
+    game.renderer._city_label = lambda city, color, owner_label="", occupied=False: (
+        captions.append(owner_label) or original(city, color, owner_label, occupied))
     for city, shown in ((known, True), (unmet, False)):
         tile = tiles[city.center_tile_id]
         tile.constructions.append(Fort(tile))
@@ -2915,6 +2947,7 @@ SCENARIOS = {
         handoff_screen_hides_everything_until_confirmed,
         each_human_gets_their_own_notifications,
         eliminated_human_is_announced,
+        an_occupied_city_says_so_until_it_falls,
         hotseat_through_the_real_loop,
         diplomacy_panel_lists_only_met_kingdoms,
         diplomacy_panel_acts_and_explains,

@@ -4,7 +4,7 @@ import random
 import pytest
 
 from ai_helpers import add_city, make_grid_map, make_state
-from core.actions import CityFounded, UnitAttacked, UnitMoved, UnitRemoved, UnitSpawned
+from core.actions import CityCaptured, CityFounded, UnitAttacked, UnitMoved, UnitRemoved, UnitSpawned
 from core.ai.factory import register_controllers
 from core.game_engine import GameEngine
 from core.systems.movement import Movement
@@ -29,14 +29,16 @@ def test_spawn_and_move(engine, actions):
     soldier = engine.spawn_unit(UnitType.SOLDIER, 0, owner=0)
     assert engine.move_unit(soldier, 2)
     assert not engine.move_unit(soldier, 1)  # refusé : rien à annoncer
-    assert actions == [UnitSpawned(soldier), UnitMoved(soldier, 0, False, (0, 1, 2))]
+    assert actions == [UnitSpawned(soldier), UnitMoved(soldier, 0, (0, 1, 2))]
 
 
-def test_capture_is_reported_with_the_move(engine, actions):
+def test_capture_is_reported_a_turn_after_the_move(engine, actions):
     add_city(engine.state, 1, 1)
     soldier = engine.spawn_unit(UnitType.SOLDIER, 3, owner=0)
     engine.move_unit(soldier, 1)
-    assert actions[-1] == UnitMoved(soldier, 3, captured=True, path=(3, 2, 1))
+    assert actions[-1] == UnitMoved(soldier, 3, path=(3, 2, 1))
+    engine.end_turn()
+    assert CityCaptured(soldier) in actions
 
 
 def test_attack_is_announced_before_the_dead_are_removed(engine, actions):

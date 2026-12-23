@@ -19,6 +19,8 @@ def city(engine):
 def test_soldier_captures_undefended_city(engine, city):
     soldier = engine.spawn_unit(UnitType.SOLDIER, 3, owner=0)
     assert engine.move_unit(soldier, 1)
+    assert city.owner == 1  # occupée seulement (voir test_occupation.py)
+    engine.end_turn()
     assert city.owner == 0
     assert engine.state.get_cities_by_owner(1) == []
     assert city.tile_ids == {0, 1, 2}

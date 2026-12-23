@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from config import GameConfig as gc
 from core.memory import known_state
+from core.occupation import occupier
 from core.relations import are_hostile
 from core.ruins import INTACT, appearance
 from core.systems.combat import Combat
@@ -247,6 +248,19 @@ def unit_section(
     return TooltipSection(unit_label(unit.unit_type), tuple(lines))
 
 
+def _occupation_lines(state, city) -> list[Line]:
+    """Qui occupe la ville, pour sa propriétaire ou qui voit son centre."""
+    unit = occupier(state, city)
+    if unit is None or (city.owner != state.current_player
+                        and not is_tile_visible(state, city.center_tile_id)):
+        return []
+    if unit.owner == state.current_player:
+        return [("Vous l'occupez, prise au prochain tour", C_GOLD)]
+    kingdom = state.get_kingdom(unit.owner) if is_kingdom_known(state, unit.owner) else None
+    who = kingdom.name if kingdom else "un royaume inconnu"
+    return [(f"Occupée par {who}, prise au prochain tour", C_RED)]
+
+
 def city_section(state, city, mode: ViewMode = ViewMode.PLAYER) -> TooltipSection:
     """Décrit une ville ; sa production n'apparaît que si on la contrôle."""
     kingdom = next((k for k in getattr(state, "kingdoms", ())
@@ -257,6 +271,7 @@ def city_section(state, city, mode: ViewMode = ViewMode.PLAYER) -> TooltipSectio
     lines = [
         (kingdom_kind_label(kingdom), color) if kingdom else _owner_line(state, city.owner),
         *_relation_lines(state, city.owner),
+        *_occupation_lines(state, city),
         *(unrest_lines(state, city) if city.owner == state.current_player else ()),
         (f"Population : {city.population}{level}", C_TEXT),
         (f"Âge : {_turns(city.age)}", C_TEXT),

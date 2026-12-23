@@ -1,6 +1,7 @@
 """Tests de la conduite de la guerre d'AdvancedAI."""
 from ai_helpers import add_city, discover_all, make_advanced_game, make_grid_map
 from core.systems.movement import Movement
+from core.occupation import occupier
 from world.unit import UnitType
 
 W, H = 20, 5
@@ -38,7 +39,7 @@ def test_enters_an_empty_city():
     engine, ai, city = make_war()
     engine.spawn_unit(UnitType.SOLDIER, TARGET - 1, owner=1)
     play(engine, ai)
-    assert city.owner == 1
+    assert occupier(engine.state, city) is not None
 
 
 def test_kills_the_garrison_then_enters_the_same_turn():
@@ -49,7 +50,7 @@ def test_kills_the_garrison_then_enters_the_same_turn():
     engine.spawn_unit(UnitType.SOLDIER, TARGET - 3, owner=1)
     play(engine, ai)
     assert garrison not in engine.state.units
-    assert city.owner == 1
+    assert occupier(engine.state, city) is not None
 
 
 def test_gathers_before_attacking():

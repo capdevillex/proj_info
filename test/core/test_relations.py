@@ -3,6 +3,7 @@ import pytest
 
 from ai_helpers import add_city, make_grid_map, make_state
 from core.game_engine import GameEngine
+from core.occupation import occupier
 from core.relations import (
     DiplomacyState, Proposal, Status, are_allied, are_hostile, can_capture, closed_centers, friends_of,
 )
@@ -71,7 +72,7 @@ def test_a_city_is_only_entered_during_an_older_war(engine):
     assert not can_capture(state, 0, 1) and not engine.move_unit(unit, 1)
     state.turn += 1
     assert engine.move_unit(unit, 1)
-    assert state.cities[0].owner == 0
+    assert occupier(state, state.cities[0]) is unit
 
 
 def test_serialization_keeps_everything():
