@@ -5,20 +5,10 @@
 -----------A FAIRE-------------
 
 Bugs connus (relevés le 23 décembre 2026)
-    Pertes sans annonce écrite : ville prise, unité tuée ou morte faute de ravitaillement, habitant perdu par famine.
-        Certaines ne s’écrivent que dans la console (capture_city et _apply_attrition dans core/game_engine.py,
-        process_population dans core/systems/economy.py). Le journal de tour y répondrait.
-    Fuite du brouillard : une tuile découverte mais hors de vue montre son propriétaire et ses bâtiments actuels, sur la carte
-        comme sur la minicarte (ui/world_image.py), et les hachures du colon tiennent compte de villes fondées hors de vue
-        (ui/city_sites.py). La mémoire du brouillard y répondrait.
-    Tirages rejoués : charger une partie remet le hasard à la graine de la carte (random.seed dans world/map.py),
-        donc chaque rechargement rejoue la même suite de tirages, événements compris.
-    Fausse icône « hors ravitaillement » pour un royaume sans ville mais allié à une ville, alors qu’il est exempté
-        d’attrition (is_out_of_supply dans ui/renderer.py devrait suivre Logistics.is_exempt)
-    IA amnésiques après un chargement : leurs contrôleurs sont recréés sans les villes repérées (core/ai/factory.py)
-    Code mort et faux : Visibility.calculate_visible_tiles mélange tuiles et cellules, et ne sert qu’à ses tests
     À trancher : le ravitaillement se prolonge aussi par les routes ennemies (core/systems/logistics.py).
         Proposition : les bloquer en temps de guerre, après mesure.
+    Certaines cartes n’accueillent pas toutes les cités-états demandées : la partie en compte alors moins, sans le dire.
+        Sur 1 001 seeds : seed 704 en carte moyenne, seed 11 sur la grande (une de moins).
 
 Phalange et nouvelles technologies : à surveiller
     Rappel des règles : trois soldats qui n’ont pas agi, dont un touche les deux autres. PV et entretien additionnés,
@@ -36,7 +26,7 @@ Propositions prioritaires, détaillées dans Idees.md (§ 11)
     Tester un grand projet municipal consommant le surplus de bois et de pierre
 
 Pistes à arbitrer parmi celles d’Idees.md (§ 12) qui ne sont pas marquées comme réalisées
-    Examiner en premier la mémoire du brouillard, le journal de tour et le registre des unités
+    Examiner en premier le registre des unités
     Tester les nouvelles règles de gestion et de combat en simulation avant de les retenir
     Repérer les découvertes sur les courbes du bilan de fin de partie, qui ne montre que guerres, prises de villes et éliminations
 
@@ -164,3 +154,10 @@ Coûts en matériaux pour les unités et plafonds de collecte par royaume
 Conditions de victoire : domination, technologie, richesse
 Événements aléatoires
 Multijoueur local
+
+Robustesse (décembre 2026)
+    Pertes annoncées à leur royaume (unité tuée ou morte sans ravitaillement, famine) et journal de tour (J)
+    Fuite du brouillard et tirages rejoués au chargement : déjà réglés, désormais couverts par des tests
+    Partie chargée identique à une partie continue : mémoire des IA sauvegardée
+    Icône « hors ravitaillement » alignée sur les exemptions d’attrition, code mort de la visibilité retiré
+    Explorateurs au hasard du moteur et de l’interface (tools/fuzz_engine.py, tools/fuzz_ui.py)
