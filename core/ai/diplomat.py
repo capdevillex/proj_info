@@ -19,6 +19,7 @@ from typing import Dict, List, Optional, Tuple
 from config import GameConfig as gc
 from core.ai.formation import headcount
 from core.ai.tactics import power
+from core.history import CAPTURE
 from core.relations import Proposal, Status, are_allied, are_hostile
 from core.systems import diplomacy as rules
 from core.systems import intel, market
@@ -42,6 +43,7 @@ DESPERATE_RATIO = 0.7  # rapport de force qui suffit pour l'arrêter
 CITY_STATE_DISTANCE = 14  # trajet au-delà duquel une cité-état n'est pas une proie
 CITY_STATE_RATIO = 1.5
 CITY_STATE_WAR_TURNS = 15  # siège sans succès après lequel on accepte la paix
+STALEMATE_WEARINESS = 0.6  # envie de paix que donne une guerre enlisée
 
 # Dépenses
 GOLD_RESERVE = 60  # or gardé quand on fait un don ou qu'on ouvre un accord
@@ -141,7 +143,7 @@ class Diplomat:
             lasted = state.turn - state.diplomacy.relation(self.kingdom_id, other).since
             tired = lasted >= CITY_STATE_WAR_TURNS or ratio < 1
             return (1.0 if tired else -1.0), "Votre ville sera bientôt à nous"
-        fronts = len([k for k in self._wars(state) if k != other])
+        fronts = sum(k != other and not self._stalled(state, k) for k in self._wars(state))
         strength = max(-MAX_LOG_RATIO, min(MAX_LOG_RATIO, math.log2(ratio)))
         reasons = [
             (0.5 - self.belligerence, "Notre peuple vit pour la guerre : offrez de l'or"),
@@ -149,9 +151,24 @@ class Diplomat:
             (-0.5 if other == self.focus else 0.0, "Nous convoitons vos villes"),
             (0.3 if math.isinf(self.distance(other)) else 0.0, ""),
             (0.35 * fronts, ""),
+            (STALEMATE_WEARINESS if self._stalled(state, other) else 0.0, ""),
             (gold / 100, ""),
         ]
         return sum(value for value, _ in reasons), min(reasons)[1]
+
+    def _stalled(self, state, other: int) -> bool:
+        """La guerre contre ce royaume n'a plus pris ni perdu de ville depuis longtemps."""
+        relation = state.diplomacy.relation(self.kingdom_id, other)
+        if (not gc.AI_STALEMATE_TURNS or "war" not in self.initiatives
+                or relation.status is not Status.WAR or rules.is_city_state(state, other)):
+            return False
+        sides = {self.kingdom_id, other}
+        last = max(
+            (m.turn for m in state.history.moments
+             if m.kind == CAPTURE and {m.actor, m.other} == sides),
+            default=relation.since,
+        )
+        return state.turn - max(last, relation.since) >= gc.AI_STALEMATE_TURNS
 
     def _intel_refusal(self, state, other: int, kind: str) -> Optional[str]:
         if rules.near_victory(state, other):
@@ -199,7 +216,7 @@ class Diplomat:
         options = []
         for other in self._rivals(self.state):
             distance, ratio = self.distance(other), self.ratio(self.state, other)
-            if math.isinf(distance):
+            if math.isinf(distance) or self._stalled(self.state, other):
                 continue
             winning = rules.near_victory(self.state, other) is not None
             if not winning and self.belligerence < FOCUS_BELLIGERENCE and ratio < CRUSHING_RATIO:
@@ -229,16 +246,41 @@ class Diplomat:
         self._offer(PEACE, other, gold=gc.PEACE_GOLD if losing and rich else 0)
 
     def _attack_focus(self) -> None:
-        """Ouvre une guerre de conquête quand aucune autre n'est en cours."""
-        state, me, prey = self.state, self.kingdom_id, self.focus
-        if prey is None or self._wars(state) or self._army() < MIN_WAR_ARMY:
+        """Ouvre une guerre de conquête : une à la fois, sauf proie très facile."""
+        state, prey = self.state, self.focus
+        if self._army() < MIN_WAR_ARMY:
+            return
+        wars = self._wars(state)
+        # Une guerre enlisée ne retient plus l'armée
+        if any(not self._stalled(state, k) for k in wars):
+            if (prey := self._easy_prey(wars)) is not None:
+                self._declare(prey)
+            return
+        if prey is None or prey in wars:
             return
         if rules.near_victory(state, prey):
             # Mieux vaut une guerre incertaine que de le laisser gagner
-            if self.ratio(state, prey) < DESPERATE_RATIO:
-                return
-        elif self.ratio(state, prey) <= 1 or self.peace_will(state, prey)[0] > WAR_WILL:
-            return
+            if self.ratio(state, prey) >= DESPERATE_RATIO:
+                self._declare(prey)
+        elif self.ratio(state, prey) > 1 and self.peace_will(state, prey)[0] <= WAR_WILL:
+            self._declare(prey)
+
+    def _easy_prey(self, wars: List[int]) -> Optional[int]:
+        """Voisin si faible qu'un second front vaut la peine, pour un royaume qui aime la guerre."""
+        state = self.state
+        if (not gc.AI_OPPORTUNITY_RATIO or len(wars) > 1 or state.turn < gc.AI_OPPORTUNITY_TURN
+                or self.belligerence < FOCUS_BELLIGERENCE):
+            return None
+        preys = [
+            (self.distance(k), k) for k in self._rivals(state)
+            if k not in wars and self.distance(k) <= gc.AI_OPPORTUNITY_REACH
+            and self.ratio(state, k) >= gc.AI_OPPORTUNITY_RATIO
+            and rules.war_error(state, self.kingdom_id, k) is None
+        ]
+        return min(preys)[1] if preys else None
+
+    def _declare(self, prey: int) -> None:
+        state, me = self.state, self.kingdom_id
         # Un dernier rival allié empêcherait toute Domination
         if state.diplomacy.relation(me, prey).status is Status.ALLIANCE:
             if self._rivals(state) == [prey]:

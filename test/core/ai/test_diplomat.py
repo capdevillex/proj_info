@@ -113,7 +113,8 @@ def test_the_prey_gets_no_agreement(engine):
     assert diplomat.focus == OTHER and "convoitons" in ask(diplomat, TRADE)
 
 
-def test_a_conqueror_fights_one_war_at_a_time(engine):
+def test_a_conqueror_fights_one_war_at_a_time(engine, monkeypatch):
+    monkeypatch.setattr(gc, "AI_STALEMATE_TURNS", 0)  # les guerres d'ouverture du test datent du tour 0
     state = engine.state
     raise_army(engine, ME, 6)
     raise_army(engine, THIRD, 4)

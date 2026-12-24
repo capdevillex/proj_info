@@ -133,7 +133,11 @@ class GameConfig:
     # Diplomatie (voir core/systems/diplomacy.py) ; durées en tours
     WAR_MIN_TURNS = 8  # guerre avant de pouvoir négocier la paix
     TRUCE_TURNS = 10  # trêve qui suit une paix
-    # Agressivité des IA de royaume (voir core/ai/utility/military.py)
+    # Agressivité des IA de royaume (voir core/ai/diplomat.py et core/ai/utility/military.py)
+    AI_STALEMATE_TURNS = 20  # tours sans ville prise après lesquels une guerre s'enlise ; 0 : jamais
+    AI_OPPORTUNITY_RATIO = 3.0  # rapport de force qui justifie un second front ; 0 : jamais
+    AI_OPPORTUNITY_TURN = 30  # pas de second front avant ce tour
+    AI_OPPORTUNITY_REACH = 12  # trajet maximal jusqu'à la proie d'un second front
     # Unités au plus pour l'IA difficile. Trop bas, l'or dort et fait gagner par la richesse.
     AI_MAX_ARMY_LARGE = 100
     AI_MAX_ARMY_MEDIUM = 46
