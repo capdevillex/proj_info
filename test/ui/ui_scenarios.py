@@ -2248,6 +2248,8 @@ def map_size_survives_new_games_and_reloads():
     delay, end_screen.INPUT_DELAY = end_screen.INPUT_DELAY, 0  # ses images sont comptées
     medium = GameSettings(map_size=MapSize.MEDIUM, ai_kingdoms=1)
     seen, managers = [], []
+    # Certaines seeds n'ont pas la place de toutes les cités-états : pas de carte au hasard ici
+    draw_seed = GameSettings.draw_seed
 
     def watch(ui):
         state = ui.game_engine.state
@@ -2272,6 +2274,7 @@ def map_size_survives_new_games_and_reloads():
         try:
             for name, value in small.items():
                 setattr(gc, name, value)
+            GameSettings.draw_seed = lambda settings: 5
             save_game(main._setup_game(5, GameSettings())[0], large_path)
             main.StartScreen = lambda: StartScreen(medium)
             _play(None, [
@@ -2281,6 +2284,7 @@ def map_size_survives_new_games_and_reloads():
             ], watch)
         finally:
             main.StartScreen = original
+            GameSettings.draw_seed = draw_seed
             end_screen.INPUT_DELAY = delay
             for name, value in usual.items():
                 setattr(gc, name, value)
