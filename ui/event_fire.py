@@ -29,13 +29,14 @@ event_art.add("flame2", _FIRE,
 event_art.add("flame3", _FIRE,
               ".....#.", "..#.#r#", ".#r#r#.", "..#ro#.", ".#roor#", "#rooor#", "#royyr#",
               "#oywyo#", ".#wyo#.", "..###..")
+# Tourné vers la gauche, où il s'enfuit
 _SQUIRREL = {"b": (192, 112, 52), "c": (232, 182, 120), "#": (40, 24, 18), "w": (250, 250, 250)}
 event_art.add("squirrel1", _SQUIRREL,
-              ".##.......", "#bb#...#..", "#bcb#.#b#.", ".#bb#.#bb#", "..#bbbbb#.",
-              "..#bbccb#.", "...#b##b#.", "..##....##")
+              ".......##.", "..#...#bb#", ".#b#.#bcb#", "#bb#.#bb#.", ".#bbbbb#..",
+              ".#bccbb#..", ".#b##b#...", "##....##..")
 event_art.add("squirrel2", _SQUIRREL,
-              "..........", ".##....#..", "#bb#..#b#.", "#bcb#.#bb#", ".#bbbbbb#.",
-              "..#bbccb#.", "..#b####b#", ".##.....##")
+              "..........", "..#....##.", ".#b#..#bb#", "#bb#.#bcb#", ".#bbbbbb#.",
+              ".#bccbb#..", "#b####b#..", "##.....##.")
 
 
 @lru_cache(maxsize=None)
