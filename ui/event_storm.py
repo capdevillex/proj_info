@@ -1,4 +1,4 @@
-"""Tempête : la zone s'assombrit, des nuages arrivent, il pleut et la foudre tombe deux fois."""
+"""Tempête : la zone s'assombrit, des nuages arrivent, il pleut et la foudre tombe quatre fois."""
 
 import math
 from functools import lru_cache
@@ -10,8 +10,8 @@ from ui import event_art
 from ui.animation_sprites import effect_image
 from ui.event_brush import Painter, clamp, noise
 
-_DURATION = 3.0
-_STRIKES = (0.85, 1.9)  # instants de la foudre : deux seulement, espacés
+_DURATION = 6.0
+_STRIKES = (0.85, 1.9, 3.3, 4.6)  # instants de la foudre, assez espacés pour ne pas clignoter
 _NIGHT = (112, 122, 168)  # multiplié : un bleu de nuit
 _DROPS, _CLOUDS = 130, 9  # au plus, quelle que soit la zone
 
@@ -106,7 +106,7 @@ def _sky(brush, scene, t):
     # La foudre tombe sous les nuages, sur la tuile frappée puis à côté
     for number, strike in enumerate(_STRIKES):
         if strike <= t < strike + 0.3:
-            tile_id = scene.tile_id if number == 0 else tiles[len(tiles) // 3]
+            tile_id = scene.tile_id if number == 0 else tiles[len(tiles) * number // len(_STRIKES)]
             if tile_id in brush.visible:
                 x, y = brush.center(tile_id)
                 brush.draw(_bolt(number), f"bolt{number}", x, y + 3,
@@ -116,16 +116,16 @@ def _sky(brush, scene, t):
     step = max(1, len(tiles) // _CLOUDS)
     for i, tile_id in enumerate(tiles[::step][:_CLOUDS]):
         x, y = brush.center(tile_id)
-        drift = 30 * (1 - clamp(t / 0.6)) ** 2 - 3 * t + (noise(i, 2) - 0.5) * 10
+        drift = 30 * (1 - clamp(t / 0.6)) ** 2 - 1.5 * t + (noise(i, 2) - 0.5) * 10
         bob = math.sin(t * 2 + i) * 1.2
         variant = i % 3
         brush.draw(_cloud(variant), f"cloud{variant}", x - drift, y - 22 + bob, 0.74 * presence)
 
-    if 1.05 <= t < 2.25 and scene.tile_id in brush.visible:
+    if 1.05 <= t < 3.4 and scene.tile_id in brush.visible:
         x, y = brush.center(scene.tile_id)
         pop = math.sin(min(1.0, (t - 1.05) * 5) * math.pi / 2)
         brush.draw(effect_image("!BRRR", (196, 226, 255)), "brrr",
-                   x + math.sin(t * 40) * 0.6, y + 10 + 6 * pop, clamp((2.25 - t) * 3))
+                   x + math.sin(t * 40) * 0.6, y + 10 + 6 * pop, clamp((3.4 - t) * 3))
 
 
 PAINTERS = {(STORM, "instant"): Painter(_DURATION, _ground, _sky, ("boom", 0.75))}

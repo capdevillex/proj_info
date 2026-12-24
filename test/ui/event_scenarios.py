@@ -177,13 +177,13 @@ def _plays_then_ends(game, kind, sounds, seconds):
 def storm_passes():
     """La tempête s'abat, tonne une fois, puis s'en va sans laisser de trace."""
     game = _game()
-    _plays_then_ends(game, STORM, ["boom"], 3)
+    _plays_then_ends(game, STORM, ["boom"], 6)
     _trigger(game, STORM)
     game.renderer.events.clear()
     calm = _picture(game)
     game.renderer.events.announce(game.state, [GameEvent(
         STORM, "", "", 0, DANGER, game.city.center_tile_id)])
-    _frames(game, 16, 0.25)
+    _frames(game, 28, 0.25)
     assert _picture(game) == calm
 
 
