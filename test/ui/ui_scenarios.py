@@ -644,6 +644,13 @@ def supply_is_computed_once_per_action():
     assert len(calls) == 1
     assert game.renderer.is_out_of_supply(game.state, lost)
     assert not game.renderer.is_out_of_supply(game.state, enemy)
+    # L'allié d'un royaume à ville, lui-même sans ville, est exempté d'attrition
+    mine, game.state.cities[0].owner = game.state.cities[0], 1
+    game.state.diplomacy.default = Status.ALLIANCE
+    game.renderer.clear_cache()
+    assert not game.renderer.is_out_of_supply(game.state, lost)
+    mine.owner = 0
+    game.state.diplomacy.default = Status.WAR
     game.state.cities.clear()  # un royaume sans ville est exempté
     game.renderer.clear_cache()
     assert not game.renderer.is_out_of_supply(game.state, lost)

@@ -316,14 +316,14 @@ class RenderPipeline:
         Indique si une unité du joueur est hors ravitaillement.
 
         Les tuiles ravitaillées ne sont recalculées qu'après clear_cache(), appelé à
-        chaque action et fin de tour. L'ensemble est vide pour un royaume sans ville,
-        qui est exempté d'attrition, comme les unités volantes.
+        chaque action et fin de tour. Les unités que Logistics exempte d'attrition ne sont
+        jamais signalées, même si les villes d'un allié ravitaillent ailleurs.
         """
-        if unit.owner != game_state.current_player or unit.FLY or unit.SELF_SUPPLIED:
+        if unit.owner != game_state.current_player or Logistics.is_exempt(game_state, unit):
             return False
         if self._supplied_tiles is None:
             self._supplied_tiles = Logistics.get_supplied_tiles(game_state, unit.owner)
-        return bool(self._supplied_tiles) and unit.tile_id not in self._supplied_tiles
+        return unit.tile_id not in self._supplied_tiles
 
     def _draw_supply_icon(self, screen, unit_rect, factor: int):
         """Signale une unité hors ravitaillement, dans le coin haut droit de son image."""
