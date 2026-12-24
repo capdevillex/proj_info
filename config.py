@@ -183,6 +183,8 @@ class GameConfig:
 
     # Événements aléatoires (voir core/systems/events.py)
     EVENT_GRACE_TURNS = 15  # tours sans événement en début de partie
+
+    JOURNAL_MAX_ENTRIES = 80  # entrées gardées au journal de chaque joueur humain
     EVENT_CHANCE = 0.04  # probabilité par royaume et par tour
     EVENT_WEIGHTS = {"golden_age": 3, "famine": 2, "revolt": 2, "storm": 2, "fire": 1}
     EVENT_DURATIONS = {"golden_age": 5, "famine": 4, "revolt": 3, "unrest": 1}  # en tours

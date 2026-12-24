@@ -71,26 +71,29 @@ class ActiveEvent:
     city_id: Optional[int] = None  # ville touchée, None pour tout le royaume
 
 
-def visible_events(state: GameState, events: Iterable[GameEvent]) -> List[GameEvent]:
-    """Événements à annoncer au joueur courant : ceux qui le touchent ou qu'il voit.
+def visible_events(
+    state: GameState, events: Iterable[GameEvent], player: Optional[int] = None
+) -> List[GameEvent]:
+    """Événements à annoncer à un joueur (le courant par défaut) : ceux qui le touchent ou
+    qu'il voit.
 
     Un événement étranger n'est visible que s'il a un lieu, découvert et hors du
     brouillard : l'âge d'or ou la famine d'un rival restent ignorés. Seul un royaume sait
     qu'une révolte couve chez lui.
     """
-    player = state.current_player
+    if player is None or player == state.current_player:
+        player, discovered, visibility = state.current_player, state.discovered, state.visibility
+    else:
+        discovered = state.kingdom_discovered.get(player, 0)
+        visibility = state.get_kingdom_visibility(player)
+    visible = (discovered if state.use_ti else -1) & (visibility if state.use_fow else -1)
     return [
         event
         for event in events
         if player == event.kingdom_id
         or player in event.affected
-        or (event.tile_id is not None and event.kind != UNREST and _is_visible(state, event.tile_id))
+        or (event.tile_id is not None and event.kind != UNREST and visible >> event.tile_id & 1)
     ]
-
-
-def _is_visible(state: GameState, tile_id: int) -> bool:
-    discovered = not state.use_ti or state.discovered >> tile_id & 1
-    return bool(discovered and (not state.use_fow or state.visibility >> tile_id & 1))
 
 
 def apply_to_production(state: GameState, city: City) -> None:

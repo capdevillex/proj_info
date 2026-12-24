@@ -468,6 +468,8 @@ def main():
                     ui_manager.characters.toggle()
                 if event.key == pygame.K_h:
                     ui_manager.toggle_help_panel()
+                if event.key == pygame.K_j:
+                    ui_manager.toggle_journal_panel()
                 if event.key == STATS_KEY:
                     ui_manager.open_stats()
                 if event.key == pygame.K_DELETE:

@@ -2854,6 +2854,32 @@ def right_click_never_declares_war():
     assert not are_hostile(state, 0, 1) and guest.hp == guest.BASE_HP and mine.tile_id == near
 
 
+def journal_keeps_losses_and_centers_the_map():
+    """Les pertes sont annoncées, regroupées, gardées au journal ; un clic mène sur place."""
+    game = Game()
+    ui, engine = game.ui, game.engine
+    tiles = [tile.id for tile in game.free_land_tiles()]
+    for tile_id in (tiles[0], tiles[-1]):
+        engine.note(0, "supply", "danger", "SOLDIER", tile_id, seen=False)
+    ui.update((0, 0), 0.05)
+    assert ui.notifications.messages == [
+        ("2 pertes faute de ravitaillement : Soldat × 2", "danger")
+    ]
+    ui.toggle_research_panel()
+    ui.toggle_journal_panel()
+    assert ui.journal_panel.visible and not ui.research_panel.visible
+    assert ui.is_mouse_over_ui(ui.journal_panel.rect.center)
+    game.draw()
+    rect, entry = ui.journal_panel._rows[0]
+    assert entry.tile_id == tiles[-1]
+    ui.camera.reset()
+    assert game.click(rect.center) == "journal_panel"
+    assert not ui.journal_panel.visible and ui.camera.zoom > 1
+    ui.toggle_journal_panel()
+    ui.hand_over()
+    assert not ui.journal_panel.visible
+
+
 SCENARIOS = {
     f.__name__: f
     for f in (
@@ -2960,6 +2986,7 @@ SCENARIOS = {
         zones_follow_the_relations,
         fog_hides_the_names_of_unmet_kingdoms,
         right_click_never_declares_war,
+        journal_keeps_losses_and_centers_the_map,
     )
 }
 

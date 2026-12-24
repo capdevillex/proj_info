@@ -47,7 +47,7 @@ def status_hints(mode: ViewMode, unit_name: str) -> list[str]:
     return [
         "Clic droit : actions",
         "Espace : fin du tour",
-        "H : aide",
+        "H/J : aide, journal",
         "T : recherche",
         "I : inventaires",
         "P/V : diplomatie, victoires",

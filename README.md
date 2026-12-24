@@ -58,6 +58,7 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 | **Échap** | fermer, annuler, puis menu pause |
 | **T**, **I**, **P**, **H** | recherche, inventaires, diplomatie, aide |
 | **V** | suivi des victoires |
+| **J** | journal de tour (pertes, villes, diplomatie, événements) |
 | **O** | personnages |
 | **X**, **G** | annuler un ordre de marche, repartir après une halte |
 | **Suppr** | démobiliser la sélection |
@@ -134,6 +135,10 @@ Des **gouverneurs**, **généraux** et **explorateurs** à qui confier une ville
 - On y trouve de l'or, des matériaux, de la science, une carte des environs, un soldat rescapé ou des soins, rarement un éboulement qui blesse sans tuer. Seul celui qui fouille apprend le résultat. Une récompense que ses villes ne pourraient pas garder est remplacée par une autre.
 - Elle ne gêne ni le passage ni la construction. Bâtir dessus (hors route) la fouille d'abord, au profit du bâtisseur.
 - Une ruine fouillée par un autre hors de votre vue vous paraît intacte jusqu'à ce que vous revoyiez sa tuile.
+
+## Journal de tour
+
+Les pertes (unité tuée, morte faute de ravitaillement, habitant perdu par famine) sont annoncées à leur propriétaire seul, regroupées quand elles sont nombreuses. **J** ouvre le journal : les annonces passées, gardées avec la partie, les plus récentes en haut. Cliquer une ligne en relief centre la carte sur le lieu.
 
 ## Menu pause et sauvegardes
 

@@ -32,6 +32,7 @@ from pathlib import Path
 from core.game_state import GameState, TurnPhase
 from core.characters.model import Roster
 from core.history import History
+from core.journal import Journal
 from core import memory
 from core.memory import Memory
 from core.occupation import Occupation
@@ -146,6 +147,8 @@ def serialize(state: GameState) -> dict:
         "active_events": [asdict(event) for event in state.active_events],
         # Courbes et moments marquants
         "history": state.history.serialize(),
+        # Journal de tour de chaque joueur humain
+        "journal": state.journal.serialize(),
         # Personnages
         "characters": state.roster.serialize(),
         # Ordres de marche, par unité
@@ -285,6 +288,7 @@ def load_game(path: str) -> GameState:
     state.active_events = [ActiveEvent(**event) for event in data.get("active_events", ())]
 
     state.history = History.deserialize(data.get("history"))
+    state.journal = Journal.deserialize(data.get("journal"))
 
     # Relations ; une sauvegarde plus ancienne n'en a pas : tous les royaumes sont en guerre
     state.diplomacy = DiplomacyState.deserialize(data.get("diplomacy"))

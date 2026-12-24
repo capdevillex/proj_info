@@ -5,6 +5,7 @@ from typing import Dict, List, Optional, Set, Tuple
 from config import GameConfig as gc
 from core.characters.model import Roster
 from core.history import History
+from core.journal import Journal
 from core import memory
 from core.relations import DiplomacyState, partners_of
 from core.ruins import observe
@@ -110,6 +111,9 @@ class GameState(TreasuryHolder):
 
         # Chiffres de chaque tour, pour les graphiques de fin de partie
         self.history = History()
+
+        # Ce que chaque joueur humain a appris, voir core/journal.py
+        self.journal = Journal()
 
         # Sélection actuelle (joueur humain)
         self.selected_unit_id = None

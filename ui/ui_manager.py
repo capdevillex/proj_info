@@ -9,6 +9,7 @@ Layout :
   - Diplomatie, par-dessus la carte (touche P, ou bouton sous l'indicateur de tour)
   - Personnages, par-dessus la carte (touche O, ou bouton sous les victoires)
   - Suivi des victoires, par-dessus la carte (touche V, ou bouton sous la diplomatie)
+  - Journal de tour, par-dessus la carte (touche J)
   - Aide, par-dessus la carte (touche H, ou bouton « ? »)
   - Tutoriel, sur la carte (voir ui/tutorial_guide.py)
   - Bouton "Fin du tour" bas droite (grand, bien visible)
@@ -44,6 +45,8 @@ from ui.glyphs import draw_glyph, glyph
 from ui.handoff_screen import HandoffScreen
 from ui.help_panel import HelpPanel
 from ui.inventory_panel import InventoryPanel
+from ui.journal_content import loss_summaries
+from ui.journal_panel import JournalPanel
 from ui.labels import resource_label, unit_label
 from ui.map_input import MapMouse
 from ui.march_desk import MarchDesk
@@ -274,6 +277,7 @@ class UIManager:
         self.characters = CharacterDesk(self)
         self.handoff = HandoffScreen()
         self.help_panel = HelpPanel()
+        self.journal_panel = JournalPanel()
         self.victory_panel = VictoryPanel()
         self.tutorial = TutorialGuide(self)
         self.end_cover = None  # ce que l'écran de fin cache de la carte, None sinon
@@ -328,6 +332,7 @@ class UIManager:
         self.characters.reset()
         self.victory_panel.close()
         self.help_panel.close()
+        self.journal_panel.close()
         self.stats_screen.close()
         self.tutorial.stop()
         self.marches.reset()
@@ -375,6 +380,7 @@ class UIManager:
         self.characters.reset()
         self.victory_panel.close()
         self.help_panel.close()
+        self.journal_panel.close()
         self.marches.reset()
         self.notifications.clear()
         self.renderer.clear_effects()
@@ -409,6 +415,7 @@ class UIManager:
         self.notify_events()
         self.notify_eliminations()
         self.diplomacy.notify_round()
+        self.notify_losses()
 
     def map_area(self) -> pygame.Rect:
         """Zone de l'écran où se voit la carte."""
@@ -484,6 +491,12 @@ class UIManager:
             self._end_turn_warning = ""
             self.next_turn_button.set_text("Fin du tour")
         return warned
+
+    def notify_losses(self) -> None:
+        """Annonce en une fois, par cause, les pertes que le joueur courant n'a pas encore lues."""
+        engine = self.game_engine
+        for text, level in loss_summaries(engine.take_losses(engine.state.current_player)):
+            self.notifications.push(text, level)
 
     def notify_eliminations(self) -> None:
         """Annonce les joueurs humains éliminés, dont le tour est désormais sauté."""
@@ -607,6 +620,7 @@ class UIManager:
         self.diplomacy.panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.victory_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.help_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
+        self.journal_panel.set_bounds((gc.SIDEBAR_WIDTH, 0, sw, sh - gc.STATUS_H))
         self.diplomacy_button.rect.topright = sw - 12, self._turn_indicator_rect().bottom + 6
 
         self.victory_button.rect.topright = sw - 12, self.diplomacy_button.rect.bottom + 6
@@ -678,6 +692,7 @@ class UIManager:
         self.quit_button.update(below, dt)
         self.help_button.update(below, dt)
         self.diplomacy.notify()  # rencontres et reconnaissances survenues pendant le tour
+        self.notify_losses()
         self.diplomacy_button.set_text(self.diplomacy.button_label())
         self.diplomacy_button.primary = self.diplomacy.pending() > 0
         self.diplomacy_button.update(below, dt)
@@ -773,6 +788,8 @@ class UIManager:
         self.victory_panel.draw(screen, self.game_engine.state, mouse_pos)
         self.characters.panel.draw(screen, self.game_engine, mouse_pos)
         self.help_panel.draw(screen, mouse_pos)
+        state = self.game_engine.state
+        self.journal_panel.draw(screen, state.journal.of(state.current_player), mouse_pos)
         self.tutorial.draw(screen)
 
         # Notifications, en haut de la carte, à gauche de l'indicateur de tour
@@ -1433,6 +1450,10 @@ class UIManager:
             self.help_panel.click(mouse_pos)
             return "help_panel"
 
+        if self.journal_panel.contains(mouse_pos):
+            self._click_journal_panel(mouse_pos)
+            return "journal_panel"
+
         if self.city_panel.visible:
             if self.city_panel.contains(mouse_pos):
                 self._click_city_panel(mouse_pos)
@@ -1549,6 +1570,10 @@ class UIManager:
             self.help_panel.close()
             return "help_panel"
 
+        if self.journal_panel.visible and not self._is_over_fixed_ui(mouse_pos):
+            self.journal_panel.close()
+            return "journal_panel"
+
         return None
 
     @property
@@ -1603,6 +1628,7 @@ class UIManager:
 
     def toggle_help_panel(self) -> None:
         """Ouvre l'aide à la place des autres panneaux, ou la ferme."""
+        self.journal_panel.close()
         self.characters.panel.close()
         self.victory_panel.close()
         self.diplomacy.panel.close()
@@ -1613,6 +1639,24 @@ class UIManager:
         self.cancel_end_turn_confirmation()
         self.update_positions(self.screen_width, self.screen_height)
         self.help_panel.toggle(self.game_engine.state)
+
+    def toggle_journal_panel(self) -> None:
+        """Ouvre le journal de tour à la place des autres panneaux, ou le ferme."""
+        if self.journal_panel.visible:
+            self.journal_panel.close()
+            return
+        self.close_panel()
+        self.close_construction_menu()
+        self.cancel_end_turn_confirmation()
+        self.update_positions(self.screen_width, self.screen_height)
+        self.journal_panel.toggle()
+
+    def _click_journal_panel(self, mouse_pos) -> None:
+        """Centre la carte sur le lieu de la ligne cliquée."""
+        tile_id = self.journal_panel.click(mouse_pos)
+        if tile_id is not None and tile_id in self.game_engine.state.map.tiles:
+            self.journal_panel.close()
+            self._center_on_tile(tile_id, max(_KINGDOM_ZOOM, self.camera.zoom))
 
     def toggle_victory_panel(self) -> None:
         """Ouvre le suivi des victoires à la place des autres panneaux, ou le ferme."""
@@ -1634,6 +1678,7 @@ class UIManager:
 
     def open_diplomacy_panel(self) -> None:
         """Ouvre l'écran de diplomatie à la place des autres panneaux."""
+        self.journal_panel.close()
         self.characters.panel.close()
         self.victory_panel.close()
         self.help_panel.close()
@@ -1647,6 +1692,7 @@ class UIManager:
 
     def toggle_inventory_panel(self) -> None:
         """Ouvre ou ferme les inventaires du royaume."""
+        self.journal_panel.close()
         self.characters.panel.close()
         self.victory_panel.close()
         self.help_panel.close()
@@ -1664,7 +1710,7 @@ class UIManager:
             return True
         for panel in (self.research_panel, self.inventory_panel, self.city_panel,
                       self.diplomacy.panel, self.victory_panel, self.help_panel,
-                      self.characters.panel):
+                      self.journal_panel, self.characters.panel):
             if panel.visible:
                 panel.close()
                 return True
@@ -1684,10 +1730,14 @@ class UIManager:
         if self.help_panel.visible:
             self.help_panel.scroll(notches)
             return True
+        if self.journal_panel.visible:
+            self.journal_panel.scroll(notches)
+            return True
         return self.research_panel.visible or self.victory_panel.visible
 
     def toggle_research_panel(self) -> None:
         """Ouvre ou ferme l'arbre des technologies."""
+        self.journal_panel.close()
         self.characters.panel.close()
         self.victory_panel.close()
         self.help_panel.close()
@@ -1800,6 +1850,7 @@ class UIManager:
         blocked = (self.research_panel.visible or self.inventory_panel.visible
                    or self.diplomacy.panel.visible or self.diplomacy.dialog.visible
                    or self.victory_panel.visible or self.help_panel.visible
+                   or self.journal_panel.visible
                    or self.characters.panel.visible or self.stats_screen.visible)
         if self.end_cover is not None and self.end_cover.collidepoint(mouse_pos):
             return True
@@ -1808,7 +1859,8 @@ class UIManager:
     def big_panels(self) -> tuple:
         """Panneaux qui passent sur la carte et sur ses boutons, ouverts ou non."""
         return (self.research_panel, self.inventory_panel, self.city_panel, self.diplomacy.panel,
-                self.diplomacy.dialog, self.victory_panel, self.help_panel, self.stats_screen,
+                self.diplomacy.dialog, self.victory_panel, self.help_panel, self.journal_panel,
+                self.stats_screen,
                 self.characters.panel)
 
     def is_covered(self, rect) -> bool:

@@ -7,13 +7,14 @@ from core.actions import (
 )
 from core.game_state import GameState, TurnPhase
 from core.history import CAPTURE
-from core import memory
+from core import journal, memory
 from core.occupation import Occupation, can_occupy, holder, occupier, war_start
 from core.ruins import known_intact, observe
 from core.systems import Movement, Combat, Economy, Visibility, Research, Logistics, Victory, Events
 from core.systems.blockade import update_blockades
 from core.systems.control_zone import ControlZone
 from core.systems.diplomacy import Diplomacy, name_of
+from core.systems.events import visible_events
 from core.systems.disband import DisbandPlan, disband_plan, materials_back
 from core.systems.forecast import warehouse_plan
 from core.systems.formation import FormationPlan, plan_among, plan_around
@@ -468,20 +469,41 @@ class GameEngine:
 
         if result["defender_killed"]:
             self.diplomacy.on_kill(attacker.owner, result["defender"])
+            self._mourn(result["defender"], journal.COMBAT)
             self.characters.unit_killed(result["defender"], attacker)
             self.remove_unit(result["defender"])  # Effet de bord : retirer l'unité du jeu
             # (remove_unit met déjà à jour la visibilité)
         if result["attacker_killed"]:
+            self._mourn(attacker, journal.COMBAT)
             self.characters.unit_killed(attacker, result["defender"])
             self.remove_unit(attacker)  # Tué par la riposte
         for victim, _, killed in result["splash"]:
             if killed:
                 self.diplomacy.on_kill(attacker.owner, victim)
+                self._mourn(victim, journal.COMBAT)
                 self.characters.unit_killed(victim, attacker)
                 self.remove_unit(victim)  # Tué par les dégâts de zone
 
         self._check_conquest()
         return result
+
+    # ========== JOURNAL ==========
+
+    def note(self, kingdom_id: int, kind: str, level: str, subject: str,
+             tile_id: Optional[int] = None, seen: bool = True) -> None:
+        """Inscrit au journal d'un joueur humain ; les IA n'en ont pas."""
+        if kingdom_id in self.state.human_ids:
+            self.state.journal.add(
+                kingdom_id, journal.Entry(self.state.turn, kind, level, subject, tile_id, seen)
+            )
+
+    def take_losses(self, kingdom_id: int) -> list:
+        """Pertes à annoncer à un joueur (voir core/journal.py), une seule fois."""
+        return self.state.journal.take_unseen(kingdom_id)
+
+    def _mourn(self, unit: Unit, cause: str) -> None:
+        """Une unité est morte : son propriétaire l'apprend, et lui seul."""
+        self.note(unit.owner, cause, "danger", unit.unit_type.name, unit.tile_id, seen=False)
 
     # ========== ACHATS ==========
 
@@ -800,6 +822,8 @@ class GameEngine:
 
         # Mettre à jour l'économie
         self.economy.update(self.state)
+        for city in self.economy.starved:
+            self.note(city.owner, journal.FAMINE, "danger", city.name, city.center_tile_id, seen=False)
         self._apply_attrition()
         self._heal_units()
 
@@ -810,6 +834,10 @@ class GameEngine:
         self.last_events = self.events.update(self.state)
         if self.last_events:
             self.needs_ui_update = True  # un incendie change la carte
+        for human in self.state.human_ids:
+            for event in visible_events(self.state, self.last_events, human):
+                self.note(human, journal.NEWS, event.level,
+                          f"{event.title} : {event.description}", event.tile_id)
 
         # Réinitialiser le mouvement de toutes les unités
         for unit in self.state.units:
@@ -852,6 +880,7 @@ class GameEngine:
         """Applique l'attrition logistique et retire les unités qui en meurent."""
         for unit in Logistics.update(self.state):
             print(f"💀 {unit.unit_type.name} {unit.id} succombe au manque de ravitaillement")
+            self._mourn(unit, journal.SUPPLY)
             self.characters.unit_killed(unit)
             self.remove_unit(unit)
 
@@ -887,10 +916,11 @@ class GameEngine:
         self.diplomacy.tell(
             city.owner, f"{city.name} est occupée par {name_of(self.state, kingdom_id)} : délogez "
             "l'unité avant son prochain tour, sinon la ville est prise", "danger",
+            city.center_tile_id,
         )
         self.diplomacy.tell(
             kingdom_id, f"Vous occupez {city.name} : restez-y, elle sera à vous à votre prochain "
-            "tour", "info",
+            "tour", "info", city.center_tile_id,
         )
 
     def _leave_city(self, tile_id: int, kingdom_id: int) -> None:
@@ -923,9 +953,10 @@ class GameEngine:
         self.capture_city(city, unit.owner)
         self.state.update_fow()
         self.diplomacy.tell(
-            loser, f"{city.name} est tombée aux mains de {name_of(self.state, unit.owner)}", "danger"
+            loser, f"{city.name} est tombée aux mains de {name_of(self.state, unit.owner)}", "danger",
+            city.center_tile_id,
         )
-        self.diplomacy.tell(unit.owner, f"{city.name} est à vous", "success")
+        self.diplomacy.tell(unit.owner, f"{city.name} est à vous", "success", city.center_tile_id)
         self._announce(CityCaptured, unit)
         self._check_conquest()
 

@@ -323,7 +323,8 @@ class Orders:
         """Annonce en une fois ce qui arrive à toutes ces unités."""
         if units:
             who = "Une unité" if len(units) == 1 else f"{len(units)} unités"
-            self.engine.diplomacy.tell(units[0].owner, f"{who} en marche : {what}, {why}", "danger")
+            self.engine.diplomacy.tell(units[0].owner, f"{who} en marche : {what}, {why}", "danger",
+                                       units[0].tile_id)
 
     # ---------- Menaces ----------
 

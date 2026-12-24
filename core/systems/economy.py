@@ -15,6 +15,7 @@ CRAFTED_MATERIALS = ("wood", "stone", "iron")
 class Economy:
     def __init__(self):
         self.unpaid = set()  # royaumes qui n'ont pas payé tout leur entretien au dernier tour
+        self.starved = []  # villes qui ont perdu un habitant de faim au dernier tour
 
     def update(self, game_state: GameState):
         """
@@ -45,11 +46,13 @@ class Economy:
         Il y a famine dans un réseau quand ses productions et son stock ne suffisent plus ;
         le stock est alors vidé (jamais négatif). Les autres réseaux n'y peuvent rien.
         """
+        self.starved = []
         for network in all_networks(game_state):
             consumption = sum(city.food_consumption for city in network.cities)
             famine = withdraw_shared(network.cities, "food", consumption) > 0
             for city in network.cities:
                 if city.update_population(famine) < 0:
+                    self.starved.append(city)
                     print(f"Famine : la ville '{city.name}' perd un habitant ({city.population})")
 
     def process_storage(self, game_state: GameState):

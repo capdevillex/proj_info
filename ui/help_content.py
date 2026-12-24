@@ -68,6 +68,12 @@ _TEXTS = {
         "se sauvegardent pas : seule l'étape atteinte est retenue.",
         "Une question n'est posée que si vous alliez perdre ce qui n'est pas sauvegardé.",
     ),
+    "Journal": (
+        "Touche J : les annonces passées, les plus récentes en haut, les vôtres seulement. "
+        "Cliquez une ligne en relief pour y amener la vue.",
+        "Vos pertes (combat, ravitaillement, famine) sont annoncées, regroupées si elles sont "
+        "nombreuses, puis gardées une par une. Le journal garde {journal_entries} entrées.",
+    ),
     "Déplacements": (
         "Minicarte : cliquez, ou glissez, pour y amener la vue. Elle ne montre que ce que vous "
         "connaissez, plus sombre hors de vue ; le cadre clair est ce que montre l'écran.",

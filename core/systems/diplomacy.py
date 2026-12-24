@@ -35,6 +35,7 @@ import traceback
 from typing import Callable, List, NamedTuple, Optional
 
 from config import GameConfig as gc
+from core import journal
 from core.history import WAR
 from core.map_size import MapSize
 from core.relations import ALLIED, Proposal, Status, are_allied, are_hostile, status_of
@@ -421,10 +422,11 @@ class Diplomacy:
                 kingdom_id, f"Rencontre : {name_of(self.state, other)} ({status.value.lower()})", "info"
             )
 
-    def tell(self, kingdom_id: int, text: str, level: str) -> None:
-        """Garde une nouvelle pour un joueur humain, jusqu'à son tour."""
+    def tell(self, kingdom_id: int, text: str, level: str, tile_id: Optional[int] = None) -> None:
+        """Garde une nouvelle pour un joueur humain, jusqu'à son tour, et l'inscrit au journal."""
         if kingdom_id in self.state.human_ids:
             self._data.news.setdefault(kingdom_id, []).append((text, level))
+            self._engine.note(kingdom_id, journal.NEWS, level, text, tile_id)
 
     def _announce(self, kind: str, a: int, b: int, text: str, level: str = "info") -> None:
         """Annonce un événement à ses deux acteurs, et aux joueurs qui les connaissent tous deux."""

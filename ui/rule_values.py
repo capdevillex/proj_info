@@ -105,6 +105,7 @@ def rule_values(wealth_goal: int = None) -> dict:
     """Chiffres des règles, indépendants de la partie sauf l'or de la victoire par richesse."""
     return {
         "autosaves": AUTO_COUNT,
+        "journal_entries": gc.JOURNAL_MAX_ENTRIES,
         # Personnages
         "character_price_min": gc.CHARACTER_BASE_PRICE,
         "character_price_max": gc.CHARACTER_BASE_PRICE + 4 * gc.CHARACTER_STAR_PRICE,
