@@ -9,6 +9,9 @@ from core.ai import factory
 from core.ai.neural import NeuralAI, features, network
 from core.ai.utility import UtilityAI
 from core.game_engine import GameEngine
+from core.game_state import GameState
+from core.new_game import Difficulty, GameSettings, add_kingdoms
+from core.persistence import load_game, save_game
 from world.resources import Resource
 
 
@@ -154,3 +157,15 @@ def test_the_network_decides(capfd):
             engine.end_turn()
         results.append(snapshot(state))
     assert results[0] != results[1]
+
+
+def test_neural_level_survives_a_reload(tmp_path):
+    state = GameState(60, 40, 7, tile_area=35, log=False)
+    add_kingdoms(state, GameSettings(ai_kingdoms=2, difficulty=Difficulty.NEURAL))
+    path = str(tmp_path / "partie.json")
+    save_game(state, path)
+    loaded = load_game(path)
+    assert GameSettings.from_state(loaded).difficulty is Difficulty.NEURAL
+    engine = GameEngine(loaded)
+    factory.register_controllers(engine)
+    assert [type(ai) for ai in engine._ai_controllers.values()] == [NeuralAI, NeuralAI]

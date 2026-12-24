@@ -48,6 +48,8 @@ L'écran de départ règle les royaumes, la difficulté, les cités-états, la s
 - **Grande** (par défaut) : jusqu'à 6 cités-états, 3 par défaut.
 - **Moyenne** : environ deux tiers des tuiles de la grande, et 2 cités-états au plus.
 
+La difficulté choisit l'IA des royaumes adverses. « Neurones » en confie les décisions à un petit réseau de neurones entraîné par algorithme génétique : voir [docs/IA_neuronale.md](docs/IA_neuronale.md).
+
 La touche **R** relance une carte de la même taille. Une partie chargée garde la sienne.
 
 ## Raccourcis

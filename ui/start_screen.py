@@ -42,6 +42,7 @@ DIFFICULTY_LABELS = {
     Difficulty.EASY: "Facile",
     Difficulty.MEDIUM: "Moyen",
     Difficulty.HARD: "Difficile",
+    Difficulty.NEURAL: "Neurones",
 }
 MAP_SIZE_ROW = "map_size"
 # Lignes de l'écran : réglage, libellé
@@ -70,6 +71,7 @@ _ROW_HEIGHT = 39
 _CONTROL_X = 226  # bord gauche des commandes, depuis celui des réglages
 _STEP_SIZE = 30
 _LEVEL_WIDTH = 112
+_DIFFICULTY_WIDTH = 84  # quatre niveaux tiennent sur une ligne
 _VALUE_WIDTH = 44
 _SWATCH = 18
 _START_WIDTH = 300
@@ -133,7 +135,7 @@ class StartScreen:
             for delta in (-1, 1)
         }
         self.difficulty_buttons = {
-            level: Button(0, 0, _LEVEL_WIDTH, _STEP_SIZE, label)
+            level: Button(0, 0, _DIFFICULTY_WIDTH, _STEP_SIZE, label)
             for level, label in DIFFICULTY_LABELS.items()
         }
         self.map_size_buttons = {
@@ -273,7 +275,7 @@ class StartScreen:
                 self.random_button.set_position(self._row_rect(i).right - 118, y)
             elif name == DIFFICULTY_ROW:
                 for j, button in enumerate(self.difficulty_buttons.values()):
-                    button.set_position(x + j * (_LEVEL_WIDTH + 6), y)
+                    button.set_position(x + j * (_DIFFICULTY_WIDTH + 6), y)
             elif name == MAP_SIZE_ROW:
                 for j, button in enumerate(self.map_size_buttons.values()):
                     button.set_position(x + j * (_LEVEL_WIDTH + 6), y)

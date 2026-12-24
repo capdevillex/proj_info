@@ -20,7 +20,9 @@ def test_difficulty_changes_without_wrapping_or_changing_other_settings():
     assert easy.difficulty is Difficulty.EASY
     assert hard.difficulty is Difficulty.HARD
     assert step(easy, "difficulty", -1) == easy
-    assert step(hard, "difficulty", 1) == hard
+    neural = step(hard, "difficulty", 1)
+    assert neural.difficulty is Difficulty.NEURAL
+    assert step(neural, "difficulty", 1) == neural
     assert step(easy, "difficulty", 1) == step(hard, "difficulty", -1) == settings
 
 

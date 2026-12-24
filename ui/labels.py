@@ -95,7 +95,9 @@ def kingdom_kind_label(kingdom) -> str:
     params = kingdom.ai_params
     strategy = params.get("strategy", "utility")
     detail = ""
-    if strategy not in ("basic", "advanced", "city_state"):
+    if strategy == "neural":
+        detail = " · Neurones"
+    elif strategy not in ("basic", "advanced", "city_state"):
         from core.ai.utility.weights import DEFAULT_PROFILE
         profile = params.get("profile", DEFAULT_PROFILE)
         if profile not in _ai_profiles():

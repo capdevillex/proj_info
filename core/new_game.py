@@ -27,6 +27,7 @@ class Difficulty(Enum):
     EASY = "basic"
     MEDIUM = "advanced"
     HARD = "utility"
+    NEURAL = "neural"  # réseau de neurones entraîné, voir docs/IA_neuronale.md
 
 
 def limits(name: str, map_size: MapSize) -> tuple[int, int]:
