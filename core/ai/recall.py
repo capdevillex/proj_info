@@ -14,6 +14,7 @@ from typing import Optional
 
 from core.ai.advanced_ai import AdvancedAI
 from core.ai.basic_ai import BasicAI
+from core.ai.neural import NeuralAI
 from core.ai.strategy import Phase
 from core.ai.utility import UtilityAI
 from core.ai.utility.world_view import CityMemory
@@ -54,7 +55,7 @@ def snapshot(ai) -> dict:
     data = {}
     if ai.diplomat is not None:
         data["diplomat"] = _diplomat(ai.diplomat)
-    if isinstance(ai, UtilityAI):
+    if isinstance(ai, (UtilityAI, NeuralAI)):
         view, economy, military = ai.view, ai.economy, ai.military
         data.update(
             known=view._known_mask,
@@ -65,6 +66,8 @@ def snapshot(ai) -> dict:
             sieges=sorted(military.sieges),
             front=military.front,
         )
+        if isinstance(ai, NeuralAI):
+            data["colon_targets"] = _pairs(ai.colon_targets)
     elif isinstance(ai, BasicAI):
         data.update(
             known=ai._known_mask,
@@ -98,7 +101,7 @@ def restore(ai, data: Optional[dict]) -> None:
         if ai.diplomat is None:
             ai.diplomat = ai.make_diplomat()
         _restore_diplomat(ai.diplomat, data["diplomat"])
-    if isinstance(ai, UtilityAI) and "rivals_met" in data:
+    if isinstance(ai, (UtilityAI, NeuralAI)) and "rivals_met" in data:
         view, economy, military = ai.view, ai.economy, ai.military
         view._known_mask, view.known = data["known"], _known_tiles(data["known"])
         view.foreign_cities = {c: CityMemory(owner, held) for c, owner, held in data["cities"]}
@@ -107,6 +110,8 @@ def restore(ai, data: Optional[dict]) -> None:
         military.rivals_met = data["rivals_met"]
         military.sieges = set(data["sieges"])
         military.front = data["front"]
+        if isinstance(ai, NeuralAI):
+            ai.colon_targets = dict(data.get("colon_targets", ()))
     elif isinstance(ai, BasicAI) and "colon_first_turn" in data:
         ai._known_mask, ai.known = data["known"], _known_tiles(data["known"])
         ai.known_cities = dict(data["cities"])

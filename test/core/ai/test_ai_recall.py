@@ -42,6 +42,8 @@ def rounds(engine, number: int) -> list:
 @pytest.mark.parametrize("difficulty, seed, start", [
     (Difficulty.MEDIUM, 1, 30),  # diverge sans la mémoire des IA
     (Difficulty.HARD, 1, 25),  # diverge avec des coûts de trajet périmés
+    (Difficulty.NEURAL, 1, 25),
+    (Difficulty.NEURAL, 2, 40),
 ])
 def test_a_loaded_game_goes_on_as_an_uninterrupted_one(difficulty, seed, start, tmp_path):
     engine = all_ai_game(seed, difficulty)

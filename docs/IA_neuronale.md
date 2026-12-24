@@ -27,8 +27,8 @@ et de matériaux, les routes, ports et entrepôts, les révoltes, les phalanges 
 - Entrées : uniquement ce que le royaume voit ou a vu. Décisions déterministes.
 - Poids : `core/ai/neural/weights.npz` (sans pickle), marqué de la version des entrées. Fichier
   absent, abîmé ou d'une autre version : le royaume joue l'IA par utilité.
-- Sauvegarde : la stratégie suit le royaume ; la mémoire propre à l'IA (emplacement visé par un
-  colon, unités aperçues) se reconstitue au fil des tours.
+- Sauvegarde : la stratégie suit le royaume, et ce que l'IA retient d'un tour à l'autre est
+  sauvegardé avec la partie (`core/ai/recall.py`).
 
 ## Relancer l'entraînement
 
