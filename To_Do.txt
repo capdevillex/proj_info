@@ -39,9 +39,15 @@ Vérifier la mise à l’échelle de l’interface sur un écran 4K sous Wayland
 
 Équilibrage à vérifier après la refonte de l’économie
     Jouer les 20 premiers tours en partie humaine (stock de 20 par ressource, moment du premier entrepôt)
-    Rendre la domination plus fréquente entre IA sur la grande carte. Avant et après la diplomatie à cinq états : 21 % et 18 %
-    (300 parties par version, écart non significatif) ; depuis les nouvelles technologies : voir plus haut.
-    Piste non testée : baisser VICTORY_RUMOR_SHARE (0,75) vers 0,6, pour que les IA réagissent plus tôt à un rival proche de gagner
+    Agressivité des IA (tools/ai_wars.py, mêmes graines avant et après ; 200 parties entre quatre IA difficiles) :
+        domination/technologie/richesse, grande carte 8/26/66 % → 27/28/46 %, carte moyenne 10/24/66 % → 24/22/54 %.
+        Joueur passif éliminé (100 parties, carte moyenne, 150 tours) : difficile 48 → 77 %, moyen 74 → 86 %.
+        Joueur qui garde trois villes sans attaquer : difficile 51 → 69 %, moyen 78 → 87 %. Presque jamais avant le tour 30.
+        Leviers essayés sans effet net : VICTORY_RUMOR_SHARE à 0,6, attaquer un rival près de gagner même déjà en guerre,
+        préférer une proie occupée, un ou cinq sièges de front, assauts avec moins de supériorité.
+    À surveiller : la richesse dépasse encore 50 % sur la carte moyenne ; l'IA moyenne menace davantage un joueur passif
+        que l'IA difficile (c'était déjà le cas) ; après une paix d'enlisement, la même paire reprend souvent la guerre.
+    À juger en partie humaine : pression des IA difficiles, et taille des armées des royaumes agressifs
     Vérifier les dépenses de matériaux en partie humaine (départs sans fer et débouchés du bois et de la pierre en fin de partie)
 
 ----------FAIT-----------------
