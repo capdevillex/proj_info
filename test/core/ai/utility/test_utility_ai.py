@@ -6,7 +6,7 @@ import pytest
 from ai_helpers import add_city, make_grid_map, make_state
 from config import GameConfig as gc
 from core.ai.factory import create_ai
-from core.ai.utility import UtilityAI, military
+from core.ai.utility import UtilityAI
 from core.ai.utility.world_view import CityMemory
 from core.game_engine import GameEngine
 from core.map_size import MapSize
@@ -271,7 +271,9 @@ class TestArmy:
 
     @pytest.mark.parametrize("dimensions, limit", [(MapSize.LARGE, 3), (MapSize.MEDIUM, 2)])
     def test_the_army_limit_follows_the_map_size(self, monkeypatch, dimensions, limit):
-        monkeypatch.setattr(military, "MAX_ARMY", {MapSize.LARGE: 3, MapSize.MEDIUM: 2})
+        monkeypatch.setattr(gc, "AI_MAX_ARMY_LARGE", 3)
+        monkeypatch.setattr(gc, "AI_MAX_ARMY_MEDIUM", 2)
+        monkeypatch.setattr(gc, "AI_ARMY_CAP_BELLIGERENCE", 0.0)
         map_ = make_grid_map(W, H)
         map_.width, map_.height = dimensions.dimensions
         engine, ai = make_game(map_, army_share=0.9)

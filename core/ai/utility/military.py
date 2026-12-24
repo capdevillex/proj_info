@@ -10,6 +10,7 @@ import math
 from collections import Counter
 from typing import Dict, List, Optional, Set
 
+from config import GameConfig as gc
 from core.ai.formation import form_phalanxes, headcount
 from core.ai.local_economy import recruit
 from core.ai.recovery import needs_rest
@@ -32,9 +33,6 @@ SPARE_SCOUTS = 2  # unités interrogées en plus, si les premières ne trouvent 
 SCOUT_MIN_HP = 0.4  # un éclaireur trop affaibli rentre
 FIRST_SCOUT_INCOME = 4  # avant, l'entretien d'une seule unité étouffe l'économie
 FIRST_SCOUT_RESERVE = 30  # épargne nécessaire pour explorer malgré de faibles revenus
-# Unités au plus, selon la taille de la carte. Trop bas, l'or dort et fait gagner par la richesse ;
-# trop haut, la domination écrase les autres victoires, surtout sur la petite carte.
-MAX_ARMY = {MapSize.LARGE: 100, MapSize.MEDIUM: 50}
 RUIN_TURNS = 3  # une ruine plus lointaine ne vaut pas le détour
 RUIN_PARTIES = 2  # unités envoyées aux ruines en un tour
 MAX_FRONTS = 3  # sièges menés de front
@@ -113,6 +111,12 @@ class Military:
                     view.engine.buy_unit(UnitType.SOLDIER, center, view.kingdom_id)
         view.refresh()
 
+    def army_cap(self) -> float:
+        """Unités au plus : davantage sur la grande carte, et pour qui aime la guerre."""
+        medium = MapSize.of(self.view.state.map) is MapSize.MEDIUM
+        base = gc.AI_MAX_ARMY_MEDIUM if medium else gc.AI_MAX_ARMY_LARGE
+        return base * (1 + gc.AI_ARMY_CAP_BELLIGERENCE * self.weights["belligerence"])
+
     def recruit(self) -> Optional[Purchase]:
         """Recrue la plus utile, ou None si l'armée suffit ou coûterait trop cher."""
         view, w, income = self.view, self.weights, self.economy.income
@@ -125,7 +129,7 @@ class Military:
                     and not self.threatened):
                 return None
             wanted = min(wanted, w["scouts"])
-        if size >= min(wanted, MAX_ARMY[MapSize.of(view.state.map)]) or self.economy.upkeep() + 1 > income:
+        if size >= min(wanted, self.army_cap()) or self.economy.upkeep() + 1 > income:
             return None
         unit_type = self._wanted_type(army)
         if unit_type is None:

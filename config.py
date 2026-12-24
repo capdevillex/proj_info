@@ -133,6 +133,11 @@ class GameConfig:
     # Diplomatie (voir core/systems/diplomacy.py) ; durées en tours
     WAR_MIN_TURNS = 8  # guerre avant de pouvoir négocier la paix
     TRUCE_TURNS = 10  # trêve qui suit une paix
+    # Agressivité des IA de royaume (voir core/ai/utility/military.py)
+    # Unités au plus pour l'IA difficile. Trop bas, l'or dort et fait gagner par la richesse.
+    AI_MAX_ARMY_LARGE = 100
+    AI_MAX_ARMY_MEDIUM = 46
+    AI_ARMY_CAP_BELLIGERENCE = 0.4  # plafond relevé de cette part, fois le bellicisme (0 à 1)
     ALLIANCE_PEACE_TURNS = 10  # paix avant de pouvoir s'allier
     ALLIANCE_MIN_TURNS = 10  # engagement minimal d'une alliance
     BREAK_TRUCE_TURNS = 5  # trêve qui suit la rupture d'une alliance
