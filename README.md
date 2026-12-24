@@ -25,11 +25,21 @@ Le jeu utilise pygame-ce, qui s'importe sous le même nom que pygame : n'install
 
 ## Tutoriel
 
-**T**, ou le bouton « Tutoriel » de l'écran de départ, lance une partie guidée : toujours la même carte, des voisins qui dorment et aucun événement. Une étape est validée quand vous faites vraiment ce qu'elle demande, même en avance ; ce qui manque pour la réussir est offert. « Passer l'étape » et « Quitter le tutoriel » sont toujours proposés, et vous pouvez continuer la partie ensuite : les voisins se réveillent.
+**T**, ou le bouton « Tutoriel » de l'écran de départ, ouvre le choix des chapitres (touches 1 à 5, ou flèches et Entrée). Chacun est une partie guidée, indépendante des autres : toujours la même carte, des voisins qui dorment et aucun événement.
 
-Pendant le tutoriel, **R** le recommence, **F9** le quitte pour la sauvegarde rapide, **F5** et **F1** sont refusées (l'ancienne sauvegarde reste intacte). Il ne se sauvegarde jamais, même automatiquement, tant qu'il n'est pas fini ou quitté.
+| Chapitre | Ce qu'on y fait |
+| --- | --- |
+| Les bases | fonder, bâtir, chercher, recruter, se battre, gérer ses réserves |
+| Armées et conquête | groupes, marches, ruines, attaque à deux, occupation, délivrance, phalange |
+| Diplomatie et commerce | les cinq relations, commerce, achat de la carte et de la vision, guerre et paix |
+| Personnages | recruter, nommer, régler, consigne d'urgence, reprendre la main |
+| Gouverner | révolte, soins, démobilisation, file de recherches, minicarte, victoires |
 
-Les textes et l'ordre des étapes sont dans [core/tutorial/steps.py](core/tutorial/steps.py). Les chiffres entre accolades viennent des règles du jeu.
+Une étape est validée quand vous faites vraiment ce qu'elle demande ; ce qui manque pour la réussir (unité, or, ville perdue) est remis. « Passer l'étape » et « Quitter le tutoriel » sont toujours proposés. L'étape atteinte est retenue : on reprend un chapitre où on l'avait laissé, ou depuis le début. La situation est alors préparée à neuf, la partie elle-même n'est pas gardée. À la fin d'un chapitre, vous pouvez continuer la partie (les voisins se réveillent) ou en choisir un autre.
+
+Pendant le tutoriel, **R** recommence le chapitre, **F9** le quitte pour la sauvegarde rapide, **F5** et **F1** sont refusées (l'ancienne sauvegarde reste intacte). Il ne se sauvegarde jamais, même automatiquement, tant qu'il n'est pas fini ou quitté.
+
+Les textes et l'ordre des étapes des bases sont dans [core/tutorial/steps.py](core/tutorial/steps.py), la liste des chapitres dans [core/tutorial/chapters.py](core/tutorial/chapters.py), et chaque chapitre dans son fichier à côté. Les chiffres entre accolades viennent des règles du jeu.
 
 ## Nouvelle partie
 
@@ -61,7 +71,7 @@ La touche **R** relance une carte de la même taille. Une partie chargée garde 
 | **F1** | mode Admin, où **1** à **7** choisissent l'unité à placer |
 | **C** | centres des tuiles |
 
-Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, clic droit pour agir sur une tuile. À l'accueil, **C** continue, **L** charge, **P** ouvre les paramètres et **T** le tutoriel.
+Pas de touche pour le reste : clic gauche pour choisir, déplacer et attaquer, clic droit pour agir sur une tuile. À l'accueil, **C** continue, **L** charge, **P** ouvre les paramètres et **T** les chapitres du tutoriel.
 
 ## Brouillard
 
@@ -119,7 +129,7 @@ Des **gouverneurs**, **généraux** et **explorateurs** à qui confier une ville
 
 ## Ruines à explorer
 
-- La carte porte des ruines : 15 sur la grande, 10 sur la moyenne, loin des départs et également réparties entre les royaumes. La partie du tutoriel n'en a pas.
+- La carte porte des ruines : 15 sur la grande, 10 sur la moyenne, loin des départs et également réparties entre les royaumes. Le chapitre « Les bases » du tutoriel n'en a pas.
 - La première unité d'un grand royaume qui y entre la fouille, même en passant au cours d'une marche. Une ruine ne sert qu'une fois ; les cités-états n'y touchent pas.
 - On y trouve de l'or, des matériaux, de la science, une carte des environs, un soldat rescapé ou des soins, rarement un éboulement qui blesse sans tuer. Seul celui qui fouille apprend le résultat. Une récompense que ses villes ne pourraient pas garder est remplacée par une autre.
 - Elle ne gêne ni le passage ni la construction. Bâtir dessus (hors route) la fouille d'abord, au profit du bâtisseur.

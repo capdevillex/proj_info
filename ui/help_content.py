@@ -64,6 +64,8 @@ _TEXTS = {
         "Le jeu sauvegarde aussi tout seul à la fin des tours et garde les {autosaves} dernières. "
         "Le rythme se choisit dans les paramètres.",
         "À l'accueil, « Continuer » reprend la plus récente de toutes.",
+        "À l'accueil, « Tutoriel » (T) propose des chapitres guidés, courts et indépendants. Ils ne "
+        "se sauvegardent pas : seule l'étape atteinte est retenue.",
         "Une question n'est posée que si vous alliez perdre ce qui n'est pas sauvegardé.",
     ),
     "Déplacements": (
