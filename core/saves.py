@@ -27,6 +27,7 @@ from core.game_state import GameState
 from core.map_size import MapSize
 from core.persistence import SAVE_FORMAT_VERSION, load_game, save_game
 from world.city import City
+from world.unit import Unit
 
 QUICK_FILE = "autosave.json"  # sauvegarde rapide (F5, F9), au nom qu'elle a toujours eu
 AUTO_COUNT = 3  # sauvegardes automatiques gardées
@@ -156,13 +157,13 @@ class SaveFolder:
         Raises:
             SaveError: si le fichier ne se charge pas ; la liste le dira aussi désormais.
         """
-        next_city = City._next_id
+        next_city, next_unit = City._next_id, Unit._unit_counter
         try:
             engine = GameEngine(load_game(str(save.path)))
             register_controllers(engine)
             return engine
         except Exception as error:  # un fichier abîmé peut échouer n'importe où
-            City._next_id = next_city  # la partie en cours, s'il y en a une, continue
+            City._next_id, Unit._unit_counter = next_city, next_unit  # la partie en cours continue
             print(f" --- Chargement impossible : {save.path} : {error!r} --- ")
             reason = UNREACHABLE if isinstance(error, OSError) else save.error or DAMAGED
             if save.path in self._known:
