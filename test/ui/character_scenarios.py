@@ -161,10 +161,21 @@ def scenario_appoint(size) -> None:
 
     game.ui.characters.reset()
     game.ui.marches.selector.deselect_unit()
-    game.ui.marches.selector.group = [u for u in soldiers if u.id in leader.units][:1]
+    led = [u for u in soldiers if u.id in leader.units]
+    game.ui.marches.selector.group = led[1:]
     game.ui.update((0, 0), 0.05)
     game.click(game.ui.marches.leader_button.rect.center)
-    assert game.engine.characters.roster.of_unit(game.ui.marches.selector.group[0].id) is None
+    assert all(game.engine.characters.roster.of_unit(u.id) is None for u in led[1:])
+
+    # Une unité menée, choisie seule, se reprend aussi ; une unité libre n'ouvre pas de panneau
+    game.ui.marches.selector.deselect_unit()
+    game.ui.marches.selector.select_unit(led[0], game.state)
+    game.ui.update((0, 0), 0.05)
+    assert game.ui.marches.rect.width, "le panneau d'une unité menée"
+    game.click(game.ui.marches.leader_button.rect.center)
+    assert game.engine.characters.roster.of_unit(led[0].id) is None
+    game.ui.update((0, 0), 0.05)
+    assert not game.ui.marches.rect.width
 
 
 def scenario_panel_leaves_the_others_clean(size) -> None:

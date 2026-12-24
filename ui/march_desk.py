@@ -275,7 +275,7 @@ class MarchDesk:
         return self._soldiers if self.phalanx_button.rect.collidepoint(pos) else []
 
     def _layout(self) -> None:
-        """Place le panneau s'il a quelque chose à dire : groupe, ordre en cours ou halte."""
+        """Place le panneau s'il a quelque chose à dire : groupe, ordre en cours, halte ou chef."""
         orders, units, formation = self._orders, self._concerned(), self._ui.formation
         ordered = [unit for unit in units if orders.get(unit)]
         self._buttons = []
@@ -288,11 +288,10 @@ class MarchDesk:
             self._buttons.append(self.cancel_button)
             if any(orders.get(unit).halt for unit in ordered):
                 self._buttons.insert(0, self.resume_button)
-        if not ordered and not self.selector.group:
+        self._led = [unit for unit in group if self._ui.characters.leader_of(unit)]
+        if not ordered and not self.selector.group and not self._led:
             self.rect = pygame.Rect(0, 0, 0, 0)
             return
-        leaders = [self._ui.characters.leader_of(unit) for unit in group]
-        self._led = [unit for unit, leader in zip(group, leaders) if leader]
         self._followers = group if all(u.unit_type is not UnitType.COLON for u in group) else []
         rows = bool(self._buttons) + bool(self._soldiers) + bool(self._followers)
         height = 2 * _PAD + 3 * _LINE_H + 4 + (_BUTTON_H + 6) * rows
@@ -355,7 +354,7 @@ class MarchDesk:
         halted = [order for order in found if order.halt]
         reasons = " ou ".join(dict.fromkeys(HALTS[order.halt] for order in halted))
         if not found:
-            return "Clic gauche : s'y répartir, ou attaquer"
+            return "Clic gauche : " + ("s'y répartir" if len(units) > 1 else "s'y rendre") + ", ou attaquer"
         if len(units) == 1:
             if halted:
                 return f"En halte : {reasons}"

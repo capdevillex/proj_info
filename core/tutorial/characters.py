@@ -208,9 +208,9 @@ STEPS = (
     ),
     Step(
         "reprendre", "Reprendre la main",
-        "Vos ordres priment toujours. Choisissez des unités menées, d'un rectangle ou par "
-        "Maj + clic, pour les rendre à votre seul commandement.",
-        goals=(("take_back", "Choisir deux unités menées, puis « Reprendre au personnage »"),),
+        "Vos ordres priment toujours. Choisissez des unités menées, d'un clic ou d'un "
+        "rectangle, pour les rendre à votre seul commandement.",
+        goals=(("take_back", "Choisir une ou plusieurs unités menées, puis « Reprendre au personnage »"),),
         need="rested", target="led",
         praise="Elle est à vous. Le général fait la moue.",
     ),
