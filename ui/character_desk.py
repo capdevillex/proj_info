@@ -303,14 +303,16 @@ class CharacterDesk:
 
     def tooltip(self, tile) -> list:
         """Qui gouverne la ville survolée, ou mène les unités qui s'y trouvent."""
-        state, roster = self.engine.state, self.engine.characters.roster
+        state, mine = self.engine.state, self._mine
         lines = []
-        for character in self._mine:
+        for character in mine:
             city = state.get_city_by_id(character.city) if character.city is not None else None
             if city is not None and city.center_tile_id == tile.id:
                 lines.append((f"{character.title} : {character.name}", C_TEXT))
-        leaders = {roster.of_unit(u.id) for u in tile.units if u.owner == self._player
-                   and u.unit_type is not UnitType.COLON} if roster else set()
-        for character in sorted((c for c in leaders if c), key=lambda c: c.id):
-            lines.append((f"Mené par {character.name}", C_TEXT))
+        here = {u.id for u in tile.units
+                if u.owner == self._player and u.unit_type is not UnitType.COLON}
+        # On parcourt les personnages, non les unités : chacun n'est nommé qu'une fois
+        for character in sorted(mine, key=lambda c: c.id):
+            if here.intersection(character.units):
+                lines.append((f"Mené par {character.name}", C_TEXT))
         return [TooltipSection("Personnages", tuple(lines), C_GOLD)] if lines else []

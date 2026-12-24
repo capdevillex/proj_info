@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 _SCRIPT = Path(__file__).with_name("character_scenarios.py")
-_NAMES = [f"{name}_{width}" for name in ("recruit_and_set", "appoint", "panel_leaves_the_others_clean")
+_NAMES = [f"{name}_{width}" for name in ("recruit_and_set", "appoint", "panel_leaves_the_others_clean",
+                                     "tooltip")
           for width in (1280, 888, 1920)]
 
 

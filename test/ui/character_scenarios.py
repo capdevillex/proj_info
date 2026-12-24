@@ -10,7 +10,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from ui_scenarios import Game, pygame  # prépare pygame sans écran
+from ui_scenarios import Game, _tile_pos, pygame  # prépare pygame sans écran
 
 from ui.frames import panel_image
 from ui.palette import C_BORDER_LIT, C_GOLD, C_PANEL_BG2
@@ -193,10 +193,52 @@ def scenario_panel_leaves_the_others_clean(size) -> None:
     assert pygame.image.tobytes(inside, "RGB") == before
 
 
+def hover_tooltip(game, tile) -> list:
+    """Laisse la souris sur une tuile, dessine l'infobulle et rend les lignes des personnages."""
+    ui = game.ui
+    # La tuile au milieu de l'écran, à l'écart de la minicarte et des boutons
+    width, height = game.screen.get_size()
+    size = compute_tile_size(width, height, game.state.map)
+    ui.camera.center_on(tile.center[0] * size, tile.center[1] * size, width, height, ui.camera.zoom)
+    pos = _tile_pos(ui, tile)
+    ui.hovered_tile = tile
+    game.hover(pos)
+    assert ui.tooltip.visible, "pas d'infobulle sur la tuile survolée"
+    ui.draw(game.screen, UnitType.SOLDIER, pos)
+    return [text for section in ui._tooltip_sections(pos) if section.title == "Personnages"
+            for text, _ in section.lines]
+
+
+def scenario_tooltip(size) -> None:
+    """Le survol d'une tuile nomme qui mène les unités qui s'y trouvent, une fois chacun."""
+    game = start(size)
+    engine, state = game.engine, game.state
+    city = state.get_cities_by_owner(0)[0]
+    units = [engine.spawn_unit(UnitType.SOLDIER, neighbor(game, city.center_tile_id), 0)
+             for _ in range(4)]
+    first, second = (engine.characters.recruit(0, index)
+                     for index, _ in engine.characters.candidates(0)[:2])
+    assert engine.characters.appoint_group(first.id, units[:2], 0)
+    assert engine.characters.appoint_group(second.id, units[2:3], 0)
+
+    tiles = [state.map.tiles[unit.tile_id] for unit in units]
+    assert hover_tooltip(game, tiles[0]) == [f"Mené par {first.name}"]
+    assert hover_tooltip(game, tiles[2]) == [f"Mené par {second.name}"]
+    assert hover_tooltip(game, tiles[3]) == [], "une unité sans chef"
+
+    # Les règles ne laissent qu'une unité par tuile : on les empile de force, le chef le plus
+    # récent d'abord, pour vérifier qu'aucun nom ne se répète et que l'ordre reste le même
+    stack = tiles[3]
+    for unit in (units[2], units[0], units[1]):
+        state.map.tiles[unit.tile_id].remove_unit(unit)
+        stack.add_unit(unit)
+    assert hover_tooltip(game, stack) == [f"Mené par {first.name}", f"Mené par {second.name}"]
+
+
 SCENARIOS = {
     f"{function.__name__[len('scenario_'):]}_{size[0]}": (function, size)
     for function in (scenario_recruit_and_set, scenario_appoint,
-                     scenario_panel_leaves_the_others_clean)
+                     scenario_panel_leaves_the_others_clean, scenario_tooltip)
     for size in SIZES
 }
 
