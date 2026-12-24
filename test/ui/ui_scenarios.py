@@ -211,6 +211,34 @@ def world_fog_matches_rebuild():
         )
 
 
+def changes_out_of_sight_stay_hidden():
+    """Découverte mais hors de vue, une tuile garde sur la carte ce qu'on y a vu en dernier."""
+    game = Game()
+    state, engine, world = game.state, game.engine, game.renderer.world
+    state.add_kingdom(Kingdom(1, "Barbares", (190, 70, 60), is_ai=True))
+    capital = game.found_player_city()
+    far = max(game.free_land_tiles(), key=lambda t: state.map.dist(capital.center_tile_id, t.id))
+    state.use_fow = state.use_ti = True
+    state.discovered = (1 << (max(state.map.tiles) + 1)) - 1
+    state.update_fow()
+    assert not state.visibility >> far.id & 1
+    world.update(state)
+    before = pygame.image.tobytes(world.surface, "RGB")
+    sites = game.renderer._city_sites.find(state, 0)
+
+    state.add_city(City("Loin", 1, far.id, state))
+    far.constructions.append(Fort(far))
+    state.update_fow()
+    world.update(state)
+    assert pygame.image.tobytes(world.surface, "RGB") == before  # la minicarte lit cette image
+    assert game.renderer._city_sites.find(state, 0) == sites
+
+    engine.spawn_unit(UnitType.PLANE, far.id, 0)  # vue : la carte se met à jour
+    state.update_fow()
+    world.update(state)
+    assert pygame.image.tobytes(world.surface, "RGB") != before
+
+
 def roads_stay_on_land():
     game = Game()
     state, world = game.state, game.renderer.world
@@ -2901,6 +2929,7 @@ SCENARIOS = {
         units_scale_without_blurring,
         terrain_refresh_matches_rebuild,
         world_fog_matches_rebuild,
+        changes_out_of_sight_stay_hidden,
         roads_stay_on_land,
         sea_lanes_follow_the_ports,
         port_is_offered_on_the_coast_and_links_two_cities,
