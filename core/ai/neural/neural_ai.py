@@ -41,14 +41,17 @@ from core.ai.utility.weights import resolve
 from core.ai.utility.world_view import WorldView
 from core.map_size import MapSize
 from core.memory import known_state
+from core.placement import hop_distances
 from core.relations import Proposal, Status, are_allied, are_hostile, friends_of
 from core.systems import diplomacy as rules
 from core.systems.combat import Combat
 from core.systems.diplomacy import ALLIANCE, PEACE, TRADE
 from core.systems.healing import healing_places
+from core.systems.movement import Movement
 from core.systems.research import Research
+from world.biome import Biome
 from world.technology import TECH_TREE
-from world.unit import UnitType
+from world.unit import UNIT_CLASS_MAP, UnitType
 
 RECRUITS = {
     "soldier": UnitType.SOLDIER, "archer": UnitType.ARCHER,
@@ -69,6 +72,22 @@ GUARD_CITIES = 6
 STRIKE_CHOICES = 4
 ENGAGE_RADIUS = 9
 DEFENSE_RADIUS = 4
+
+
+def _same_pace() -> dict:
+    """Pour chaque type d'unité, le premier qui paie les mêmes coûts de déplacement et, comme
+    lui, subit ou non les forts."""
+    first, result = {}, {}
+    for unit_type in UnitType:
+        key = (
+            tuple(Movement.get_movement_cost(biome, unit_type) for biome in Biome),
+            UNIT_CLASS_MAP[unit_type].BASE_ATTACK > 0,
+        )
+        result[unit_type] = first.setdefault(key, unit_type)
+    return result
+
+
+SAME_PACE = _same_pace()
 
 
 class Choice(NamedTuple):
@@ -301,7 +320,8 @@ class NeuralAI(BaseAI):
         if muster is not None and room and economy.upkeep() + 1 <= economy.income + economy.gold / 20:
             for kind, unit_type in RECRUITS.items():
                 cost = engine.unit_cost(unit_type)
-                if engine.can_afford(me, cost):
+                # L'or d'abord : chercher un réseau qui ait les matériaux coûte bien plus cher
+                if cost["gold"] <= economy.gold and engine.can_afford(me, cost):
                     add(kind, lambda t=unit_type: self._enlist(t, muster), price=cost["gold"],
                         owned=sum(u.unit_type == unit_type for u in army) / 10,
                         threatened=float(muster in military.threatened))
@@ -312,7 +332,7 @@ class NeuralAI(BaseAI):
         if site is not None:
             where = {"owned": len(view.colons()) / 3, "distance": site.distance / 10,
                      "site_value": site.value / 20}
-            if engine.can_afford(me, colon_cost):
+            if colon_cost["gold"] <= economy.gold and engine.can_afford(me, colon_cost):
                 add("colon", lambda: self._new_colon(site.tile_id, origins),
                     price=colon_cost["gold"], **where)
             else:
@@ -402,10 +422,14 @@ class NeuralAI(BaseAI):
                 ]
                 outlooks[t] = city_outlook(tile_yield(view.tiles[t]), around, 25, stock)
         best_outlook = max(outlooks.values(), default=0) or 1
+        # Un parcours depuis toutes les villes à la fois, bien moins cher qu'un par emplacement
+        map_ = view.state.map
+        from_home = hop_distances(map_, [c.center_tile_id for c in view.cities])
+        from_foreign = hop_distances(map_, view.foreign_cities)
         choices = []
         for rank, t in enumerate(ranked):
-            home = min((view.state.map.dist(t, c.center_tile_id) for c in view.cities), default=0)
-            foreign = min((view.state.map.dist(t, c) for c in view.foreign_cities), default=None)
+            home = from_home.get(t, math.inf) if view.cities else 0
+            foreign = from_foreign.get(t, math.inf) if view.foreign_cities else None
             x = features.encode("site", situation, {
                 "value": economy._site_value(t) / 20,
                 "distance": sites[t] / 10,
@@ -486,9 +510,18 @@ class NeuralAI(BaseAI):
             base = min(homes, key=lambda h: (to_front.get(h, math.inf), h))
             goals.append(Goal("front", base, (base,)))
         self.goals = goals
+        self._goal_fields: Dict[tuple, dict] = {}
         self.occupiers = {
             u.tile_id for u in view.enemies.values() if u.tile_id in set(homes)
         }
+
+    def _goal_field(self, goal: Goal, unit_type: UnitType) -> dict:
+        """Coût de trajet vers un objectif. Des types qui se déplacent au même prix le partagent."""
+        unit_type = SAME_PACE[unit_type]
+        key = (goal.kind, goal.tile_id, unit_type)
+        if key not in self._goal_fields:
+            self._goal_fields[key] = self.view.field(goal.sources, unit_type)
+        return self._goal_fields[key]
 
     def _risk(self, unit, tile_id: int) -> float:
         """Part de ses points de vie qu'une unité perdrait sur cette tuile."""
@@ -536,7 +569,7 @@ class NeuralAI(BaseAI):
         reach = view.reach(unit)
         ranked: Dict[str, list] = {}
         for goal in self.goals:
-            field = view.field(goal.sources, unit.unit_type)
+            field = self._goal_field(goal, unit.unit_type)
             distance = field.get(here, math.inf)
             if distance < math.inf:
                 ranked.setdefault(goal.kind, []).append((distance, goal.tile_id or -1, goal, field))
