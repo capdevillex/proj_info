@@ -1,6 +1,6 @@
 """Les chapitres du tutoriel, dans l'ordre du menu. Les bases d'abord, les autres au choix."""
 
-from core.tutorial import characters, diplomacy, war
+from core.tutorial import characters, diplomacy, realm, war
 from core.tutorial.kit import Chapter
 from core.tutorial.stage import create_game
 from core.tutorial.steps import STEPS
@@ -11,7 +11,7 @@ BASICS = Chapter(
     STEPS, create_game,
 )
 
-CHAPTERS = (BASICS, war.CHAPTER, diplomacy.CHAPTER, characters.CHAPTER)
+CHAPTERS = (BASICS, war.CHAPTER, diplomacy.CHAPTER, characters.CHAPTER, realm.CHAPTER)
 
 
 def get(chapter_id: str) -> Chapter:
