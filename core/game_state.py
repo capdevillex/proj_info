@@ -115,6 +115,9 @@ class GameState(TreasuryHolder):
         # Ce que chaque joueur humain a appris, voir core/journal.py
         self.journal = Journal()
 
+        # Ce que retient chaque contrôleur IA d'un tour à l'autre, voir core/ai/recall.py
+        self.ai_memory: Dict[int, dict] = {}
+
         # Sélection actuelle (joueur humain)
         self.selected_unit_id = None
         self.selected_city_id = None

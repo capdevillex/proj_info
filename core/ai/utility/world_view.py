@@ -69,6 +69,7 @@ class WorldView:
                 self.foreign_cities.setdefault(center, CityMemory(city.owner, True))
         self._learn(discovered)
         self._fields.clear()
+        self._costs.clear()  # un incendie change le coût d'une tuile
         self._rings = None
         self.vision_bonus = int(self.effect("vision_bonus"))
         self.movement_bonus = self.effect("movement_bonus")

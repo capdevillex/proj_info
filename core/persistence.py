@@ -149,6 +149,9 @@ def serialize(state: GameState) -> dict:
         "history": state.history.serialize(),
         # Journal de tour de chaque joueur humain
         "journal": state.journal.serialize(),
+        # Mémoire des contrôleurs IA, et prochain numéro d'unité
+        "ai_memory": {str(kid): data for kid, data in state.ai_memory.items()},
+        "unit_counter": Unit._unit_counter,
         # Personnages
         "characters": state.roster.serialize(),
         # Ordres de marche, par unité
@@ -289,6 +292,7 @@ def load_game(path: str) -> GameState:
 
     state.history = History.deserialize(data.get("history"))
     state.journal = Journal.deserialize(data.get("journal"))
+    state.ai_memory = {int(kid): memo for kid, memo in data.get("ai_memory", {}).items()}
 
     # Relations ; une sauvegarde plus ancienne n'en a pas : tous les royaumes sont en guerre
     state.diplomacy = DiplomacyState.deserialize(data.get("diplomacy"))
@@ -400,7 +404,8 @@ def load_game(path: str) -> GameState:
 
     # On réaligne les compteurs globaux pour éviter toute collision d'id
     #    sur les unités/villes créées APRÈS le chargement.
-    Unit._unit_counter = max(Unit._unit_counter, max_uid)
+    # Le numéro sauvegardé évite de redonner celui d'une unité disparue
+    Unit._unit_counter = max(max_uid, data.get("unit_counter", Unit._unit_counter))
     City._next_id = max_cid + 1
 
     return state

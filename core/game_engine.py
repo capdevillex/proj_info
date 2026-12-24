@@ -25,6 +25,7 @@ from core.systems.ruins import claim, place_ruins
 from core.systems.unrest import appease_cost, unrest_in
 from core.relations import can_capture
 from core.treasury import MATERIALS
+from core.ai import recall
 from core.ai.base_ai import BaseAI
 from core.characters.service import Characters
 from core.placement import hop_distances, pick_city_state_tile, too_close_tiles, viable_start_tiles
@@ -183,6 +184,7 @@ class GameEngine:
             raise ValueError(f"Royaume {ai.kingdom_id} inconnu — ajouter via state.add_kingdom() d'abord")
         if not kingdom.is_ai:
             raise ValueError(f"Le royaume {ai.kingdom_id} n'est pas marqué is_ai=True")
+        recall.restore(ai, self.state.ai_memory.get(ai.kingdom_id))  # partie chargée
         self._ai_controllers[ai.kingdom_id] = ai
         print(f"[IA] Contrôleur enregistré pour '{kingdom.name}' (id={ai.kingdom_id})")
 
@@ -792,6 +794,7 @@ class GameEngine:
                 except Exception:
                     print(f"[IA] Erreur pendant le tour du royaume {kingdom_id}, tour abandonné")
                     traceback.print_exc()
+                self.state.ai_memory[kingdom_id] = recall.snapshot(controller)
         finally:
             self._ai_playing = False
         self.needs_ui_update = True
