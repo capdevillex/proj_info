@@ -9,10 +9,11 @@ from ai_helpers import add_city, make_grid_map, make_state
 from core.game_engine import GameEngine
 from core.relations import Status
 from core.systems import movement
-from core.systems.deployment import assign
+from core.systems.deployment import assign, finish
 from core.systems.logistics import Logistics
 from core.systems.movement import Movement
 from core.systems.orders import ATTACKED, FOE, HIDDEN, WAR
+from core.systems.routes import Pathfinder
 from world.biome import Biome
 from world.construction import Road
 from world.kingdom import Kingdom
@@ -478,6 +479,23 @@ def test_two_groups_do_not_share_places():
     engine.orders.give(units[4:], at(8, 1))
     targets = [order.target for order in engine.state.orders.values()]
     assert len(targets) == len(set(targets)) == 8
+
+
+@pytest.mark.parametrize("repairing", [False, True])
+def test_a_settled_group_does_not_disturb_the_next_one(repairing):
+    """Une unité déjà sur place perd son ordre pendant que les autres groupes se réorganisent."""
+    engine = make_engine()
+    settled, walker = spawn(engine, at(0)), spawn(engine, at(0, 4))
+    engine.orders.give([settled], at(8))
+    engine.orders.give([walker], at(8, 4))
+    engine.end_turn()
+    first, second = engine.orders.get(settled), engine.orders.get(walker)
+    first.goal = first.target = settled.tile_id  # arrivée, sans que l'horaire le sache
+    first.legs = second.legs = ()
+    finder = Pathfinder(engine.state, 0)
+    finish(engine.orders._rescheduling([settled, walker], finder, repairing))
+    assert engine.orders.get(settled) is None
+    assert engine.orders.is_marching(walker) and second.legs
 
 
 def test_group_never_attacks():

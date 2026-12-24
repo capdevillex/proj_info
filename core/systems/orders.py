@@ -380,7 +380,8 @@ class Orders:
         while waiting:
             finish(self._rescheduling(waiting, finder, repairing))
             repairing, count = True, len(waiting)
-            waiting = self._play(waiting, finder)
+            # Une unité déjà sur place n'a plus d'ordre
+            waiting = [u for u in self._play(waiting, finder) if self.get(u) is not None]
             if len(waiting) == count:
                 break
         self._report_cut(waiting, finder)
@@ -424,9 +425,12 @@ class Orders:
                 order.legs = legs.get(unit, ())
                 if unit in legs and order.moved_on == self.state.turn:
                     order.legs = order.legs[1:]  # ce tour-ci est déjà joué
-            for unit in group:
-                if unit in legs and not self.get(unit).legs:
-                    self.forget(unit)  # déjà sur place
+            settled = [u for u in group if u in legs and not self.get(u).legs]
+            if settled:  # déjà sur place : les groupes suivants ne comptent plus dessus
+                for unit in settled:
+                    self.forget(unit)
+                marching = self._marching(finder.owner)
+                lost = [u for u in lost if self.get(u) is not None]
 
     def _can_follow(self, unit, finder: Pathfinder) -> bool:
         """L'horaire de l'unité tient toujours, d'après ce que sait son royaume."""
