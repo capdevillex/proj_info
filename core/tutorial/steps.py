@@ -9,7 +9,8 @@ Ce que peut contenir une étape :
     need     ce que la partie doit préparer pour que l'étape soit faisable, voir stage.py
     target   ce qu'il faut montrer, voir stage.py (tuiles) et ui/tutorial_guide.py (boutons)
     menu     entrée à montrer dans le menu du clic droit
-    panel    panneau où l'étape se passe, et panel_text ce que l'on en dit une fois ouvert
+    panel    panneau où l'étape se passe (plusieurs, séparés par des espaces), et panel_text ce
+             que l'on en dit une fois ouvert
     praise   félicitation, affichée un instant quand l'étape est réussie
     brief    étape de simple manipulation : passée sans un mot si elle est déjà faite
 """
@@ -185,8 +186,8 @@ STEPS = (
     ),
     Step(
         "fin", "À vous de régner",
-        "Continuez cette partie : les {rival} se réveilleront. Ou retournez à l'accueil pour en "
-        "régler une nouvelle.",
+        "Continuez cette partie : les {rival} se réveilleront. Les autres chapitres enseignent "
+        "les armées, la diplomatie, les personnages et le gouvernement.",
     ),
 )
 
@@ -196,5 +197,8 @@ HINTS = {
     "bad_site": "On ne fonde pas ici. Menez le colon jusqu'à la tuile dorée, un pas par tour.",
     "crowded": "Une unité occupe la ville : déplacez-la d'abord.",
     "far": "Avancez vers le maraudeur, tour après tour.",
+    "halted": "Une unité a fait halte : touche G pour repartir.",
+    "spent": "Vos unités ont déjà agi : finissez le tour (Espace).",
+    "deselect": "Échap d'abord, pour lâcher votre sélection actuelle.",
 }
 CLOSE_PANEL = "La suite est derrière ce panneau : fermez-le avec Échap."

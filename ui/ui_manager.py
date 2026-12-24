@@ -1584,6 +1584,7 @@ class UIManager:
             self.notifications.push(error, "danger")
         elif engine.appease_city(city, player):
             self.audio.play("coins")
+            self.tutorial.note("appeased")
             self.renderer.events.calm(engine.state, city)
             self.notifications.push(f"{city.name} est apaisée", "success")
             self.mark_dirty()

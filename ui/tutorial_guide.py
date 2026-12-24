@@ -16,8 +16,9 @@ from functools import lru_cache
 import pygame
 
 from config import GameConfig as gc
+from core.tutorial import chapters
 from core.tutorial.progress import Tutorial
-from core.tutorial.stage import PLAYER, Pointer, capital, city_state, suggested_technology, wake_up
+from core.tutorial.stage import PLAYER, Pointer, wake_up
 from core.tutorial.steps import CLOSE_PANEL, HINTS
 from ui.button import Button
 from ui.camera import world_to_screen
@@ -30,7 +31,9 @@ from ui.palette import (
 )
 from ui.renderer import CITY_LABEL_Y
 from ui.rule_values import tutorial_values
+from ui import tutorial_save
 from ui.terrain import PIXELS_PER_CELL
+from ui.tutorial_targets import Targets
 from ui.ui_utils import compute_tile_size
 from world.unit import UnitType
 
@@ -40,10 +43,13 @@ _WIDTH = 336
 _PAD = 14
 _LINE_H = 18
 _LOWER = 50  # une tuile montrée est un peu au-dessus du centre, pour laisser place à la carte
+_SCAN = 24  # pas de recherche d'une place libre hors des coins
 _MARGIN = 10  # écart de la carte avec les bords et avec ce qu'elle ne doit pas cacher
 _BUTTON_H = 26
 _BIG_BUTTON_H = 32
 _BOX = 11  # case à cocher d'un objectif
+# Étapes dont le geste attendu demande une confirmation, à encadrer elle aussi
+_CONFIRMED = ("assaut", "guerre", "phalange", "demobiliser")
 _NEXT_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER)
 _LEAVE = "Quitter le tutoriel"  # à ne pas confondre avec « Quitter le jeu » du menu pause
 _LEAVE_TITLE = "Quitter le tutoriel ?"
@@ -67,6 +73,8 @@ class TutorialGuide:
         self._ui = ui_manager
         self.tutorial = None
         self.home_requested = False  # le joueur veut revenir à l'accueil, lu par la boucle de jeu
+        self.menu_requested = False  # et y retrouver le menu des chapitres
+        self.targets = Targets(ui_manager)
         self.rect = pygame.Rect(0, 0, 0, 0)
         self.next_button = Button(0, 0, 0, _BIG_BUTTON_H, "", primary=True)
         self.home_button = Button(0, 0, 0, _BUTTON_H, "Écran d'accueil")
@@ -80,6 +88,7 @@ class TutorialGuide:
         self._pointer = Pointer()
         self._values = {}
         self._seen = None  # ce que faisait le joueur à la dernière lecture
+        self._gifts = 0  # dernières mises en place vues de la régie
         self._events = 0  # entrées et actions reçues : elles ont pu tout changer
         self._timer = 0.0  # temps restant à féliciter le joueur
         self._shown_tiles = None
@@ -87,6 +96,8 @@ class TutorialGuide:
         self._corner = None  # place actuelle de la carte
         self._pulse = 0.0
         self._ui.renderer.guide_tiles = frozenset()
+        self.targets.reset()
+        self._recorded = None  # dernière étape mémorisée
 
     # ---------- Vie du tutoriel ----------
 
@@ -94,11 +105,22 @@ class TutorialGuide:
     def active(self) -> bool:
         return self.tutorial is not None
 
-    def start(self) -> None:
-        """Guide la partie affichée, qui doit venir de stage.create_game()."""
+    def start(self, chapter_id: str = chapters.BASICS.id, step: int = 0) -> None:
+        """Guide la partie affichée, qui doit venir de la fonction `create` du chapitre."""
         self._reset()
-        self.tutorial = Tutorial(self._ui.game_engine)
+        self.menu_requested = False
+        self.tutorial = Tutorial(self._ui.game_engine, chapters.get(chapter_id), step)
         self._read()
+
+    @property
+    def chapter_id(self) -> str:
+        return self.tutorial.chapter.id
+
+    def note(self, fact: str) -> None:
+        """Retient un geste que seule l'interface connaît, voir goals.FACTS."""
+        if self.active:
+            self.tutorial.note(fact)
+            self._events += 1
 
     def stop(self) -> None:
         """Oublie le tutoriel : une autre partie commence, ou celle-ci continue sans guide."""
@@ -165,6 +187,7 @@ class TutorialGuide:
             self._next()
         elif self._choosing and self.home_button.is_clicked(pos):
             self.home_requested = True
+            self.menu_requested = not self.leaving
         elif self.leaving and self.leave_button.is_clicked(pos):
             self.leaving = False
         elif not self._choosing and self.skip_button.is_clicked(pos):
@@ -213,15 +236,22 @@ class TutorialGuide:
             self.tutorial.note("zoomed")
         if ui.selected_unit is not None and ui.selected_unit.owner == PLAYER:
             self.tutorial.note("selected")
+        self.tutorial.stage.chosen = list(ui.marches.selector.chosen)
+        if len(ui.marches.selector.group) >= 2:
+            self.tutorial.note("grouped")
         panels = {
             "inventory": ui.inventory_panel, "diplomacy": ui.diplomacy.panel,
             "victory": ui.victory_panel, "help": ui.help_panel, "research": ui.research_panel,
+            "characters": ui.characters.panel, "city": ui.city_panel,
         }
+        if ui.characters.panel.visible:
+            self.tutorial.note("characters")
         self._open_panel = next((name for name, panel in panels.items() if panel.visible), None)
         if self._open_panel not in (None, "research"):
             self.tutorial.note(self._open_panel)
         seen = (camera.zoom, camera.is_moving, id(ui.selected_unit), self._open_panel,
-                ui.game_engine.state.turn, self._events)
+                ui.game_engine.state.turn, self._events, ui.diplomacy.dialog.visible,
+                tuple(unit.id for unit in self.tutorial.stage.chosen))
         if seen != self._seen:
             self._seen = seen
             self._read()
@@ -235,19 +265,24 @@ class TutorialGuide:
 
     def _read(self) -> None:
         """Relit les objectifs, ce qu'il faut montrer et les mots du texte."""
-        tutorial, was_done, gifts = self.tutorial, self.tutorial.is_done, self.tutorial.stage.gifts
+        tutorial, was_done = self.tutorial, self.tutorial.is_done
         step = tutorial.step
         tutorial.refresh()
         if tutorial.is_done and not was_done and tutorial.step is step:
             self._timer = PRAISE_TIME
             self._ui.audio.play("notify")
-        if tutorial.stage.gifts != gifts:
+        if tutorial.stage.gifts != self._gifts:  # la mise en place a changé la partie
+            self._gifts = tutorial.stage.gifts
             self._ui.diplomacy.panel.invalidate()
+            self._ui.characters.panel.invalidate()
         state = self._ui.game_engine.state
-        values = tutorial_values(state)
+        values = {**tutorial_values(state), **tutorial.stage.words}
         if tutorial.is_done and tutorial.step is step:
             values["building"] = self._values.get("building", values["building"])  # déjà bâti
         self._values = values
+        if (tutorial.index, tutorial.is_last) != self._recorded:
+            self._recorded = tutorial.index, tutorial.is_last
+            tutorial_save.record(tutorial.chapter.id, tutorial.index, tutorial.is_last)
         self._pointer = tutorial.pointer(self._ui.selected_unit)
         self._ui.renderer.guide_tiles = frozenset(self._pointer.tiles)
         shown = tutorial.step.id, self._pointer.tiles
@@ -279,11 +314,15 @@ class TutorialGuide:
             return _LEAVE_TEXT
         if self._timer > 0:
             text = step.praise
-        elif self._open_panel and self._open_panel == step.panel and step.panel_text:
+        elif self._in_step_panel() and step.panel_text:
             text = step.panel_text
         else:
             text = step.text
         return text.format_map(self._values)
+
+    def _in_step_panel(self) -> bool:
+        """Un panneau est ouvert, et c'est un de ceux où l'étape se passe."""
+        return self._open_panel is not None and self._open_panel in (self.tutorial.step.panel or "").split()
 
     def _hint(self) -> str:
         if self.leaving or self._timer > 0:
@@ -299,7 +338,7 @@ class TutorialGuide:
         step, panel = self.tutorial.step, self._open_panel
         if self._timer > 0:
             text = step.praise
-        elif panel and (panel != step.panel or self.tutorial.is_done or not step.panel_text):
+        elif panel and (not self._in_step_panel() or self.tutorial.is_done or not step.panel_text):
             text = CLOSE_PANEL
         elif panel:
             text = step.panel_text
@@ -346,6 +385,7 @@ class TutorialGuide:
         obstacles = self._obstacles()
         places = self._places(area, height)
         places.sort(key=lambda place: place[0] != self._corner)
+
         free = [(corner, rect) for corner, rect in places
                 if area.contains(rect) and rect.collidelist(obstacles) == -1]
         self.compact = not free
@@ -367,15 +407,26 @@ class TutorialGuide:
             rect = card.copy()
             setattr(rect, corner, anchor)
             result.append((corner, rect))
+        # Coins pris (panneau d'un groupe, petite fenêtre) : toute autre place libre, à défaut
+        xs = range(area.left, area.right - _WIDTH + 1, _SCAN)
+        ys = range(area.top, area.bottom - height + 1, _SCAN)
+        spots = sorted(((x, y) for x in xs for y in ys),
+                       key=lambda spot: (area.bottom - height - spot[1]) + (spot[0] - area.left))
+        result.extend((spot, pygame.Rect(spot, card.size)) for spot in spots)
         return result
 
     def _obstacles(self) -> list:
         """Ce que la carte ne doit pas cacher : commandes, panneaux, menu et cibles."""
         ui = self._ui
+        if ui.diplomacy.dialog.visible:  # placée avant d'être dessinée
+            ui.diplomacy.dialog.layout((ui.screen_width, ui.screen_height))
         rects = [
             ui.next_turn_button.rect, ui.quit_button.rect, ui.help_button.rect,
             ui.sound_rect, ui.diplomacy_button.rect, ui.victory_button.rect, ui._turn_indicator_rect(),
+            ui.character_button.rect, self.button_rect(),
         ]
+        if ui._troubled_city() is not None:
+            rects.append(ui.unrest_button.rect)
         rects += [p.rect for p in ui.big_panels() if p.visible]
         menu = ui.menu_rect()
         if menu is not None:
@@ -416,6 +467,7 @@ class TutorialGuide:
             button.set_size(share, _BUTTON_H)
             button.set_position(x + i * (share + 6), y)
         self.leave_button.set_text("Retour au tutoriel" if self.leaving else _LEAVE)
+        self.home_button.set_text("Écran d'accueil" if self.leaving else "Autres chapitres")
         self.next_button.set_text(self._next_label())
         self.next_button.set_size(width, _BIG_BUTTON_H)
         self.next_button.set_position(x, y - _BIG_BUTTON_H - 6)
@@ -433,7 +485,8 @@ class TutorialGuide:
 
     def draw_map(self, screen) -> None:
         """Flèches au-dessus des tuiles désignées, ou au bord vers celles qui sont hors de vue."""
-        if not self.active or self._open_panel or self._ui.menu_rect() is not None:
+        if not self.active or self._open_panel or self._ui.menu_rect() is not None \
+                or self._ui.diplomacy.dialog.visible:
             return
         area = pygame.Rect(gc.SIDEBAR_WIDTH, 0, self._ui.screen_width - gc.SIDEBAR_WIDTH,
                            self._ui.screen_height - gc.STATUS_H)
@@ -471,14 +524,22 @@ class TutorialGuide:
         ui, step = self._ui, self.tutorial.step
         if self.tutorial.is_done or self.leaving:
             return None
+        if ui.diplomacy.dialog.visible:
+            wanted = step.id in _CONFIRMED and ui.diplomacy.dialog.confirm_button.rect.width
+            return ui.diplomacy.dialog.confirm_button.rect if wanted else None
         if ui.menu_rect() is not None:
             return ui.menu_entry_rect(self._is_wanted_entry)
         if self._open_panel:
-            return self._panel_target() if self._open_panel == step.panel else None
+            return self.targets.find(self.tutorial) if self._in_step_panel() else None
+        if (rect := self.targets.find(self.tutorial)) is not None:
+            return rect  # un bouton du panneau de sélection
         rect = {
             "end_turn": ui.next_turn_button.rect, "inventory": ui.inventory_button.rect,
             "research": ui.research_button.rect, "diplomacy": ui.diplomacy_button.rect,
-            "help": ui.help_button.rect,
+            "help": ui.help_button.rect, "characters": ui.character_button.rect,
+            "victory": ui.victory_button.rect,
+            "unrest": ui.unrest_button.rect,
+            "minimap": ui.minimap.rect if ui.renderer.show_minimap and ui.minimap.rect.width else None,
         }.get(self._pointer.button)
         return None if rect is None or ui.is_covered(rect) else rect
 
@@ -493,25 +554,11 @@ class TutorialGuide:
             return action == "buy_unit" and payload is UnitType.SOLDIER
         return action == menu
 
-    def _panel_target(self):
-        """Ce qu'il faut cliquer dans le panneau de l'étape."""
-        ui, state, step = self._ui, self._ui.game_engine.state, self.tutorial.step
-        rect = None
-        if step.id == "recherche":
-            tech = suggested_technology(state)
-            rect = tech and ui.research_panel.card_rect(tech.id)
-        elif step.id == "entrepot" and capital(state) is not None:
-            rect = ui.inventory_panel.warehouse_rect()
-        elif step.id == "conversion" and capital(state) is not None:
-            rect = ui.inventory_panel.zone_rect(("keep", "wood", 0.5))
-        elif step.id == "diplomatie" and city_state(state) is not None:
-            rect = ui.diplomacy.panel.action_rect(city_state(state), "gift")
-        return rect if rect and rect.width and rect.height else None
-
     def draw(self, screen) -> None:
         """Cadre du bouton désigné, puis carte de l'étape."""
         if not self.active:
             return
+        self._layout()  # les panneaux viennent d'être dessinés : leur emprise a pu changer
         rect = self.button_rect()
         if rect is not None:
             self._draw_frame(screen, rect)
@@ -529,7 +576,8 @@ class TutorialGuide:
         grow = 4 + 2 * round(2 * self._wave())
         pygame.draw.rect(screen, SHADOW, rect.inflate(grow + 4, grow + 4), 5)
         pygame.draw.rect(screen, C_GOLD, rect.inflate(grow + 2, grow + 2), 3)
-        if self._open_panel not in (None, "research") or self._ui.menu_rect() is not None:
+        if self._open_panel not in (None, "research") or self._ui.menu_rect() is not None \
+                or self._ui.diplomacy.dialog.visible:
             return  # la flèche y cacherait d'autres commandes
         if rect.left > self._ui.screen_width // 2:
             self._arrow(screen, "right", (rect.left - 26, rect.centery), (-1, 0))

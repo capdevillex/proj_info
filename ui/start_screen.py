@@ -22,6 +22,7 @@ from core.new_game import LIMITS, Difficulty, GameSettings, limits
 from core.saves import Save, SaveError
 from ui.backdrop import draw_backdrop
 from ui.button import Button
+from ui.chapter_menu import ChapterMenu
 from ui.fonts import DISPLAY, HEADING, draw_text
 from ui.labels import MAP_SIZE_LABELS
 from ui.palette import (
@@ -153,6 +154,8 @@ class StartScreen:
         self._panel = pygame.Rect((0, 0), _PANEL_SIZE)
         self._form = pygame.Rect(0, 0, _PANEL_SIZE[0] - _SIDE, _PANEL_SIZE[1])
         self.save_panel = self.settings_panel = None  # reçus par run()
+        self.chapters = ChapterMenu()
+        self.lesson = ("bases", 0)  # chapitre du tutoriel choisi, et étape où le reprendre
         self.latest: Optional[Save] = None  # partie que reprend « Continuer »
         self._latest_note = "Aucune sauvegarde", C_TEXT_DIM
         self._to_load: Optional[Save] = None  # choisie dans la liste
@@ -399,7 +402,7 @@ class StartScreen:
         self._to_load = save
 
     def run(self, screen, clock, display=None, sound=None, saves=None,
-            settings_panel=None) -> Union[GameSettings, GameEngine, str, None]:
+            settings_panel=None, chapters=False) -> Union[GameSettings, GameEngine, str, None]:
         """Affiche l'écran jusqu'au choix : réglages d'une partie neuve, TUTORIAL, partie chargée,
         ou None si l'on quitte.
 
@@ -407,10 +410,14 @@ class StartScreen:
             sound: réglage du son (SoundPanel) à proposer, et par lequel l'écran se fait entendre
             saves: dossier des sauvegardes (SaveFolder)
             settings_panel: paramètres (SettingsPanel) à proposer
+            chapters: ouvre d'emblée le menu des chapitres du tutoriel
         """
         display = display or Display(screen)
         self.save_panel = None if saves is None else SavePanel(saves)
         self.settings_panel, self.notice, self._to_load = settings_panel, "", None
+        self.chapters.close()
+        if chapters:
+            self.chapters.open()
         self._find_latest()
         while True:
             events = display.events()
@@ -427,16 +434,28 @@ class StartScreen:
                     continue
                 if self._handle_panels(event):
                     continue
+                if self.chapters.visible:
+                    lesson = self.chapters.handle_event(event)
+                    if lesson is not None and sound is not None:
+                        sound.audio.play("click")
+                    if isinstance(lesson, tuple):
+                        self.lesson = lesson
+                        self.draw_loading(screen)
+                        display.flip()
+                        return TUTORIAL
+                    continue
                 before = self.settings
                 action = self.handle_event(event)
                 if sound is not None and (action not in (None, QUIT) or self.settings != before):
                     sound.audio.play("click")
                 if action == QUIT:
                     return None
-                if action in (START, TUTORIAL):
+                if action == START:
                     self.draw_loading(screen)
                     display.flip()
-                    return self.settings if action == START else TUTORIAL
+                    return self.settings
+                if action == TUTORIAL:
+                    self.chapters.open()
                 if action == CONTINUE and (engine := self._load(display)) is not None:
                     return engine
                 if action == BROWSE and self.save_panel is not None:
@@ -447,8 +466,11 @@ class StartScreen:
                 return engine
             mouse = display.mouse()
             panel = next((p for p in (self.save_panel, settings_panel) if p and p.visible), None)
-            covered = panel is not None or sound is not None and sound.contains(mouse)
+            covered = (panel is not None or self.chapters.visible
+                       or sound is not None and sound.contains(mouse))
             self.draw(screen, (-1, -1) if covered else mouse, dt)
+            if self.chapters.visible:
+                self.chapters.draw(screen, mouse, dt)
             if panel is not None:
                 panel.draw(screen, mouse, dt)
             if sound is not None:

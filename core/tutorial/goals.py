@@ -6,7 +6,10 @@ from core.systems.networks import city_networks
 from core.tutorial.stage import PLAYER, armed_units, capital, city_state
 
 # Faits que l'interface ou le moteur signalent, voir progress.py : la condition est le fait même
-FACTS = ("panned", "zoomed", "inventory", "diplomacy", "help", "attacked")
+FACTS = (
+    "panned", "zoomed", "inventory", "diplomacy", "help", "attacked", "grouped", "characters",
+    "answered", "take_back", "appeased", "healed", "disbanded", "minimap", "victory",
+)
 
 
 def _has_building(state) -> bool:
@@ -49,8 +52,14 @@ _CONDITIONS = {
 _BEFORE_THE_CITY = ("selected", "moved")
 
 
-def is_reached(goal: str, state, facts) -> bool:
-    """Indique si un objectif est rempli, que ce soit maintenant ou d'avance."""
+def is_reached(goal: str, state, facts, chapter_goals=None, stage=None) -> bool:
+    """Indique si un objectif est rempli, que ce soit maintenant ou d'avance.
+
+    Args:
+        chapter_goals: conditions propres au chapitre, qui lisent sa régie `stage`.
+    """
+    if chapter_goals and goal in chapter_goals:
+        return chapter_goals[goal](stage)
     if goal in _CONDITIONS:
         return _CONDITIONS[goal](state)
     if goal in _BEFORE_THE_CITY:

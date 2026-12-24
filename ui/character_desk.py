@@ -99,6 +99,7 @@ class CharacterDesk:
         if count:
             what = "1 unité reprise" if count == 1 else f"{count} unités reprises"
             self._ui.notifications.push(f"{what} : à vos ordres", "info")
+            self._ui.tutorial.note("take_back")
             self._changed()
 
     def leader_of(self, unit):
@@ -153,7 +154,9 @@ class CharacterDesk:
             self.panel.close()
             self._ui.notifications.clear()
         else:
-            getattr(characters, _DIRECT[kind])(*args, player)
+            done = getattr(characters, _DIRECT[kind])(*args, player)
+            if done and kind in ("accept", "reject"):
+                self._ui.tutorial.note("answered")
         self._changed()
 
     def _appoint(self, character_id: int) -> None:

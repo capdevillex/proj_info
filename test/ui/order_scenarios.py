@@ -12,6 +12,8 @@ from contextlib import contextmanager
 from guide_scenarios import Pupil, _window
 from ui_scenarios import Game, _hotseat_game, _key, _play, _tile_pos
 
+from itertools import chain
+
 import pygame
 
 from core.placement import hop_distances
@@ -659,7 +661,7 @@ def the_tutorial_accepts_the_new_gestures():
         done.append(True)
 
     with _window((1280, 720)):
-        _play(None, frames(), watch, start=pygame.K_t)
+        _play(None, chain([_key(pygame.K_RETURN)], frames()), watch, start=pygame.K_t)
     assert done
 
 

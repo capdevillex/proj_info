@@ -544,6 +544,7 @@ def autosaves_follow_the_turns_but_never_the_tutorial():
     _clear()
 
     def tutorial():
+        yield _key(ENTER)  # menu des chapitres : les bases
         yield from table.wait()
         assert table.ui.tutorial.active
         _found(table)

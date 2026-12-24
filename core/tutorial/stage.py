@@ -312,17 +312,21 @@ _POINTERS = {
 class Stage:
     """Prépare les étapes. Sans effet quand rien ne manque : on peut l'appeler à tout moment."""
 
-    def __init__(self, engine: GameEngine):
+    def __init__(self, engine: GameEngine, needs: Optional[dict] = None):
         self.engine = engine
         self.state = engine.state
-        self.gifts = 0  # nombre de fois où des ressources ont été offertes
+        self.gifts = 0  # nombre de fois où la régie a donné ou changé quelque chose
+        self.memo = {}  # ce qu'un chapitre retient de ses mises en place
+        self.words = {}  # noms que ses textes citent
+        self.chosen = []  # unités que le joueur a sélectionnées
+        self._needs = needs or {}  # celles d'un chapitre, en plus de celles des bases
 
     def prepare(self, need: Optional[str]) -> bool:
         """Rend une étape faisable. False si c'est impossible : il faut alors la passer."""
         if need is None:
             return True
         before = self._inventory()
-        ready = self._PREPARE[need](self)
+        ready = (self._needs.get(need) or self._PREPARE[need])(self)
         if self._inventory() != before:
             self.engine.needs_ui_update = True
         return ready
@@ -331,7 +335,11 @@ class Stage:
         """Ce que la régie peut ajouter, pour ne redessiner que si elle l'a fait."""
         return self.gifts, len(self.state.units), len(self.state.cities), self.state.discovered
 
-    def _supply(self, cost: Dict[str, int]) -> None:
+    def changed(self) -> None:
+        """Signale un changement que ni le nombre d'unités ni celui des villes ne montrent."""
+        self.gifts += 1
+
+    def supply(self, cost: Dict[str, int]) -> None:
         """Complète chaque inventaire du joueur jusqu'à pouvoir payer ce coût."""
         for network in city_networks(self.state, PLAYER):
             for resource, amount in cost.items():
@@ -368,13 +376,13 @@ class Stage:
             return False
         building = suggested_building(self.state)
         if building is not None:
-            self._supply(building[1].COST)
+            self.supply(building[1].COST)
         return building is not None
 
     def _recruit(self) -> bool:
         if not self._city():
             return False
-        self._supply(self.engine.unit_cost(UnitType.SOLDIER))
+        self.supply(self.engine.unit_cost(UnitType.SOLDIER))
         return True
 
     def _link(self) -> bool:
@@ -386,7 +394,7 @@ class Stage:
         roads = missing_roads(self.state)
         if roads:
             self._reveal(roads)
-            self._supply(self._road_cost(len(roads)))
+            self.supply(self._road_cost(len(roads)))
         # Rien à relier : soit c'est fait, soit aucune route n'est possible
         return bool(roads) or len(city_networks(self.state, PLAYER)) == 1
 
@@ -415,14 +423,14 @@ class Stage:
         roads = missing_roads(state)
         self._reveal(roads)
         for tile_id in roads[_ROADS_LEFT:]:
-            self._supply(self._road_cost(1))
+            self.supply(self._road_cost(1))
             self.engine.build_construction(state.map.tiles[tile_id], "Route", PLAYER)
         return True
 
     def _warehouse(self) -> bool:
         if not self._city():
             return False
-        self._supply(gc.WAREHOUSE_COSTS[0])
+        self.supply(gc.WAREHOUSE_COSTS[0])
         return True
 
     def _soldier(self) -> bool:
@@ -494,7 +502,7 @@ class Stage:
         met = self.state.diplomacy.met
         met.setdefault(PLAYER, set()).add(other)
         met.setdefault(other, set()).add(PLAYER)
-        self._supply({"gold": gc.GIFT_GOLD})
+        self.supply({"gold": gc.GIFT_GOLD})
         return True
 
     _PREPARE = {

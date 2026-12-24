@@ -252,6 +252,28 @@ class DiplomacyPanel:
         zone = ("select", kingdom_id)
         return self.zone_rect(zone) if zone in self._zones else pygame.Rect(0, 0, 0, 0)
 
+    def offer_rect(self, kingdom_id: int, kind: str, scroll: bool = False) -> pygame.Rect:
+        """Où cliquer pour une offre de ce genre envers un royaume : d'abord sa ligne, puis le
+        premier bouton possible, `kind` étant le genre de l'offre ou "war".
+
+        Args:
+            scroll: fait défiler la page jusqu'à ce bouton.
+        """
+        if kingdom_id != self.selected:
+            zone = ("select", kingdom_id)
+            return self.zone_rect(zone) if zone in self._zones else pygame.Rect(0, 0, 0, 0)
+        for group, offers in (("action", self._actions + self._intel), ("exchange", self._exchanges)):
+            for i, action in enumerate(offers):
+                wanted = action.proposal.kind if action.proposal else action.key
+                if wanted == kind and action.error is None and (group, i) in self._zones:
+                    view = self._views["detail"]
+                    zone = self._zones[group, i]
+                    if scroll and not view.contains(zone):
+                        self._scroll_to("detail", self._offset["detail"] + zone.y - view.y - 40)
+                        zone = self._zones[group, i]
+                    return zone.move(self.rect.topleft).clip(view.move(self.rect.topleft))
+        return pygame.Rect(0, 0, 0, 0)
+
     def _action(self, key):
         return (self._actions + self._intel if key[0] == "action" else self._exchanges)[key[1]]
 

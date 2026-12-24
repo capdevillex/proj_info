@@ -8,7 +8,7 @@ from core.game_engine import GameEngine
 from core.new_game import GameSettings, add_kingdoms
 from core.ai.factory import register_controllers
 from core.saves import SaveError, SaveFolder
-from core.tutorial import stage
+from core.tutorial import chapters
 from ui.animation import read_enabled
 from ui.audio import Audio
 from ui.blows import BlowReport
@@ -68,24 +68,26 @@ def _setup_game(
     return gs, engine
 
 
-def _begin(choice: GameSettings | GameEngine | str) -> tuple[GameSettings | str, GameEngine]:
-    """Partie choisie : neuve (GameSettings), déjà chargée (GameEngine) ou TUTORIAL.
+def _begin(choice: GameSettings | GameEngine | str,
+           chapter_id: str = "bases") -> tuple[GameSettings | str, GameEngine]:
+    """Partie choisie : neuve (GameSettings), déjà chargée (GameEngine) ou TUTORIAL, pour le
+    chapitre `chapter_id`.
 
     Rend aussi les réglages de la prochaine partie.
     """
     if isinstance(choice, GameEngine):
         return GameSettings.from_state(choice.state), choice
     if choice == TUTORIAL:
-        return choice, stage.create_game()
+        return choice, chapters.get(chapter_id).create()
     return choice, _setup_game(choice.draw_seed(), choice)[1]
 
 
-def _start_tutorial(ui_manager: UIManager, window_w: int, window_h: int) -> None:
+def _start_tutorial(ui_manager: UIManager, window_w: int, window_h: int, lesson: tuple) -> None:
     """Guide la partie que l'on vient d'ouvrir, vue de près et en mode Joueur."""
     if ui_manager.view_mode is not ViewMode.PLAYER:
         ui_manager.set_view_mode(ViewMode.PLAYER)
     ui_manager.center_on_kingdom(window_w, window_h)
-    ui_manager.tutorial.start()
+    ui_manager.tutorial.start(*lesson)
 
 
 def _open_game(engine: GameEngine, ui_manager: UIManager, unit_selector: UnitSelector) -> None:
@@ -309,8 +311,9 @@ def main():
     if choice is None:
         pygame.quit()
         return
-    # `settings` : réglages des prochaines parties, ou TUTORIAL
-    settings, game_engine = _begin(choice)
+    # `settings` : réglages des prochaines parties, ou TUTORIAL ; `lesson` : (chapitre, étape)
+    lesson = start_screen.lesson
+    settings, game_engine = _begin(choice, lesson[0])
     gs = game_engine.state
 
     camera = Camera()
@@ -321,7 +324,7 @@ def main():
     ui_manager.stats_screen.on_result = lambda: end_screen.recall(ui_manager.game_engine.state)
     _open_game(game_engine, ui_manager, unit_selector)
     if settings == TUTORIAL:
-        _start_tutorial(ui_manager, *display.screen.get_size())
+        _start_tutorial(ui_manager, *display.screen.get_size(), lesson)
     session.start(gs)
     _announce(start_screen, ui_manager)
 
@@ -602,16 +605,21 @@ def main():
         if request is not None:  # une autre partie remplace celle-ci
             sound_panel.visible = False
             if request == HOME:
+                wants_chapters = ui_manager.tutorial.menu_requested
+                ui_manager.tutorial.menu_requested = False
                 ui_manager.tutorial.stop()
                 choice = start_screen.run(display.screen, clock, display, sound_panel,
-                                          session.folder, settings_panel)
+                                          session.folder, settings_panel, chapters=wants_chapters)
                 if choice is None:
                     break
+                lesson = start_screen.lesson
                 camera.reset()
             elif request == NEW:
                 if settings == TUTORIAL and not ui_manager.tutorial.active:
                     settings = GameSettings.from_state(gs)  # il est fini, on joue pour de bon
                 choice = settings
+                if ui_manager.tutorial.active:  # recommencer : le même chapitre, du début
+                    lesson = ui_manager.tutorial.chapter_id, 0
                 start_screen.draw_loading(screen)
                 display.flip()
             else:
@@ -622,12 +630,12 @@ def main():
                 except SaveError as error:
                     pause.load_failed(request, str(error))
                     continue
-            settings, game_engine = _begin(choice)
+            settings, game_engine = _begin(choice, lesson[0])
             gs, game_map = game_engine.state, game_engine.state.map
             pause.close()
             _open_game(game_engine, ui_manager, unit_selector)
             if settings == TUTORIAL:
-                _start_tutorial(ui_manager, *display.screen.get_size())
+                _start_tutorial(ui_manager, *display.screen.get_size(), lesson)
             session.start(gs)
             if request == HOME:
                 _announce(start_screen, ui_manager)

@@ -8,24 +8,31 @@ une action le prouve ; elle peut l'être d'avance.
 
 from typing import List, Tuple
 
-from core.actions import UnitAttacked, UnitMoved
+from core.actions import UnitAttacked, UnitDisbanded, UnitMoved, UnitsHealed
+from core.tutorial.chapters import BASICS
 from core.tutorial.goals import is_reached
+from core.tutorial.kit import Chapter
 from core.tutorial.stage import PLAYER, Pointer, Stage, point_at
-from core.tutorial.steps import STEPS, Step
+from core.tutorial.steps import Step
 
 
 class Tutorial:
-    """Avance dans les étapes d'une partie créée par stage.create_game()."""
+    """Avance dans les étapes d'un chapitre, sur une partie créée par sa fonction `create`."""
 
-    def __init__(self, engine, steps: Tuple[Step, ...] = STEPS):
+    def __init__(self, engine, chapter: Chapter = BASICS, start: int = 0):
+        """
+        Args:
+            start: étape à laquelle reprendre un chapitre interrompu.
+        """
         self.engine = engine
-        self.steps = steps
-        self.stage = Stage(engine)
+        self.chapter = chapter
+        self.steps = chapter.steps
+        self.stage = Stage(engine, chapter.needs)
         self.facts = set()
         self.index = -1
         self._reached = set()  # objectifs de l'étape en cours déjà remplis : ils le restent
         self.done_before = False  # l'étape était remplie avant même d'être montrée
-        self._enter(0)
+        self._enter(max(0, min(start, len(self.steps) - 1)))
 
     @property
     def step(self) -> Step:
@@ -53,6 +60,10 @@ class Tutorial:
             self.facts.add("moved")
         elif isinstance(action, UnitAttacked) and action.attacker.owner == PLAYER:
             self.facts.add("attacked")
+        elif isinstance(action, UnitDisbanded) and action.unit.owner == PLAYER:
+            self.facts.add("disbanded")
+        elif isinstance(action, UnitsHealed) and any(u.owner == PLAYER for u, _ in action.healed):
+            self.facts.add("healed")
 
     def note(self, fact: str) -> None:
         """Retient un fait que seule l'interface connaît, voir goals.FACTS."""
@@ -66,7 +77,9 @@ class Tutorial:
 
     def _check(self) -> None:
         for goal, _ in self.step.goals:
-            if goal not in self._reached and is_reached(goal, self.engine.state, self.facts):
+            if goal not in self._reached and is_reached(
+                goal, self.engine.state, self.facts, self.chapter.goals, self.stage
+            ):
                 self._reached.add(goal)
 
     # ---------- Changer d'étape ----------
@@ -96,4 +109,7 @@ class Tutorial:
         """Ce que désigne l'étape, rien quand elle est réussie."""
         if self.is_done:
             return Pointer()
+        pointer = self.chapter.pointers.get(self.step.target)
+        if pointer is not None:
+            return pointer(self.stage, selected)
         return point_at(self.engine, self.step.target, selected)

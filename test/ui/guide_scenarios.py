@@ -8,6 +8,7 @@ import traceback
 from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import replace
+from itertools import chain
 
 # Prépare aussi l'environnement
 from ui_scenarios import Game, _key, _mouse_event, _play, _tile_pos
@@ -171,7 +172,8 @@ class Pupil:
         if not self.seen or self.seen[-1] != self.step.id:
             self.seen.append(self.step.id)
         if guide.compact:
-            assert guide.strip() and (guide._open_panel or ui.menu_rect() is not None), self.step.id
+            busy = guide._open_panel or ui.menu_rect() is not None or ui.diplomacy.dialog.visible
+            assert guide.strip() and (busy or ui.marches.rect.width), self.step.id
             return
         area = pygame.Rect(gc.SIDEBAR_WIDTH, 0, ui.screen_width - gc.SIDEBAR_WIDTH,
                            ui.screen_height - gc.STATUS_H)
@@ -179,7 +181,9 @@ class Pupil:
         shown = [ui.next_turn_button.rect, ui.quit_button.rect, ui.help_button.rect,
                  ui.diplomacy_button.rect, ui.victory_button.rect, ui._turn_indicator_rect(), ui.menu_rect(),
                  guide.button_rect(), *(p.rect for p in ui.big_panels() if p.visible)]
-        assert guide.rect.collidelist([rect for rect in shown if rect]) == -1, self.step.id
+        assert guide.rect.collidelist([rect for rect in shown if rect]) == -1, (
+            self.step.id, guide.rect, [r for r in shown if r and guide.rect.colliderect(r)],
+            guide.button_rect(), guide._open_panel)
         for tile_id in guide._pointer.tiles:
             tile = self.state.map.tiles[tile_id]
             assert not guide.rect.collidepoint(_tile_pos(ui, tile)), self.step.id
@@ -247,10 +251,16 @@ class Pupil:
         raise AssertionError(step_id)
 
 
-def _tutorial(frames, pupil, size=(888, 500), scale=1):
-    """Lance le tutoriel depuis l'écran d'accueil et y joue ces images."""
+def _number(n):
+    """La touche d'un chapitre dans le menu."""
+    return [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_0 + n, unicode=str(n))]
+
+
+def _tutorial(frames, pupil, size=(888, 500), scale=1, chapter=1):
+    """Ouvre ce chapitre depuis l'écran d'accueil, sans avancement mémorisé, et y joue."""
+    preference_path("tutorial").unlink(missing_ok=True)
     with _window(size, scale):
-        return _play(None, frames, pupil.watch, start=pygame.K_t)
+        return _play(None, chain([_number(chapter)], frames), pupil.watch, start=pygame.K_t)
 
 
 def whole_tutorial_by_following_the_arrows():
@@ -342,8 +352,10 @@ def leaving_the_tutorial():
         yield from pupil.click(pupil.guide.leave_button.rect)
         yield from pupil.click(pupil.guide.home_button.rect)
         yield _key(pygame.K_t)  # on est à l'accueil
+        yield _number(1)
         yield from pupil.wait()
-        assert pupil.step.id == "bienvenue" and pupil.ui.game_engine is not engine
+        # Le chapitre reprend à l'étape où on l'a laissé, sur une partie neuve
+        assert pupil.step.id == "camera" and pupil.ui.game_engine is not engine
         yield from pupil.click(pupil.guide.leave_button.rect)
         yield from pupil.click(pupil.guide.home_button.rect)
         yield _key(pygame.K_RETURN)
@@ -351,8 +363,9 @@ def leaving_the_tutorial():
         seen.append((pupil.ui.game_engine is game.engine, pupil.guide.active))
         yield from pupil.press(pygame.K_RETURN)
 
+    preference_path("tutorial").unlink(missing_ok=True)
     with _window():
-        _play([game], frames(), pupil.watch, start=pygame.K_t)
+        _play([game], chain([_number(1)], frames()), pupil.watch, start=pygame.K_t)
     assert seen == [(True, False)]
 
 
@@ -403,8 +416,9 @@ def function_keys_during_the_tutorial():
         assert pupil.ui.handoff.visible  # partie à deux : elle demande qui joue
 
     quick.unlink(missing_ok=True)
+    preference_path("tutorial").unlink(missing_ok=True)
     with _window():
-        _play([next_game], frames(), pupil.watch, start=pygame.K_t)
+        _play([next_game], chain([_number(1)], frames()), pupil.watch, start=pygame.K_t)
     _tutorial(loading(), pupil)
 
 

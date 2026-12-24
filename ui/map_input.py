@@ -79,6 +79,7 @@ class MapMouse:
         self._anchor = self._cell(pos)
         if self._ui.minimap.reacts_at(pos):
             self._state = _MINIMAP
+            self._ui.tutorial.note("minimap")
             self.update()
         elif self._is_blocked() or self._ui.is_mouse_over_ui(pos) or self._is_on_sound(pos):
             self._state = _ON_UI
