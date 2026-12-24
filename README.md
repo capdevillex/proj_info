@@ -281,6 +281,15 @@ Chaque événement annoncé se voit aussi sur la carte, là où votre royaume pe
 
 `python tools/demo_events.py` ouvre une partie où les touches **1** à **6** déclenchent les événements et **0** les termine.
 
+## Explorer au hasard
+
+Deux explorateurs jouent sans écran et cherchent les plantages ; tout leur hasard vient de la seed, donc une panne se rejoue avec la même commande. La suite de tests en lance une version courte.
+
+```
+python tools/fuzz_engine.py --seeds 0-399 --turns 90 --jobs 5   # actions au hasard et invariants du moteur
+python tools/fuzz_ui.py --seeds 0-99 --frames 3000 --jobs 5     # clics et touches dans la vraie boucle
+```
+
 ## Diplomatie
 
 **P**, ou le bouton sous l'indicateur de tour, ouvre l'écran de diplomatie : les royaumes que vous avez rencontrés, votre relation, ce que vous pouvez faire et, sinon, pourquoi.
