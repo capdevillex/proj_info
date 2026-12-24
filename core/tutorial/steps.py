@@ -97,8 +97,8 @@ STEPS = (
     ),
     Step(
         "recrutement", "Lever une armée",
-        "On recrute sur une tuile libre de son territoire. Chaque unité coûte ensuite de l'or à "
-        "chaque tour : {soldier_upkeep} pour un soldat.",
+        "On recrute sur une tuile libre de son territoire. Une troupe coûte ensuite de l'or à "
+        "chaque tour : {soldier_upkeep} pour un soldat. Les colons, eux, ne coûtent rien.",
         goals=(("army", "Clic droit sur {capital}, puis « Soldat »"),),
         need="recruit", target="recruit", menu="recruit",
         praise="Garde-à-vous ! Enfin, presque.",
@@ -140,8 +140,8 @@ STEPS = (
     ),
     Step(
         "zone", "La zone de contrôle",
-        "Un maraudeur fourbu rôde ! Une unité armée contrôle les tuiles voisines : un ennemi qui "
-        "y entre s'arrête là pour ce tour.",
+        "Les {rival} vous déclarent la guerre : un maraudeur rôde ! Une unité armée contrôle les "
+        "tuiles voisines : un ennemi qui y entre s'arrête là pour ce tour.",
         goals=(("zone", "Amener une unité armée à côté du maraudeur"),),
         need="zone", target="approach",
         praise="Halte ! Il vous a vu. Il a très peur.",
@@ -162,8 +162,8 @@ STEPS = (
     ),
     Step(
         "diplomatie", "Se faire des amis",
-        "{city_state} est une cité-état : neutre envers vous, et sensible aux cadeaux. Avec assez "
-        "d'influence, elle commerce, puis se place sous votre protection.",
+        "{city_state} est une cité-état : neutre, comme tout le monde au début, et sensible aux "
+        "cadeaux. Avec assez d'influence, elle commerce, puis accepte votre protection.",
         goals=(("diplomacy", "Ouvrir la diplomatie : touche P"),
                ("gift", "Faire un don à {city_state}")),
         need="envoy", target="diplomacy", panel="diplomacy",
@@ -172,8 +172,8 @@ STEPS = (
     ),
     Step(
         "victoires", "Trois façons de gagner",
-        "Domination : plus aucun grand royaume rival (une ville occupée un tour est prise). Technologie : les {tech_count} technologies "
-        "acquises. Richesse : {wealth_gold} or, gardés {wealth_turns} de suite.",
+        "Domination : plus aucun grand royaume rival. Technologie : les {tech_count} "
+        "technologies acquises. Richesse : {wealth_gold} or, gardés {wealth_turns} de suite.",
     ),
     Step(
         "aide", "En cas d'oubli",
