@@ -307,7 +307,7 @@ class CharacterPanel:
 
     def _build(self, mouse, pressed) -> pygame.Surface:
         size = self.rect.size
-        surface = panel_image(size, C_PANEL_BG2, C_BORDER_LIT, C_GOLD)
+        surface = panel_image(size, C_PANEL_BG2, C_BORDER_LIT, C_GOLD).copy()
         draw_text(surface, "Personnages", C_TEXT_BRIGHT, HEADING, midleft=(_PAD, 24))
         close = self._zones[0][1]
         small_button(surface, close, "cross", close.collidepoint(mouse))

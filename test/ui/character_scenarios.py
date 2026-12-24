@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ui_scenarios import Game, pygame  # prépare pygame sans écran
 
+from ui.frames import panel_image
+from ui.palette import C_BORDER_LIT, C_GOLD, C_PANEL_BG2
 from ui.ui_utils import compute_tile_size
 from world.unit import UnitType
 
@@ -165,9 +167,25 @@ def scenario_appoint(size) -> None:
     assert game.engine.characters.roster.of_unit(game.ui.marches.selector.group[0].id) is None
 
 
+def scenario_panel_leaves_the_others_clean(size) -> None:
+    """L'image de fond, commune aux panneaux de même taille, reste vierge."""
+    game = start(size)
+    game.ui.characters.open()
+    game.draw()
+    panel = game.ui.characters.panel
+    blank = panel_image(panel.rect.size, C_PANEL_BG2, C_BORDER_LIT, C_GOLD)
+    inside = blank.subsurface(blank.get_rect().inflate(-20, -20))
+    before = pygame.image.tobytes(inside, "RGB")
+    panel_image.cache_clear()
+    blank = panel_image(panel.rect.size, C_PANEL_BG2, C_BORDER_LIT, C_GOLD)
+    inside = blank.subsurface(blank.get_rect().inflate(-20, -20))
+    assert pygame.image.tobytes(inside, "RGB") == before
+
+
 SCENARIOS = {
     f"{function.__name__[len('scenario_'):]}_{size[0]}": (function, size)
-    for function in (scenario_recruit_and_set, scenario_appoint)
+    for function in (scenario_recruit_and_set, scenario_appoint,
+                     scenario_panel_leaves_the_others_clean)
     for size in SIZES
 }
 
